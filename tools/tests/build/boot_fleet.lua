@@ -583,11 +583,11 @@ local function rtOf(s, unit)
 end
 
 local function activeIssues(s)
-    local out = {}
+    local list = {}
     for _, i in pairs(s.db.fleet.issues) do
-        if i.state == "active" then out[#out + 1] = i end
+        if i.state == "active" then list[#list + 1] = i end
     end
-    return out
+    return list
 end
 
 local function reason(r) return r.err and r.err.details and r.err.details.reason end

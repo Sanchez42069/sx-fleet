@@ -7,6 +7,8 @@
 --     kind: issue (udleveringens fører), mechanic og tow (midlertidig, udløber), admin. Tilbagekaldes, aldrig
 --     slettes.
 --   * sx_fleet_register.odometer_m: Fleets egen kilometertæller i meter (F2: grundlæggende, F3 udvider).
+--   * De genererede kolonner bruger CASE uden ELSE: et NULL-literal i IF() gør på MariaDB udtrykket afhængigt af
+--     forbindelsens tegnsæt (fejl 1901) for ascii-kolonnen vehicle_uid.
 --   * sx_fleet_register.last_position: senest gyldige position for udleverede køretøjer (genskabelse).
 
 CREATE TABLE IF NOT EXISTS sx_fleet_issues (
@@ -27,9 +29,9 @@ CREATE TABLE IF NOT EXISTS sx_fleet_issues (
     odometer_end_m    BIGINT UNSIGNED  NULL,
     fuel_end          DECIMAL(5,1)     NULL,
     active_vehicle    CHAR(26)         CHARACTER SET ascii COLLATE ascii_bin
-        GENERATED ALWAYS AS (IF(state = 'active', vehicle_uid, NULL)) STORED,
+        GENERATED ALWAYS AS (CASE WHEN state = 'active' THEN vehicle_uid END) STORED,
     active_holder     VARCHAR(64)
-        GENERATED ALWAYS AS (IF(state = 'active', char_id, NULL)) STORED,
+        GENERATED ALWAYS AS (CASE WHEN state = 'active' THEN char_id END) STORED,
     PRIMARY KEY (issue_id),
     UNIQUE KEY uq_issues_active_vehicle (active_vehicle),
     UNIQUE KEY uq_issues_active_holder (active_holder),
