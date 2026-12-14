@@ -4,6 +4,11 @@ Mål: serverejeren opretter stationer, parkeringsfelter og nøgleskabe i spillet
 konfigurationsfiler. Fremrykket fra F12 (ADR-0010, ADR-0011). Vi bruger selv værktøjet til testserveren resten af
 udviklingen. Først en visuel prototype til godkendelse.
 
+**Prototype:** godkendt af projektejeren 14. december 2026 (version 2, in-game visning): frit kamera over
+pladsen, gennemsigtige zoner i verden (felter, garageområde, værksted), gennemsigtig prøvebil i hvert felt,
+gizmo til flytning og rotation, menu i siden og test af parkering med en prøvebil. Første version (set oppefra)
+blev afvist: værktøjet skal vise zonerne i spillet.
+
 **Åbning:** `/fleet` → Stationer → "Rediger i spillet", eller kommandoen `/garagecreator`. Kun ACE `sx-fleet.admin`.
 
 **Editoren** (map editor-stil: frit kamera, objekter ses i verden, panel i siden)

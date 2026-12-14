@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SX Fleet – Garage Creator (prototype)</title>
+<style>
+:root{--navy:#14284b;--gold:#f2c230;--ink:#e7ebf1;--mut:#9aa6b6;--line:rgba(255,255,255,.12);--ok:#4fc98a;--bad:#ff7a5c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:13px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none}
+button,input,select{font:inherit;color:inherit}
+canvas{display:block;width:100vw;height:100vh;cursor:default}
+canvas.place{cursor:crosshair}
+.help{position:fixed;left:16px;top:16px;background:rgba(0,0,0,.72);border-radius:4px;padding:8px 12px;font-size:12.5px;line-height:1.9;max-width:340px}
+.help kbd{display:inline-block;min-width:20px;text-align:center;background:#f2f2f2;color:#111;border-radius:3px;padding:0 5px;font:700 11px Inter,system-ui,sans-serif;margin-right:4px}
+.coords{position:fixed;left:16px;bottom:16px;background:rgba(0,0,0,.72);border-radius:4px;padding:5px 10px;font:12px ui-monospace,Menlo,monospace;color:#cfd6e0}
+.panel{position:fixed;right:16px;top:16px;bottom:16px;width:310px;display:flex;flex-direction:column;background:rgba(14,19,28,.93);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ph{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--navy)}
+.ph small{display:block;color:var(--gold);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.ph b{font-size:14px}
+.ph .dirty{margin-left:auto;color:#f3b552;font-size:11px}
+.pb{flex:1;overflow:auto;padding:4px 12px 10px}
+.pf{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
+h3{margin:12px 0 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.row2{display:flex;gap:6px}
+select,input{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
+select:focus,input:focus{outline:none;border-color:#5a7099}
+.btn{background:rgba(255,255,255,.06);border:1px solid var(--line);padding:5px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.11)}
+.btn.on{background:var(--gold);border-color:var(--gold);color:#14284b;font-weight:600}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:#14284b;font-weight:600}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.sm{padding:3px 8px;font-size:12px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.tools .btn{text-align:left}
+.floors{display:flex;gap:5px;flex-wrap:wrap}
+.field{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:6px;margin:4px 0}
+.field label{color:var(--mut);font-size:12px}
+.num{display:flex;align-items:center;gap:4px}.num input{text-align:right}.num span{color:var(--mut);font-size:11px;width:14px}
+.cats{display:flex;flex-wrap:wrap;gap:4px}
+.cats label{display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:6px;padding:3px 7px;font-size:12px;cursor:pointer}
+.cats input{width:auto;margin:0}
+.acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.note{color:var(--mut);font-size:12px;margin:4px 0}
+.warnbox{border-radius:6px;padding:6px 8px;font-size:12px;margin:6px 0;background:#3a1a12;color:var(--bad)}
+.infobox{border-radius:6px;padding:6px 8px;font-size:12px;margin:6px 0;background:#1b2a45}
+.test{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(0,0,0,.78);border-radius:8px;padding:10px 14px;display:none;min-width:420px}
+.test.on{display:block}
+.test ul{list-style:none;margin:0 0 6px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
+.test li{font-size:12px;display:flex;gap:6px}
+.test li i{font-style:normal;width:12px}
+.res{text-align:center;font-weight:700;font-size:15px;padding:4px 0}
+.res.ok{color:var(--ok)}.res.bad{color:var(--bad)}.res.wait{color:#cfd6e0;font-weight:600;font-size:13px}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(0,0,0,.82);border-left:3px solid var(--gold);border-radius:4px;padding:8px 14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:520px}
+.toast.on{opacity:1}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;place-items:center;z-index:5}
+.modal.on{display:grid}
+.dlg{width:min(520px,92vw);background:rgba(14,19,28,.97);border:1px solid var(--line);border-radius:10px;padding:14px}
+.dlg h4{margin:0 0 10px;font-size:14px}
+.dlg textarea{width:100%;height:280px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:12px ui-monospace,monospace;padding:8px}
+.dlg .acts{justify-content:flex-end}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div class="help" id="help"></div>
+<div class="coords" id="coords">x 0.00  y 0.00  z 0.00</div>
+
+<div class="panel">
+  <div class="ph"><div><small>Flådestyring</small><b>Garage Creator</b></div><span class="dirty" id="dirty"></span></div>
+  <div class="pb">
+    <h3>Politikreds og station</h3>
+    <div class="row2"><select id="selDistrict"></select><button class="btn sm" id="addDistrict" title="Ny politikreds">+</button></div>
+    <div class="row2" style="margin-top:5px"><select id="selStation"></select><button class="btn sm" id="addStation" title="Ny station">+</button></div>
+    <h3>Etage</h3>
+    <div class="floors" id="floors"></div>
+    <h3>Placér</h3>
+    <div class="tools" id="tools">
+      <button class="btn" data-tool="space">Parkeringsfelt</button>
+      <button class="btn" data-tool="area">Garageområde</button>
+      <button class="btn" data-tool="cabinet">Nøgleskab</button>
+      <button class="btn" data-tool="computer">Computer</button>
+      <button class="btn" data-tool="workshop">Værksted</button>
+      <button class="btn" data-tool="tow">Bjærgning</button>
+    </div>
+    <div id="insp"></div>
+  </div>
+  <div class="pf">
+    <button class="btn sm" id="undo">Fortryd</button><button class="btn sm" id="redo">Gentag</button>
+    <button class="btn sm" id="testBtn">Test parkering</button>
+    <button class="btn sm" id="impBtn">Importér</button><button class="btn sm" id="expBtn">Eksportér</button>
+    <span style="flex:1"></span>
+    <button class="btn" id="cancelBtn">Annullér</button><button class="btn pri" id="saveBtn">Gem</button>
+  </div>
+</div>
+
+<div class="test" id="testPanel">
+  <ul id="checks"></ul>
+  <div class="res wait" id="testRes">Kør ind på en plads</div>
+</div>
+
+<div class="modal" id="rowModal"><div class="dlg">
+  <h4>Opret række</h4>
+  <div class="field"><label>Antal pladser</label><input id="rowCount" type="number" min="1" max="40" value="4"></div>
+  <div class="field"><label>Afstand</label><div class="num"><input id="rowGap" type="number" step="0.1" value="2.8"><span>m</span></div></div>
+  <div class="field"><label>Retning</label><select id="rowDir"><option value="1">Til højre</option><option value="-1">Til venstre</option></select></div>
+  <p class="note">Kopierer feltets størrelse, rotation, højde og køretøjstyper. Nummereres automatisk.</p>
+  <div class="acts"><button class="btn" data-close>Annullér</button><button class="btn pri" id="rowOk">Opret</button></div>
+</div></div>
+
+<div class="modal" id="testModal"><div class="dlg">
+  <h4>Prøvebil</h4>
+  <div class="field"><label>Model</label><select id="testModel"></select></div>
+  <p class="note">Prøvebilen er lokal og ikke et flådekøretøj.</p>
+  <div class="acts"><button class="btn" data-close>Annullér</button><button class="btn pri" id="testGo">Start test</button></div>
+</div></div>
+
+<div class="modal" id="jsonModal"><div class="dlg">
+  <h4 id="jsonTitle">JSON</h4>
+  <textarea id="jsonText" spellcheck="false"></textarea>
+  <div class="acts"><button class="btn" data-close>Luk</button><button class="btn pri" id="jsonOk">Importér</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+// ================= data =================
+const MODELS = {
+  police:{label:"Vapid Stanier",w:2.0,l:5.0,h:1.45,cat:"patrol",bar:true,col:[235,238,243]},
+  police3:{label:"Vapid Interceptor",w:2.0,l:4.9,h:1.4,cat:"patrol",bar:true,col:[235,238,243]},
+  fbi2:{label:"Declasse Granger",w:2.1,l:5.2,h:1.8,cat:"patrol",bar:true,col:[30,32,36]},
+  policet:{label:"Brute Transporter",w:2.3,l:6.3,h:2.6,cat:"van",bar:true,col:[235,238,243]},
+  policeb:{label:"Western Motorcycle",w:0.9,l:2.2,h:1.2,cat:"bike",bar:false,col:[235,238,243]},
+  fbi:{label:"Bravado Buffalo",w:2.0,l:5.0,h:1.4,cat:"civil",bar:false,col:[40,44,52]},
+};
+const CATS = {patrol:"Patruljevogn",van:"Mandskabsvogn",bike:"Motorcykel",civil:"Civil"};
+const RULES = {tolerance:0.3,maxAngle:15,seconds:3};
+const TYPES = {space:"Parkeringsfelt",area:"Garageområde",cabinet:"Nøgleskab",computer:"Administrationscomputer",workshop:"Værkstedsområde",tow:"Bjærgningspunkt"};
+let uid = 100; const nid = () => "o" + (++uid);
+
+function sampleData(){
+  const objs = [];
+  const sp = (n,x,y,h,floor,extra) => objs.push(Object.assign({id:nid(),type:"space",num:n,x,y,z:floor===0?0:-4,h,w:2.8,l:5.6,ht:1.5,floor,cats:[],model:"police"},extra||{}));
+  for (let i=0;i<6;i++) sp("P"+String(i+1).padStart(2,"0"), -7+i*2.8, 4, 0, 0, i===1?{occupiedBy:"Bravo 01"}:null);
+  for (let i=0;i<3;i++) sp("P"+String(i+7).padStart(2,"0"), 12.5, 6-i*3.2, 90, 0, {w:3.0,l:7.0,cats:["van"],model:"policet"});
+  sp("P10", 18.5, -4, 0, 0, {w:1.4,l:2.6,cats:["bike"],model:"policeb"});
+  for (let i=0;i<4;i++) sp("P"+String(i+11), -6+i*2.8, -1, 180, -1);
+  objs.push({id:nid(),type:"area",x:3,y:0,z:0,h:0,w:34,l:22,floor:0});
+  objs.push({id:nid(),type:"area",x:-1.8,y:-1,z:-4,h:0,w:16,l:10,floor:-1});
+  objs.push({id:nid(),type:"cabinet",x:-12,y:9.6,z:0,h:180,hooks:20,floor:0});
+  objs.push({id:nid(),type:"computer",x:-9,y:9.4,z:0,h:180,floor:0});
+  objs.push({id:nid(),type:"workshop",x:4,y:-6,z:0,h:0,r:4.5,floor:0});
+  objs.push({id:nid(),type:"tow",x:-12,y:-6,z:0,h:0,floor:0});
+  return {districts:[
+    {id:"vestby",label:"Vestby Politikreds",stations:[{id:"vestby",label:"Vestby Station",base:{x:441.0,y:-1013.0,z:28.6},prefix:"P",
+      floors:[{id:0,label:"Gade",z:0},{id:-1,label:"Kælder -1",z:-4}],objects:objs}]},
+    {id:"nord",label:"Nordby Politikreds",stations:[]},
+  ]};
+}
+let data = sampleData(), saved = JSON.stringify(data);
+let cur = {d:0,s:0,floor:0}, sel = null, tool = null;
+const hist = [saved]; let hi = 0;
+const station = () => data.districts[cur.d].stations[cur.s];
+const byId = id => station() && station().objects.find(o => o.id === id);
+const floorZ = f => station() ? (station().floors.find(x => x.id === f) || {z:0}).z : 0;
+const fmt = (v,d=2) => Number(v).toFixed(d);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function commit(){ const s = JSON.stringify(data); if (s === hist[hi]) return; hist.splice(hi+1); hist.push(s); hi = hist.length-1; refresh(); }
+function restore(s){ data = JSON.parse(s); if (sel && !byId(sel)) sel = null; refresh(); }
+
+// ================= geometri =================
+const rad = d => d*Math.PI/180;
+// GTA-heading: mod uret, 0 = nord (+y)
+function toWorld2(o, lx, ly){ const a = rad(o.h||0), c = Math.cos(a), s = Math.sin(a); return [o.x + lx*c - ly*s, o.y + lx*s + ly*c]; }
+function toLocal(o, x, y){ const a = rad(o.h||0), c = Math.cos(a), s = Math.sin(a), dx = x-o.x, dy = y-o.y; return [dx*c + dy*s, -dx*s + dy*c]; }
+function rectPts(o){ return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => toWorld2(o, a*o.w/2, b*o.l/2)); }
+function overlap(a, b){
+  if (Math.abs(a.z-b.z) > Math.max(a.ht,b.ht)) return false;
+  const A = rectPts(a), B = rectPts(b);
+  for (const P of [A,B]) for (let i=0;i<4;i++){
+    const p1 = P[i], p2 = P[(i+1)%4], nx = p2[1]-p1[1], ny = p1[0]-p2[0];
+    const pa = A.map(p=>p[0]*nx+p[1]*ny), pb = B.map(p=>p[0]*nx+p[1]*ny);
+    if (Math.max(...pa) <= Math.min(...pb)+1e-3 || Math.max(...pb) <= Math.min(...pa)+1e-3) return false;
+  }
+  return true;
+}
+let clash = new Set();
+function findClashes(){
+  clash = new Set(); const st = station(); if (!st) return;
+  const sp = st.objects.filter(o => o.type === "space");
+  for (let i=0;i<sp.length;i++) for (let j=i+1;j<sp.length;j++) if (overlap(sp[i],sp[j])){ clash.add(sp[i].id); clash.add(sp[j].id); }
+}
+
+// ================= 3D-visning (canvas) =================
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, dirtyFrame = true;
+function resize(){ DPR = Math.min(2, window.devicePixelRatio||1); W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0); dirtyFrame = true; }
+addEventListener("resize", resize);
+const cam = {tx:2,ty:0,tz:0,yaw:-25,pitch:38,dist:34,fov:60};
+let E, F, R, U, FOC;
+const norm = v => { const l = Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; };
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+function setupCam(){
+  const cp = Math.cos(rad(cam.pitch));
+  const dir = [Math.sin(rad(cam.yaw))*cp, -Math.cos(rad(cam.yaw))*cp, Math.sin(rad(cam.pitch))];
+  E = [cam.tx + dir[0]*cam.dist, cam.ty + dir[1]*cam.dist, cam.tz + dir[2]*cam.dist];
+  F = norm([cam.tx-E[0], cam.ty-E[1], cam.tz-E[2]]);
+  R = norm(cross(F,[0,0,1])); U = cross(R,F);
+  FOC = (H/2)/Math.tan(rad(cam.fov/2));
+}
+const NEAR = 0.3;
+function camSpace(p){ const d = [p[0]-E[0],p[1]-E[1],p[2]-E[2]]; return [d[0]*R[0]+d[1]*R[1]+d[2]*R[2], d[0]*U[0]+d[1]*U[1]+d[2]*U[2], d[0]*F[0]+d[1]*F[1]+d[2]*F[2]]; }
+const scr = c => [W/2 + c[0]/c[2]*FOC, H/2 - c[1]/c[2]*FOC];
+function clipPoly(cs){
+  const out = [];
+  for (let i=0;i<cs.length;i++){
+    const a = cs[i], b = cs[(i+1)%cs.length], ia = a[2] >= NEAR, ib = b[2] >= NEAR;
+    if (ia) out.push(a);
+    if (ia !== ib){ const t = (NEAR-a[2])/(b[2]-a[2]); out.push([a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, NEAR]); }
+  }
+  return out;
+}
+function project(p){ const c = camSpace(p); return c[2] < NEAR ? null : scr(c); }
+let flat = [], polys = [], labels = [];
+function addPoly(pts, fill, stroke, lw, list){
+  const cs = clipPoly(pts.map(camSpace)); if (cs.length < 3) return;
+  const depth = cs.reduce((s,c)=>s+c[2],0)/cs.length;
+  (list||polys).push({p:cs.map(scr), fill, stroke, lw:lw||1, depth});
+}
+function addLine(a, b, stroke, lw, list){
+  let ca = camSpace(a), cb = camSpace(b);
+  if (ca[2] < NEAR && cb[2] < NEAR) return;
+  if (ca[2] < NEAR){ const t = (NEAR-ca[2])/(cb[2]-ca[2]); ca = [ca[0]+(cb[0]-ca[0])*t, ca[1]+(cb[1]-ca[1])*t, NEAR]; }
+  if (cb[2] < NEAR){ const t = (NEAR-cb[2])/(ca[2]-cb[2]); cb = [cb[0]+(ca[0]-cb[0])*t, cb[1]+(ca[1]-cb[1])*t, NEAR]; }
+  (list||polys).push({p:[scr(ca),scr(cb)], stroke, lw:lw||1, depth:(ca[2]+cb[2])/2 - .05, line:true});
+}
+const rgba = (c,a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const shade = (c,f) => [Math.min(255,c[0]*f)|0, Math.min(255,c[1]*f)|0, Math.min(255,c[2]*f)|0];
+function box(o, w, l, z0, h, col, alpha, opts){
+  opts = opts || {};
+  const ox = opts.ox||0, oy = opts.oy||0;
+  const base = [[-w/2,-l/2],[w/2,-l/2],[w/2,l/2],[-w/2,l/2]].map(([a,b]) => toWorld2(o, a+ox, b+oy));
+  const lo = base.map(p => [p[0],p[1],z0]), up = base.map(p => [p[0],p[1],z0+h]);
+  const f = [0.62,0.82,0.7,0.9];
+  [[0,1],[1,2],[2,3],[3,0]].forEach(([i,j],k) => addPoly([lo[i],lo[j],up[j],up[i]], rgba(shade(col,f[k]),alpha), opts.edge, opts.lw));
+  addPoly(up, rgba(shade(col,1.05),alpha), opts.edge, opts.lw);
+}
+// zone som i spillet: gennemsigtig farvet væg med lys kant foroven og ved jorden
+function zoneWalls(pts, z0, h, col, alpha){
+  for (let i=0;i<pts.length;i++){
+    const a = pts[i], b = pts[(i+1)%pts.length];
+    addPoly([[a[0],a[1],z0],[b[0],b[1],z0],[b[0],b[1],z0+h],[a[0],a[1],z0+h]], rgba(col,alpha), null);
+    addLine([a[0],a[1],z0+h],[b[0],b[1],z0+h], rgba(col,.95), 1.6);
+    addLine([a[0],a[1],z0+.02],[b[0],b[1],z0+.02], rgba(col,.95), 2, flat);
+  }
+}
+const label3d = (x,y,z,text,col,sub) => labels.push({x,y,z,text,col,sub});
+
+// ---------- kortet: kun baggrund, Fleet er uafhængig af det ----------
+function drawMap(){
+  const z = floorZ(cur.floor);
+  if (cur.floor >= 0){
+    addPoly([[-90,-90,-.01],[90,-90,-.01],[90,90,-.01],[-90,90,-.01]], "#4a5640", null, 1, flat);
+    addPoly([[-24,-14,0],[30,-14,0],[30,14,0],[-24,14,0]], "#33363a", null, 1, flat);
+    addPoly([[-90,-24,0],[90,-24,0],[90,-14,0],[-90,-14,0]], "#3c3f44", null, 1, flat);
+    for (let x=-88;x<88;x+=6) addPoly([[x,-19.1,.01],[x+3,-19.1,.01],[x+3,-18.9,.01],[x,-18.9,.01]], "#d9c46a", null, 1, flat);
+    for (let i=0;i<7;i++){ const x = -8.45+i*2.8; addPoly([[x,1.3,.01],[x+.12,1.3,.01],[x+.12,6.9,.01],[x,6.9,.01]], "rgba(230,230,230,.5)", null, 1, flat); }
+    box({x:-10,y:17.5,h:0}, 24, 7, 0, 7.5, [150,138,120], 1, {edge:"rgba(0,0,0,.25)"});
+    for (let i=0;i<6;i++) box({x:-19.5+i*3.6,y:13.98,h:0}, 1.8, .04, 3.8, 1.5, [70,100,130], 1);
+    box({x:-10,y:13.98,h:0}, 2.4, .04, 0, 2.7, [55,62,72], 1);
+    box({x:3,y:14.2,h:0}, 54, .3, 0, .15, [160,160,160], 1);
+    [[27,11],[27,-10],[-22,-11]].forEach(([x,y]) => { box({x,y,h:0}, .4,.4,0,2.4,[90,70,50],1); box({x,y,h:40}, 2.8,2.8,2.4,2.6,[62,98,56],1); });
+  } else {
+    addPoly([[-14,-9,z-.01],[12,-9,z-.01],[12,7,z-.01],[-14,7,z-.01]], "#45474b", null, 1, flat);
+    const wall = [150,150,148];
+    box({x:-1,y:7.2,h:0}, 26, .4, z, 3.2, wall, 1); box({x:-14.2,y:-1,h:0}, .4, 16, z, 3.2, wall, 1); box({x:12.2,y:-1,h:0}, .4, 16, z, 3.2, wall, 1);
+    [[-9.5,3.5],[6.5,3.5],[-9.5,-6],[6.5,-6]].forEach(([x,y]) => box({x,y,h:0}, .6,.6,z,3.2,[170,170,168],1));
+    for (let i=0;i<5;i++){ const x = -7.45+i*2.8; addPoly([[x,-3.9,z+.01],[x+.12,-3.9,z+.01],[x+.12,1.8,z+.01],[x,1.8,z+.01]], "rgba(230,200,60,.6)", null, 1, flat); }
+  }
+}
+
+// ---------- køretøjer ----------
+function car(o, model, z, mode){
+  const M = MODELS[model] || MODELS.police, ghost = mode === "ghost";
+  const a = ghost ? .2 : 1, ed = ghost ? "rgba(170,200,255,.5)" : "rgba(0,0,0,.35)";
+  const col = mode === "test" ? [242,194,48] : ghost ? [140,175,235] : M.col;
+  const o2 = {x:o.x,y:o.y,h:o.h};
+  if (M.cat === "bike"){ box(o2, .45, M.l, z+.3, .6, col, a, {edge:ed}); box(o2, .55,.5,z+.8,.45,ghost?col:[40,40,40],a,{edge:ed,oy:.2}); return; }
+  box(o2, M.w, M.l, z+.3, M.h*.48, col, a, {edge:ed});
+  box(o2, M.w*.86, M.l*.5, z+.3+M.h*.48, M.h*.4, ghost?col:[45,55,68], a, {edge:ed, oy:-M.l*.04});
+  if (M.bar) box(o2, M.w*.7, .25, z+.3+M.h*.88, .1, ghost?col:[40,110,240], a, {});
+}
+
+// ---------- Fleet-objekter ----------
+function drawObjects(){
+  const st = station(); if (!st) return;
+  findClashes();
+  for (const o of st.objects){
+    if (o.floor !== cur.floor) continue;
+    const s = o.id === sel;
+    if (o.type === "space"){
+      const c = s ? [242,194,48] : clash.has(o.id) ? [255,92,72] : [80,200,140];
+      const pts = rectPts(o);
+      addPoly(pts.map(p=>[p[0],p[1],o.z+.02]), rgba(c,s?.22:.14), null, 1, flat);
+      zoneWalls(pts, o.z, s ? 1.2 : .9, c, s ? .2 : .12);
+      if (o.occupiedBy) car(o, o.model, o.z, "real"); else car(o, o.model, o.z, "ghost");
+      label3d(o.x, o.y, o.z + 2.4, o.num, s ? "#f2c230" : "#ffffff", o.occupiedBy || null);
+      if (s) gizmo(o);
+    } else if (o.type === "area"){
+      const c = s ? [242,194,48] : [77,140,230];
+      zoneWalls(rectPts(o), o.z, 3, c, s ? .1 : .05);
+      if (s){ const tl = toWorld2(o, -o.w/2+2.4, o.l/2-.6); label3d(tl[0], tl[1], o.z+3.4, "Garageområde", "#f2c230"); }
+      if (s) gizmo(o);
+    } else if (o.type === "workshop"){
+      const c = s ? [242,194,48] : [243,170,70], pts = [];
+      for (let i=0;i<28;i++){ const a = i/28*Math.PI*2; pts.push([o.x+Math.cos(a)*o.r, o.y+Math.sin(a)*o.r]); }
+      addPoly(pts.map(p=>[p[0],p[1],o.z+.02]), rgba(c,.1), null, 1, flat);
+      zoneWalls(pts, o.z, 1.6, c, s ? .16 : .09);
+      label3d(o.x, o.y, o.z+2.2, "Værksted", s?"#f2c230":"#f3b552");
+      if (s) gizmo(o);
+    } else {
+      const c = s ? [242,194,48] : {cabinet:[242,194,48],computer:[120,170,255],tow:[255,140,110]}[o.type];
+      if (o.type === "cabinet") box(o, .9, .35, o.z, 1.7, [70,74,80], 1, {edge:"rgba(0,0,0,.5)"});
+      if (o.type === "computer"){ box(o, 1.4, .7, o.z, .78, [110,85,60], 1, {edge:"rgba(0,0,0,.4)"}); box(o, .6, .06, o.z+.8, .4, [20,22,26], 1, {oy:.1}); }
+      if (o.type === "tow") box(o, .25, .25, o.z, 1.2, [200,90,50], 1);
+      const mz = o.z + (o.type==="tow"?1.6:2.3), pts = [];
+      for (let i=0;i<20;i++){ const a = i/20*Math.PI*2; pts.push([o.x+Math.cos(a)*.6, o.y+Math.sin(a)*.6, o.z+.03]); }
+      addPoly(pts, rgba(c,.35), rgba(c,.9), 1.5, flat);
+      addPoly([[o.x-.25,o.y,mz+.45],[o.x+.25,o.y,mz+.45],[o.x,o.y,mz]], rgba(c,.9), null);
+      addPoly([[o.x,o.y-.25,mz+.45],[o.x,o.y+.25,mz+.45],[o.x,o.y,mz]], rgba(c,.7), null);
+      label3d(o.x, o.y, mz+.8, {cabinet:"Nøgleskab",computer:"Computer",tow:"Bjærgning"}[o.type], s?"#f2c230":rgba(c,1));
+      if (s) gizmo(o);
+    }
+  }
+}
+// gizmo som i en map editor: X rød, Y grøn, Z blå og en rotationsring
+function gizmo(o){
+  const z = o.z + .05, L = 2.2, cx = o.x, cy = o.y, ax = toWorld2(o, L, 0), ay = toWorld2(o, 0, L);
+  addLine([cx,cy,z],[ax[0],ax[1],z], "#ff4d4d", 3); addLine([cx,cy,z],[ay[0],ay[1],z], "#4ddb6b", 3); addLine([cx,cy,z],[cx,cy,z+L], "#4d8dff", 3);
+  let prev = null;
+  for (let i=0;i<=32;i++){ const a = i/32*Math.PI*2, p = [cx+Math.cos(a)*1.4, cy+Math.sin(a)*1.4, z]; if (prev) addLine(prev, p, "rgba(242,194,48,.9)", 2); prev = p; }
+}
+
+function frame(){
+  setupCam(); flat = []; polys = []; labels = [];
+  if (station()){ drawMap(); drawObjects(); }
+  if (test.on && test.car) drawTest();
+  const g = ctx.createLinearGradient(0,0,0,H);
+  if (cur.floor < 0){ g.addColorStop(0,"#1b1d20"); g.addColorStop(1,"#2a2c2f"); }
+  else { g.addColorStop(0,"#6f93bf"); g.addColorStop(.55,"#c9d5df"); g.addColorStop(1,"#e5dccb"); }
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  const paint = it => {
+    ctx.beginPath(); ctx.moveTo(it.p[0][0], it.p[0][1]); for (let i=1;i<it.p.length;i++) ctx.lineTo(it.p[i][0], it.p[i][1]);
+    if (it.line){ ctx.strokeStyle = it.stroke; ctx.lineWidth = it.lw; ctx.stroke(); return; }
+    ctx.closePath(); if (it.fill){ ctx.fillStyle = it.fill; ctx.fill(); } if (it.stroke){ ctx.strokeStyle = it.stroke; ctx.lineWidth = it.lw; ctx.stroke(); }
+  };
+  flat.forEach(paint);
+  polys.sort((a,b) => b.depth - a.depth).forEach(paint);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const l of labels){
+    const p = project([l.x,l.y,l.z]); if (!p) continue;
+    const d = Math.hypot(l.x-E[0], l.y-E[1], l.z-E[2]), s = Math.max(10, Math.min(18, 420/d));
+    ctx.font = `700 ${s}px Inter, system-ui, sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.75)";
+    ctx.strokeText(l.text, p[0], p[1]); ctx.fillStyle = l.col; ctx.fillText(l.text, p[0], p[1]);
+    if (l.sub){ ctx.font = `600 ${s*.72}px Inter, system-ui, sans-serif`; ctx.strokeText(l.sub, p[0], p[1]+s); ctx.fillStyle = "#cfd6e0"; ctx.fillText(l.sub, p[0], p[1]+s); }
+  }
+  if (tool && hover){
+    const p = project([hover[0],hover[1],floorZ(cur.floor)]);
+    if (p){ ctx.strokeStyle = "#f2c230"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0],p[1],7,0,Math.PI*2); ctx.stroke(); }
+  }
+}
+
+// ================= panel =================
+function refresh(){ dirtyFrame = true; renderSelects(); renderFloors(); renderInsp(); renderTop(); renderHelp(); }
+function renderTop(){
+  document.getElementById("undo").disabled = hi === 0;
+  document.getElementById("redo").disabled = hi >= hist.length-1;
+  const d = JSON.stringify(data) !== saved;
+  document.getElementById("dirty").textContent = d ? "Ikke gemt" : "";
+  document.getElementById("saveBtn").disabled = !d; document.getElementById("cancelBtn").disabled = !d;
+  document.querySelectorAll("#tools .btn").forEach(b => b.classList.toggle("on", b.dataset.tool === tool));
+  document.getElementById("testBtn").classList.toggle("on", test.on);
+  cv.classList.toggle("place", !!tool);
+}
+function renderHelp(){
+  const h = document.getElementById("help");
+  if (test.on){ h.innerHTML = `<kbd>↑</kbd><kbd>↓</kbd> Kør &nbsp; <kbd>←</kbd><kbd>→</kbd> Styr<br><kbd>F</kbd> Stig ud / ind &nbsp; <kbd>Højre mus</kbd> Kig rundt`; return; }
+  if (tool){ h.innerHTML = `<kbd>Venstre mus</kbd> Placér ${TYPES[tool].toLowerCase()}<br><kbd>Esc</kbd> Fortryd valg`; return; }
+  h.innerHTML = sel
+    ? `<kbd>Træk</kbd> Flyt &nbsp; <kbd>Q</kbd><kbd>E</kbd> Rotér (Shift 15°)<br><kbd>PgUp</kbd><kbd>PgDn</kbd> Højde &nbsp; <kbd>Ctrl</kbd>+<kbd>D</kbd> Kopiér<br><kbd>Del</kbd> Slet &nbsp; <kbd>Esc</kbd> Fravælg`
+    : `<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Flyt kamera &nbsp; <kbd>Højre mus</kbd> Kig rundt<br><kbd>Hjul</kbd> Zoom &nbsp; <kbd>Venstre mus</kbd> Vælg`;
+}
+function renderSelects(){
+  const sd = document.getElementById("selDistrict"), ss = document.getElementById("selStation");
+  sd.innerHTML = data.districts.map((d,i)=>`<option value="${i}" ${i===cur.d?"selected":""}>${esc(d.label)}</option>`).join("");
+  const sts = data.districts[cur.d].stations;
+  ss.innerHTML = sts.length ? sts.map((s,i)=>`<option value="${i}" ${i===cur.s?"selected":""}>${esc(s.label)}</option>`).join("") : `<option>Ingen stationer</option>`;
+  ss.disabled = !sts.length;
+}
+document.getElementById("selDistrict").onchange = e => { cur = {d:+e.target.value,s:0,floor:0}; sel = null; refresh(); };
+document.getElementById("selStation").onchange = e => { cur.s = +e.target.value; cur.floor = station().floors[0].id; sel = null; refresh(); };
+const slug = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,32) || "station";
+document.getElementById("addDistrict").onclick = () => { const n = prompt("Navn på politikredsen", "Ny Politikreds"); if (!n) return;
+  data.districts.push({id:slug(n),label:n,stations:[]}); cur = {d:data.districts.length-1,s:0,floor:0}; sel = null; commit(); };
+document.getElementById("addStation").onclick = () => { const n = prompt("Navn på stationen", "Ny Station"); if (!n) return;
+  const d = data.districts[cur.d]; d.stations.push({id:slug(n),label:n,base:{x:0,y:0,z:30},prefix:"P",floors:[{id:0,label:"Gade",z:0}],objects:[]});
+  cur.s = d.stations.length-1; cur.floor = 0; sel = null; commit(); toast("Stationen er oprettet, hvor du står. Placér et garageområde og felter."); };
+
+function renderFloors(){
+  const f = document.getElementById("floors"); f.textContent = ""; const st = station(); if (!st) return;
+  st.floors.slice().sort((a,b)=>b.id-a.id).forEach(fl => {
+    const b = document.createElement("button"); b.className = "btn sm" + (fl.id===cur.floor?" on":""); b.textContent = fl.label;
+    b.onclick = () => { cur.floor = fl.id; sel = null; cam.tz = fl.z; refresh(); }; f.appendChild(b);
+  });
+  const add = document.createElement("button"); add.className = "btn sm"; add.textContent = "+ Etage";
+  add.onclick = () => { const lo = Math.min(...st.floors.map(x=>x.id)), b = st.floors.find(x=>x.id===lo);
+    st.floors.push({id:lo-1,label:`Kælder ${lo-1}`,z:b.z-3.6}); cur.floor = lo-1; cam.tz = b.z-3.6; sel = null; commit(); };
+  f.appendChild(add);
+}
+function numField(label, key, o, step, unit, min){
+  const d = step < .1 ? 2 : step < 1 ? 1 : 0;
+  return `<div class="field"><label>${label}</label><div class="num"><input type="number" step="${step}" ${min!=null?`min="${min}"`:""} data-k="${key}" value="${(+o[key]).toFixed(d)}"><span>${unit}</span></div></div>`;
+}
+function renderInsp(){
+  const p = document.getElementById("insp"), st = station(), o = sel && byId(sel);
+  if (!st){ p.innerHTML = `<p class="note">Opret en station med +.</p>`; return; }
+  if (!o){
+    p.innerHTML = `<h3>Station</h3>
+      <div class="field"><label>Navn</label><input data-st="label" value="${esc(st.label)}"></div>
+      <div class="field"><label>Nummerering</label><input data-st="prefix" value="${esc(st.prefix)}" maxlength="3"></div>
+      <div class="acts"><button class="btn sm" id="renum">Nummerér pladser igen</button></div>
+      <h3>Parkeringskontrol</h3>
+      <div class="field"><label>Tolerance</label><div class="num"><input type="number" step="0.05" min="0" id="rTol" value="${RULES.tolerance.toFixed(2)}"><span>m</span></div></div>
+      <div class="field"><label>Maks. vinkel</label><div class="num"><input type="number" step="1" min="1" id="rAng" value="${RULES.maxAngle}"><span>°</span></div></div>`;
+    p.querySelectorAll("[data-st]").forEach(i => i.onchange = () => { st[i.dataset.st] = i.value.trim() || st[i.dataset.st]; commit(); });
+    p.querySelector("#renum").onclick = () => { renumber(); commit(); toast("Pladserne er nummereret igen."); };
+    p.querySelector("#rTol").onchange = e => { RULES.tolerance = Math.max(0,+e.target.value); };
+    p.querySelector("#rAng").onchange = e => { RULES.maxAngle = Math.max(1,+e.target.value); };
+    return;
+  }
+  const b = st.base;
+  let h = `<h3>${o.type==="space"?"Plads "+esc(o.num):TYPES[o.type]}</h3>`;
+  if (clash.has(o.id)) h += `<div class="warnbox">Feltet overlapper et andet felt.</div>`;
+  if (o.occupiedBy) h += `<div class="infobox">Optaget af <b>${esc(o.occupiedBy)}</b>. Kan flyttes, men ikke slettes.</div>`;
+  if (o.type === "space") h += `<div class="field"><label>Nummer</label><input data-k="num" value="${esc(o.num)}"></div>`;
+  h += `<div class="field"><label>Position</label><div class="note" style="margin:0;font:12px ui-monospace,monospace">${fmt(b.x+o.x)}, ${fmt(b.y+o.y)}, ${fmt(b.z+o.z)}</div></div>`;
+  if (o.type !== "workshop") h += numField("Rotation","h",o,1,"°");
+  h += numField("Højde","z",o,.05,"m");
+  if (o.type === "space" || o.type === "area"){ h += numField("Bredde","w",o,.1,"m",.5); h += numField("Længde","l",o,.1,"m",.5); }
+  if (o.type === "space") h += numField("Højdetolerance","ht",o,.1,"m",.2);
+  if (o.type === "workshop") h += numField("Radius","r",o,.5,"m",1);
+  if (o.type === "cabinet") h += numField("Kroge","hooks",o,1,"",1);
+  if (o.type === "space"){
+    h += `<div class="field"><label>Prøvebil</label><select data-k="model">${Object.entries(MODELS).map(([k,m])=>`<option value="${k}" ${k===o.model?"selected":""}>${esc(m.label)}</option>`).join("")}</select></div>`;
+    h += `<h3>Køretøjstyper</h3><div class="cats">${Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" data-cat="${k}" ${o.cats.includes(k)?"checked":""}>${v}</label>`).join("")}</div>
+      <p class="note">${o.cats.length?"Kun de valgte typer.":"Ingen valgt: alle typer."}</p>`;
+  }
+  h += `<div class="acts"><button class="btn sm" id="ground">Sæt på jorden</button><button class="btn sm" id="dup">Kopiér</button>`;
+  if (o.type === "space") h += `<button class="btn sm" id="row">Opret række</button>`;
+  h += `<button class="btn sm" id="del" ${o.occupiedBy?"disabled":""}>Slet</button></div>`;
+  p.innerHTML = h;
+  p.querySelectorAll("[data-k]").forEach(i => i.onchange = () => {
+    const k = i.dataset.k; let v = i.type === "number" ? +i.value : i.value;
+    if (k === "num" && st.objects.some(x => x !== o && x.type==="space" && x.num === v)){ toast(`Nummeret ${v} findes allerede.`); renderInsp(); return; }
+    if (i.type === "number" && i.min !== "") v = Math.max(+i.min, v);
+    o[k] = v; commit();
+  });
+  p.querySelectorAll("[data-cat]").forEach(i => i.onchange = () => { o.cats = [...p.querySelectorAll("[data-cat]:checked")].map(c=>c.dataset.cat); commit(); });
+  p.querySelector("#ground").onclick = () => { o.z = floorZ(o.floor); commit(); };
+  p.querySelector("#dup").onclick = duplicate;
+  if (p.querySelector("#row")) p.querySelector("#row").onclick = () => { document.getElementById("rowGap").value = o.w.toFixed(1); show("rowModal"); };
+  p.querySelector("#del").onclick = del;
+}
+
+// ================= handlinger =================
+function nextNum(){ const st = station(), used = new Set(st.objects.filter(o=>o.type==="space").map(o=>o.num));
+  for (let n=1;;n++){ const s = st.prefix + String(n).padStart(2,"0"); if (!used.has(s)) return s; } }
+function renumber(){ const st = station(), sp = st.objects.filter(o=>o.type==="space");
+  sp.sort((a,b)=>b.floor-a.floor || Math.round(b.y)-Math.round(a.y) || a.x-b.x); sp.forEach((o,i)=>{ o.num = st.prefix + String(i+1).padStart(2,"0"); }); }
+const snap = v => Math.round(v*20)/20;
+function place(type, x, y){
+  const z = floorZ(cur.floor), o = {id:nid(),type,x:snap(x),y:snap(y),z,h:0,floor:cur.floor};
+  if (type === "space") Object.assign(o,{num:nextNum(),w:2.8,l:5.6,ht:1.5,cats:[],model:"police"});
+  if (type === "area") Object.assign(o,{w:20,l:14});
+  if (type === "workshop") o.r = 4.5;
+  if (type === "cabinet") o.hooks = 20;
+  station().objects.push(o); sel = o.id; tool = null; commit();
+}
+function duplicate(){
+  const o = byId(sel); if (!o) return;
+  const c = JSON.parse(JSON.stringify(o)); c.id = nid(); delete c.occupiedBy;
+  const d = o.type==="space" ? o.w : o.type==="workshop" ? o.r*2+1 : o.type==="area" ? o.w+1 : 2, p = toWorld2(o, d, 0);
+  c.x = +p[0].toFixed(3); c.y = +p[1].toFixed(3); if (c.type === "space") c.num = nextNum();
+  station().objects.push(c); sel = c.id; commit();
+}
+function del(){
+  const o = byId(sel); if (!o) return;
+  if (o.occupiedBy){ toast(`Pladsen er optaget af ${o.occupiedBy}. Flyt bilen først.`); return; }
+  station().objects.splice(station().objects.indexOf(o),1); sel = null; commit();
+}
+document.getElementById("rowOk").onclick = () => {
+  const o = byId(sel), n = Math.min(40, Math.max(1, +document.getElementById("rowCount").value|0));
+  const gap = +document.getElementById("rowGap").value, dir = +document.getElementById("rowDir").value; let last = o;
+  for (let i=1;i<=n;i++){ const c = JSON.parse(JSON.stringify(o)); c.id = nid(); delete c.occupiedBy;
+    const p = toWorld2(o, gap*i*dir, 0); c.x = +p[0].toFixed(3); c.y = +p[1].toFixed(3); c.num = nextNum(); station().objects.push(c); last = c; }
+  sel = last.id; hide("rowModal"); commit(); toast(`${n} pladser oprettet.`);
+};
+document.querySelectorAll("#tools .btn").forEach(b => b.onclick = () => { if (!station()) return; tool = tool === b.dataset.tool ? null : b.dataset.tool; if (tool) sel = null; refresh(); });
+function undo(){ if (hi>0){ hi--; restore(hist[hi]); } }
+function redo(){ if (hi<hist.length-1){ hi++; restore(hist[hi]); } }
+document.getElementById("undo").onclick = undo; document.getElementById("redo").onclick = redo;
+document.getElementById("saveBtn").onclick = () => {
+  for (const st of data.districts.flatMap(d=>d.stations)){
+    const sp = st.objects.filter(o=>o.type==="space");
+    for (let i=0;i<sp.length;i++) for (let j=i+1;j<sp.length;j++) if (overlap(sp[i],sp[j])){ toast(`${st.label}: nogle felter overlapper. Ret dem, før der gemmes.`); return; }
+  }
+  saved = JSON.stringify(data); renderTop(); toast("Gemt. Gælder med det samme uden genstart. Køretøjer og historik er uændrede.");
+};
+document.getElementById("cancelBtn").onclick = () => { if (!confirm("Annullér alle ændringer siden sidst gemt?")) return;
+  restore(saved); hist.splice(0); hist.push(saved); hi = 0; sel = null; refresh(); toast("Ændringerne er annulleret."); };
+document.getElementById("expBtn").onclick = () => {
+  const st = station(); if (!st) return; const b = st.base, c = o => ({x:+(b.x+o.x).toFixed(2),y:+(b.y+o.y).toFixed(2),z:+(b.z+o.z).toFixed(2),h:o.h||0});
+  const out = {format:"sx-fleet.station",version:1,station:{id:st.id,label:st.label,district:data.districts[cur.d].label,prefix:st.prefix,
+    floors:st.floors.map(f=>({id:f.id,label:f.label,z:+(b.z+f.z).toFixed(2)})),
+    spaces:st.objects.filter(o=>o.type==="space").map(o=>({id:o.num,coords:c(o),size:{w:o.w,l:o.l},heightTolerance:o.ht,floor:o.floor,categories:o.cats})),
+    points:st.objects.filter(o=>o.type!=="space").map(o=>Object.assign({type:o.type,floor:o.floor,coords:c(o)},
+      o.type==="area"?{size:{w:o.w,l:o.l}}:o.type==="workshop"?{radius:o.r}:o.type==="cabinet"?{hooks:o.hooks}:{}))}};
+  document.getElementById("jsonTitle").textContent = "Eksportér station"; document.getElementById("jsonText").value = JSON.stringify(out,null,2);
+  document.getElementById("jsonOk").style.display = "none"; show("jsonModal");
+};
+document.getElementById("impBtn").onclick = () => { document.getElementById("jsonTitle").textContent = "Importér station (indsæt JSON)";
+  document.getElementById("jsonText").value = ""; document.getElementById("jsonOk").style.display = ""; show("jsonModal"); };
+document.getElementById("jsonOk").onclick = () => {
+  let j; try { j = JSON.parse(document.getElementById("jsonText").value); } catch { toast("Ugyldig JSON."); return; }
+  if (!j || j.format !== "sx-fleet.station" || !j.station){ toast("Filen er ikke en SX Fleet-station."); return; }
+  const s = j.station, first = (s.spaces||[])[0], b = first ? {x:first.coords.x,y:first.coords.y,z:first.coords.z} : {x:0,y:0,z:0}, objs = [];
+  for (const p of s.spaces||[]) objs.push({id:nid(),type:"space",num:p.id,x:p.coords.x-b.x,y:p.coords.y-b.y,z:p.coords.z-b.z,h:p.coords.h||0,w:p.size.w,l:p.size.l,ht:p.heightTolerance||1.5,floor:p.floor||0,cats:p.categories||[],model:"police"});
+  for (const p of s.points||[]) objs.push(Object.assign({id:nid(),type:p.type,x:p.coords.x-b.x,y:p.coords.y-b.y,z:p.coords.z-b.z,h:p.coords.h||0,floor:p.floor||0},
+    p.size?{w:p.size.w,l:p.size.l}:{},p.radius?{r:p.radius}:{},p.hooks?{hooks:p.hooks}:{}));
+  const floors = (s.floors&&s.floors.length?s.floors:[{id:0,label:"Gade",z:b.z}]).map(f=>({id:f.id,label:f.label,z:+(f.z-b.z).toFixed(2)}));
+  data.districts[cur.d].stations.push({id:s.id+"_import",label:s.label+" (importeret)",base:b,prefix:s.prefix||"P",floors,objects:objs});
+  cur.s = data.districts[cur.d].stations.length-1; cur.floor = floors[0].id; sel = null; hide("jsonModal"); commit(); toast(`Importeret: ${objs.length} objekter. Gem for at tage dem i brug.`);
+};
+function show(id){ document.getElementById(id).classList.add("on"); }
+function hide(id){ document.getElementById(id).classList.remove("on"); }
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".modal").classList.remove("on"));
+let tt = 0; function toast(m){ const t = document.getElementById("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(()=>t.classList.remove("on"), 3400); }
+
+// ================= mus og kamera =================
+function rayGround(mx, my, z){
+  setupCam();
+  const dx = (mx - W/2)/FOC, dy = -(my - H/2)/FOC;
+  const d = [F[0]+R[0]*dx+U[0]*dy, F[1]+R[1]*dx+U[1]*dy, F[2]+R[2]*dx+U[2]*dy];
+  if (Math.abs(d[2]) < 1e-6) return null; const t = (z - E[2])/d[2]; if (t <= 0) return null;
+  return [E[0]+d[0]*t, E[1]+d[1]*t];
+}
+function pick(x, y){
+  const st = station(); if (!st) return null;
+  const on = st.objects.filter(o => o.floor === cur.floor);
+  for (const o of on) if (["cabinet","computer","tow"].includes(o.type) && Math.hypot(x-o.x,y-o.y) < .9) return o;
+  for (const o of on) if (o.type === "space"){ const l = toLocal(o,x,y); if (Math.abs(l[0])<=o.w/2 && Math.abs(l[1])<=o.l/2) return o; }
+  for (const o of on) if (o.type === "workshop" && Math.hypot(x-o.x,y-o.y) <= o.r) return o;
+  for (const o of on) if (o.type === "area"){ const l = toLocal(o,x,y);
+    if ((Math.abs(Math.abs(l[0])-o.w/2) < .8 && Math.abs(l[1]) <= o.l/2) || (Math.abs(Math.abs(l[1])-o.l/2) < .8 && Math.abs(l[0]) <= o.w/2)) return o; }
+  return null;
+}
+let drag = null, hover = null;
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  if (e.button === 2 || e.button === 1){ drag = {look:true,sx:e.clientX,sy:e.clientY,yaw:cam.yaw,pitch:cam.pitch}; return; }
+  if (test.on) return;
+  const w = rayGround(e.clientX, e.clientY, floorZ(cur.floor)); if (!w) return;
+  if (tool){ place(tool, w[0], w[1]); return; }
+  const o = pick(w[0], w[1]);
+  if (o){ sel = o.id; drag = {o, dx:w[0]-o.x, dy:w[1]-o.y}; refresh(); return; }
+  if (sel){ sel = null; refresh(); }
+  drag = {look:true,sx:e.clientX,sy:e.clientY,yaw:cam.yaw,pitch:cam.pitch};
+});
+cv.addEventListener("pointermove", e => {
+  const w = rayGround(e.clientX, e.clientY, floorZ(cur.floor)); hover = w;
+  const st = station();
+  if (w && st) document.getElementById("coords").textContent = `x ${fmt(st.base.x+w[0])}  y ${fmt(st.base.y+w[1])}  z ${fmt(st.base.z+floorZ(cur.floor))}`;
+  if (tool) dirtyFrame = true;
+  if (!drag) return;
+  if (drag.look){ cam.yaw = drag.yaw + (e.clientX-drag.sx)*.3; cam.pitch = Math.max(8, Math.min(85, drag.pitch + (e.clientY-drag.sy)*.25)); dirtyFrame = true; return; }
+  if (w){ drag.o.x = snap(w[0]-drag.dx); drag.o.y = snap(w[1]-drag.dy); drag.moved = true; dirtyFrame = true; }
+});
+cv.addEventListener("pointerup", () => { if (drag && drag.moved) commit(); drag = null; });
+cv.addEventListener("wheel", e => { e.preventDefault(); cam.dist = Math.max(6, Math.min(90, cam.dist * (e.deltaY<0 ? 1/1.1 : 1.1))); dirtyFrame = true; }, {passive:false});
+
+const keys = {};
+addEventListener("keydown", e => {
+  if (e.target.closest("input,select,textarea")) return;
+  const k = e.key;
+  if (test.on && ["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(k)){ keys[k] = true; e.preventDefault(); return; }
+  if (test.on && (k === "f" || k === "F")){ toggleExit(); return; }
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && k.toLowerCase() === "z"){ e.preventDefault(); undo(); return; }
+  if (mod && k.toLowerCase() === "y"){ e.preventDefault(); redo(); return; }
+  if (mod && k.toLowerCase() === "d"){ e.preventDefault(); duplicate(); return; }
+  if (k === "Escape"){ tool = null; sel = null; refresh(); return; }
+  const o = byId(sel);
+  if (o){
+    if (k === "q" || k === "Q"){ o.h = ((o.h||0) + (e.shiftKey?15:1)) % 360; commit(); return; }
+    if (k === "e" || k === "E"){ o.h = ((o.h||0) - (e.shiftKey?15:1) + 360) % 360; commit(); return; }
+    if (k === "PageUp"){ o.z = +(o.z+.05).toFixed(2); e.preventDefault(); commit(); return; }
+    if (k === "PageDown"){ o.z = +(o.z-.05).toFixed(2); e.preventDefault(); commit(); return; }
+    if (k === "Delete" || k === "Backspace"){ del(); return; }
+  }
+  keys[k.toLowerCase()] = true;
+});
+addEventListener("keyup", e => { delete keys[e.key]; delete keys[e.key.toLowerCase()]; });
+
+// ================= test af parkering =================
+const test = {on:false,car:null,still:0,result:null};
+const tmSel = document.getElementById("testModel");
+tmSel.innerHTML = Object.entries(MODELS).map(([k,m])=>`<option value="${k}">${m.label} (${CATS[m.cat]})</option>`).join("");
+document.getElementById("testBtn").onclick = () => {
+  if (test.on){ test.on = false; test.car = null; document.getElementById("testPanel").classList.remove("on"); refresh(); return; }
+  if (station()) show("testModal");
+};
+document.getElementById("testGo").onclick = () => {
+  hide("testModal"); test.on = true; sel = null; tool = null;
+  test.car = {model:tmSel.value,x:2,y:-17,z:floorZ(cur.floor),h:90,v:0,out:false}; test.still = 0;
+  if (cur.floor < 0) Object.assign(test.car, {x:-4,y:-6.5,h:90});
+  document.getElementById("testPanel").classList.add("on"); refresh();
+};
+function toggleExit(){ const c = test.car; if (!c || Math.abs(c.v) > .05) return; c.out = !c.out; test.still = 0; }
+function corners(c){ const M = MODELS[c.model]; return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => toWorld2(c, a*M.w/2, b*M.l/2)); }
+function inField(p, f, tol){ const l = toLocal(f, p[0], p[1]); return Math.abs(l[0]) <= f.w/2+tol && Math.abs(l[1]) <= f.l/2+tol; }
+function evaluate(){
+  const c = test.car, cs = corners(c);
+  const fields = station().objects.filter(o => o.type === "space" && o.floor === cur.floor);
+  let best = null, bestN = 0;
+  for (const f of fields){ const n = cs.filter(p => inField(p,f,RULES.tolerance)).length + (inField([c.x,c.y],f,0)?.5:0); if (n > bestN){ bestN = n; best = f; } }
+  if (!best || bestN < 1) return {field:null,cs};
+  const okC = cs.map(p => inField(p,best,RULES.tolerance));
+  const diff = Math.abs((((c.h-best.h)%180)+180)%180), ang = Math.min(diff, 180-diff), M = MODELS[c.model];
+  return {field:best, cs, okC, checks:[
+    {t:"Hele bilen er i feltet", ok:okC.every(Boolean)},
+    {t:`Retning ${ang.toFixed(0)}° (forlæns/baglæns)`, ok:ang <= RULES.maxAngle},
+    {t:"Rigtig etage", ok:Math.abs(c.z-best.z) <= best.ht},
+    {t:"Pladsen er ledig", ok:!best.occupiedBy},
+    {t:`Typen passer (${CATS[M.cat]})`, ok:!best.cats.length || best.cats.includes(M.cat)},
+    {t:"Stille og forladt", ok:c.out && Math.abs(c.v) < .05, wait:true},
+  ]};
+}
+function drawTest(){
+  const c = test.car; car(c, c.model, c.z, "test");
+  const r = test.result;
+  if (r && r.field) r.cs.forEach((p,i) => { const col = r.okC[i] ? [79,201,138] : [255,92,72], pts = [];
+    for (let k=0;k<12;k++){ const a = k/12*Math.PI*2; pts.push([p[0]+Math.cos(a)*.22, p[1]+Math.sin(a)*.22, c.z+.05]); }
+    addPoly(pts, rgba(col,.95), null, 1, flat); addLine([p[0],p[1],c.z+.05],[p[0],p[1],c.z+1.8], rgba(col,.95), 3); });
+}
+function renderChecks(r){
+  const ul = document.getElementById("checks"), res = document.getElementById("testRes"), c = test.car;
+  if (!r || !r.field){ ul.innerHTML = ""; res.className = "res wait"; res.textContent = c.out ? "Ikke på en plads" : "Kør ind på en plads"; return; }
+  ul.innerHTML = r.checks.map(k => `<li><i style="color:${k.ok?"var(--ok)":k.wait?"#9aa6b6":"var(--bad)"}">${k.ok?"✓":k.wait?"…":"✗"}</i>${esc(k.t)}</li>`).join("");
+  const allOk = r.checks.filter(k=>!k.wait).every(k=>k.ok);
+  if (!c.out){ res.className = "res wait"; res.textContent = `Plads ${r.field.num}`; return; }
+  if (test.still < RULES.seconds){ res.className = "res wait"; res.textContent = `Kontrollerer … ${Math.ceil(RULES.seconds-test.still)}`; return; }
+  if (allOk){ res.className = "res ok"; res.textContent = `Parkeret på ${r.field.num}`; } else { res.className = "res bad"; res.textContent = "Ret parkeringen"; }
+}
+
+// ================= løkke =================
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(.05, (now-last)/1000); last = now;
+  if (!test.on){
+    const sp = cam.dist * .9 * dt, fy = [Math.sin(rad(cam.yaw)), -Math.cos(rad(cam.yaw))], rx = [Math.cos(rad(cam.yaw)), Math.sin(rad(cam.yaw))];
+    let mx = 0, my = 0;
+    if (keys.w){ mx -= fy[0]; my -= fy[1]; } if (keys.s){ mx += fy[0]; my += fy[1]; }
+    if (keys.d){ mx += rx[0]; my += rx[1]; } if (keys.a){ mx -= rx[0]; my -= rx[1]; }
+    if (mx || my){ cam.tx += mx*sp; cam.ty += my*sp; dirtyFrame = true; }
+  }
+  if (test.on && test.car){
+    const c = test.car, M = MODELS[c.model];
+    if (!c.out){
+      const acc = keys.ArrowUp ? 6 : keys.ArrowDown ? -5 : 0;
+      c.v += acc*dt; c.v *= acc ? .995 : .93; if (!acc && Math.abs(c.v) < .04) c.v = 0; c.v = Math.max(-4, Math.min(9, c.v));
+      const steer = (keys.ArrowLeft?1:0) - (keys.ArrowRight?1:0);
+      c.h = (c.h + steer*c.v*dt*60/Math.max(1.5, M.l*.6) + 360) % 360;
+      c.x += -Math.sin(rad(c.h))*c.v*dt; c.y += Math.cos(rad(c.h))*c.v*dt;
+      cam.tx += (c.x-cam.tx)*.08; cam.ty += (c.y-cam.ty)*.08;
+    }
+    test.result = evaluate();
+    test.still = c.out && Math.abs(c.v) < .05 ? test.still + dt : 0;
+    renderChecks(test.result); dirtyFrame = true;
+  }
+  if (dirtyFrame){ frame(); dirtyFrame = false; }
+  requestAnimationFrame(loop);
+}
+resize(); refresh(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
