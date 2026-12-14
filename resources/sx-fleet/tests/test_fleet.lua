@@ -377,9 +377,9 @@ function TestFleetParking.testTheWholeFootprintMustBeInside()
     local ok, why, touched = Parking.check(car(0, 1.2), FIELD, RULES)
     lu.assertEquals({ ok, why, touched }, { false, "outside", true })
     ok, why, touched = Parking.check(car(0, 2.0), FIELD, RULES)
-    lu.assertEquals({ ok, touched }, { false, true }, "på tværs af to båse")
+    lu.assertEquals({ ok, why, touched }, { false, "outside", true }, "på tværs af to båse")
     ok, why, touched = Parking.check(car(30, 0), FIELD, RULES)
-    lu.assertEquals({ ok, touched }, { false, false }, "langt væk: ingen besked")
+    lu.assertEquals({ ok, why, touched }, { false, "outside", false }, "langt væk: ingen besked")
     lu.assertFalse((Parking.check(car(0, 0, 90, 0, 2.3, 6.3), FIELD, RULES)), "for lang til feltet")
 end
 
