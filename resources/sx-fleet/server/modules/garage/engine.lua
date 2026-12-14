@@ -20,6 +20,7 @@ local Engine = {}
 local LOSS_WINDOW_MS, LOSS_LIMIT, LOSS_COOLDOWN_MS = 5 * 60 * 1000, 3, 10000
 local APPLY_RETRY_MS, SAMPLE_TIMEOUT_MS, SAVE_EVERY_MS = 3000, 1500, 15000
 local SPAWN_RETRY_MS, BLOCKED_RETRY_MS = 5000, 2000
+local TRIP_SAVE_MS, MAX_SPEED_MS, MIN_STEP_M = 60000, 90, 0.5
 local KVP = "sx-fleet:garage:bindings"
 local BOOT_TOLERANCE_MS = 5000
 
@@ -96,6 +97,7 @@ function Engine.new(o)
     local byEntity, byToken, pendingDeletes, queue = {}, {}, {}, {}
     local stats = { spawned = 0, removed = 0, losses = 0, postponed = 0, failures = 0 }
     local absentSince = {}
+    local saveTrip
 
     local function log(level, key, params) o.log(level, key, params or {}) end
 
@@ -117,6 +119,7 @@ function Engine.new(o)
         if rt.entity and byEntity[rt.entity] == rt then byEntity[rt.entity] = nil end
         if rt.token then byToken[rt.token] = nil end
         rt.entity, rt.netId, rt.token, rt.owner, rt.applied, rt.removing = nil, nil, nil, nil, false, nil
+        if rt.trip then rt.trip.last = nil end -- ingen afstand mellem to entities
     end
 
     local function bind(rt, entity, applied)
@@ -219,7 +222,7 @@ function Engine.new(o)
             rt.state = "loaded"
             return false
         end
-        local sp = o.stations.space(rt.row.station, rt.row.space)
+        local sp = e.anchor(rt)
         if not sp then
             rt.state = "unloaded"
             return false
@@ -235,7 +238,8 @@ function Engine.new(o)
             return false
         end
         local c = sp.coords
-        local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z, c.h)
+        local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z,
+            (c.h or 0) + 0.0)
         if not entity or entity == 0 or not n.DoesEntityExist(entity) then
             stats.failures = stats.failures + 1
             rt.state, rt.retryAt = "unloaded", o.clock() + SPAWN_RETRY_MS
@@ -243,13 +247,48 @@ function Engine.new(o)
             return false
         end
         n.SetVehicleNumberPlateText(entity, rt.row.plate)
-        n.SetVehicleDoorsLocked(entity, 2)
+        n.SetVehicleDoorsLocked(entity, 2) -- parkerede og genskabte udleverede køretøjer er låst
+        rt.locked = true
         if n.SetEntityOrphanMode then n.SetEntityOrphanMode(entity, 2) end
         bind(rt, entity, false)
         rt.loadedAt = o.clock()
         stats.spawned = stats.spawned + 1
         log("debug", "garage.spawned", { unit = rtLabel(rt), station = rt.row.station, space = rt.row.space })
         return true
+    end
+
+    -- Kilometertæller og senest gyldige position for udleverede køretøjer.
+    saveTrip = function(rt)
+        if not rt.trip or not rt.trip.dirty then return end
+        local r = o.registry.saveTrip(rt.row.vehicle_uid, rt.trip.odometer, rt.trip.position)
+        if r.ok then
+            rt.trip.dirty, rt.trip.savedAt = false, o.clock()
+            rt.row.odometer_m, rt.row.last_position = math.floor(rt.trip.odometer), rt.trip.position
+        end
+    end
+
+    local function measureTrip(rt, now)
+        rt.trip = rt.trip or { odometer = tonumber(rt.row.odometer_m) or 0, savedAt = now }
+        local x, y, z = xyz(n.GetEntityCoords(rt.entity))
+        local h = n.GetEntityHeading and n.GetEntityHeading(rt.entity) or 0.0
+        local t = rt.trip
+        if t.last then
+            local d = math.sqrt(dist2(x, y, z, t.last.x, t.last.y, t.last.z))
+            local dt = math.max(1, now - t.last.at) / 1000
+            -- Værn: kun skridt med en fører og en mulig hastighed tæller (ikke teleport eller admin-flytning).
+            local driver = n.GetPedInVehicleSeat(rt.entity, -1)
+            if d >= MIN_STEP_M and d / dt <= MAX_SPEED_MS and driver and driver ~= 0 then
+                t.odometer = t.odometer + d
+                t.dirty = true
+            end
+            if d >= MIN_STEP_M then
+                t.position = { x = math.floor(x * 10) / 10, y = math.floor(y * 10) / 10, z = math.floor(z * 10) / 10,
+                    h = math.floor(h) }
+                t.dirty = true
+            end
+        end
+        t.last = { x = x, y = y, z = z, at = now }
+        if t.dirty and now - t.savedAt >= TRIP_SAVE_MS then saveTrip(rt) end
     end
 
     local function deleteEntity(entity)
@@ -305,7 +344,13 @@ function Engine.new(o)
         rt.retryAt = now + LOSS_COOLDOWN_MS
         log("warn", "garage.technical_loss", { unit = rtLabel(rt), reason = why })
         persist(rt, "garage.technical_loss", { reason = why })
-        if #recent >= LOSS_LIMIT then setClarify(rt, "repeated_loss") end
+        if rt.row.issue_state == "issued" then
+            -- Et udleveret køretøj genskabes ikke af sig selv efter et tab under brug: kontrolleret afklaring.
+            saveTrip(rt)
+            setClarify(rt, "issued_loss")
+        elseif #recent >= LOSS_LIMIT then
+            setClarify(rt, "repeated_loss")
+        end
     end
 
     -- Offentlige funktioner -------------------------------------------------------------------------------
@@ -378,6 +423,25 @@ function Engine.new(o)
                         rt.state = "unloaded"
                     end
                 end
+            end
+        end
+
+        -- Udleverede køretøjer uden entity (fx efter en servergenstart) genskabes på senest gyldige position, når
+        -- en spiller er i nærheden. De fjernes aldrig af motoren.
+        for _, rt in pairs(e.vehicles) do
+            if rt.row.issue_state == "issued" and rt.state == "unloaded" and rt.row.archived_at == nil then
+                local a = e.anchor(rt)
+                if a then
+                    local l2 = garage.LoadDistance * garage.LoadDistance
+                    for _, p in ipairs(players) do
+                        if dist2(p.x, p.y, p.z, a.coords.x, a.coords.y, a.coords.z) <= l2 then
+                            enqueue(rt)
+                            break
+                        end
+                    end
+                end
+            elseif rt.row.issue_state == "issued" and rt.state == "loaded" and rt.entity then
+                measureTrip(rt, now)
             end
         end
 
@@ -536,6 +600,54 @@ function Engine.new(o)
             end
         end
         return rebound, unclear
+    end
+
+    ---Hvor køretøjet skal stå: udleverede på senest gyldige position (ellers hjemmepladsen), parkerede på pladsen.
+    ---@return { coords: table }?
+    function e.anchor(rt)
+        local p = rt.row.last_position
+        if rt.row.issue_state == "issued" and type(p) == "table" and tonumber(p.x) then
+            return { coords = { x = tonumber(p.x), y = tonumber(p.y), z = tonumber(p.z) or 0, h = tonumber(p.h) or 0 } }
+        end
+        return o.stations.space(rt.row.station, rt.row.space)
+    end
+
+    ---Indlæs et parkeret køretøj med det samme (klassisk model ved udlevering). Returnerer true, når det findes.
+    function e.loadNow(rt)
+        if rt.entity then return true end
+        if rt.state == "clarify" then return false end
+        rt.state, rt.retryAt = "queued", nil
+        return spawn(rt, playerPositions())
+    end
+
+    ---Planlagt fjernelse (fx efter aflevering). Fjernes kun, når ingen er i køretøjet.
+    function e.release(rt, reason)
+        if not rt.entity then return true end
+        return removeNow(rt, reason)
+    end
+
+    function e.setLocked(rt, locked)
+        if not rt.entity then return false end
+        n.SetVehicleDoorsLocked(rt.entity, locked and 2 or 1)
+        rt.locked = locked
+        return true
+    end
+
+    ---Gem kilometertal og position nu (fx ved aflevering).
+    function e.flushTrip(rt)
+        if rt.entity and rt.row.issue_state == "issued" then measureTrip(rt, o.clock()) end
+        return rt.trip and rt.trip.odometer or tonumber(rt.row.odometer_m) or 0, rt.trip and rt.trip.position
+    end
+
+    function e.isOccupied(rt) return rt.entity ~= nil and occupied(rt.entity) end
+
+    function e.byEntity(entity) return byEntity[entity] end
+
+    function e.bestCondition(rt) return bestCondition(rt) end
+
+    function e.markSaved(rt)
+        rt.savedSample = rt.sample
+        if rt.sample then rt.row.vehicle_condition = rt.sample end
     end
 
     function e.stats()

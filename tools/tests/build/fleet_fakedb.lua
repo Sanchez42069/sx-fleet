@@ -14,7 +14,7 @@ end
 ---@param fake table FakeSql-instans
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
-    local data = { register = {}, series = {}, history = {} }
+    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -68,7 +68,8 @@ function FleetDb.attach(fake, SQL)
             if data.register[p[1]] then error("Duplicate entry for key 'PRIMARY'", 0) end
             local r = { vehicle_uid = p[1], vin = p[2], unit = p[3], category = p[4], model = p[5], plate = p[6],
                 station = p[7], space = p[8], availability = "ready", physical = "intact", issue_state = "parked",
-                condition_version = 0, version = 1, created_by = p[9], created_at = p[10], updated_at = p[11] }
+                condition_version = 0, version = 1, created_by = p[9], created_at = p[10], updated_at = p[11],
+                odometer_m = 0 }
             unique(r)
             data.register[r.vehicle_uid] = r
             return 1
@@ -91,6 +92,68 @@ function FleetDb.attach(fake, SQL)
             r.vehicle_condition, r.condition_at, r.updated_at = p[1], p[2], p[3]
             r.condition_version = r.condition_version + 1
             return 1
+        end,
+        setIssueState = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            r.issue_state, r.updated_at, r.version = p[1], p[2], r.version + 1
+            return 1
+        end,
+        saveTrip = function(p)
+            local r = data.register[p[4]]
+            if not r then return 0 end
+            r.odometer_m, r.last_position, r.updated_at = p[1], p[2], p[3]
+            return 1
+        end,
+        issuesActive = function()
+            local out = {}
+            for _, i in pairs(data.issues) do
+                if i.state == "active" then out[#out + 1] = copy(i) end
+            end
+            return out
+        end,
+        issueInsert = function(p)
+            for _, i in pairs(data.issues) do
+                if i.state == "active" and i.vehicle_uid == p[4] then
+                    error("Duplicate entry for key 'uq_issues_active_vehicle'", 0)
+                end
+                if i.state == "active" and i.char_id == p[5] then
+                    error("Duplicate entry for key 'uq_issues_active_holder'", 0)
+                end
+            end
+            data.issues[p[1]] = { issue_id = p[1], chain_id = p[2], previous_issue_id = p[3], vehicle_uid = p[4],
+                char_id = p[5], holder_name = p[6], issued_by = p[7], issued_at = p[8], odometer_start_m = p[9],
+                fuel_start = p[10], state = "active" }
+            return 1
+        end,
+        issueEnd = function(p)
+            local i = data.issues[p[7]]
+            if not i or i.state ~= "active" then return 0 end
+            i.state, i.ended_at, i.ended_by, i.ended_reason, i.odometer_end_m, i.fuel_end = p[1], p[2], p[3], p[4],
+                p[5], p[6]
+            return 1
+        end,
+        grantsActive = function()
+            local out = {}
+            for _, gr in pairs(data.grants) do
+                if gr.revoked_at == nil then out[#out + 1] = copy(gr) end
+            end
+            return out
+        end,
+        grantInsert = function(p)
+            data.grants[p[1]] = { grant_id = p[1], vehicle_uid = p[2], char_id = p[3], kind = p[4], source_id = p[5],
+                reason = p[6], granted_by = p[7], granted_at = p[8], expires_at = p[9] }
+            return 1
+        end,
+        grantRevokeSource = function(p)
+            local n = 0
+            for _, gr in pairs(data.grants) do
+                if gr.source_id == p[4] and gr.revoked_at == nil then
+                    gr.revoked_at, gr.revoked_by, gr.revoked_reason = p[1], p[2], p[3]
+                    n = n + 1
+                end
+            end
+            return n
         end,
         history = function(p)
             for _, h in ipairs(data.history) do

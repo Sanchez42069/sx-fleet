@@ -32,7 +32,27 @@ return {
         PlateFormat = "FL{n:5}",
     },
 
-    -- Stationer, pladser og garagemotor står i config/garage.lua.
+    -- Stationer, pladser, terminaler og garagemotor står i config/garage.lua.
+
+    -- Udlevering: afstand til terminalen og hvor tæt på stationen et køretøj skal være for at blive
+    -- afleveret (meter).
+    Issue = {
+        TerminalDistance = 2.5,
+        ReturnDistance = 60.0,
+    },
+
+    -- Virtuelle nøgler og lås. Nøglerne er knyttet til køretøjet, ikke til pladen.
+    --   PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede køretøj (kræver en
+    --                 patruljekilde, fx sx-bifrost, se Patrols).
+    --   TempAccessMinutes: hvor længe mekaniker- og bjærgningsadgang gælder.
+    --   LockKey og InteractKey er standardtaster. Spilleren kan ændre dem i FiveMs tastindstillinger.
+    Keys = {
+        PatrolAccess = true,
+        TempAccessMinutes = 60,
+        LockDistance = 5.0,
+        LockKey = "L",
+        InteractKey = "E",
+    },
 
     -- Organisationens navn og enhed i portalen. Brug ikke officielle myndighedslogoer.
     -- logo: filnavn i web/brand/ (PNG, SVG eller JPG). Tom = neutralt mærke.

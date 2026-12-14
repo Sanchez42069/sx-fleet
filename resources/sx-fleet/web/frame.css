@@ -35,3 +35,37 @@ body {
 .allow.yes::before {
   background: var(--ok);
 }
+
+/* Terminalen vises som S14's terminalenhed midt på skærmen. */
+.tframe {
+  background: transparent;
+  box-shadow: none;
+  overflow: auto;
+}
+.tframe .term {
+  display: flex;
+}
+.tframe .tdev {
+  background: var(--surf);
+}
+.terr {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 500;
+}
+.tact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.tact .btn {
+  min-height: 38px;
+  padding: 7px 14px;
+}
+.tact select {
+  border: 1px solid var(--line);
+  background: var(--surf);
+  border-radius: 8px;
+  padding: 6px 8px;
+}

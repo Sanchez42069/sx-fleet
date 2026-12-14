@@ -28,10 +28,14 @@ return {
 
     -- Stationer. Nøglen er stationens id (små bogstaver, tal og _). Navne er fiktive.
     -- Hver plads: id (unik på stationen), coords = { x, y, z, h } og valgfri categories (tilladte kategorier).
+    -- terminals: udleveringsterminaler { x, y, z } (tryk E ved terminalen).
     Stations = {
         vestby = {
             label = "Vestby Station",
             district = "Vestby",
+            terminals = {
+                { x = 441.8, y = -1013.4, z = 28.6 },
+            },
             spaces = {
                 { id = "p01", coords = { x = 438.4, y = -1018.3, z = 27.7, h = 90.0 } },
                 { id = "p02", coords = { x = 441.0, y = -1024.2, z = 28.3, h = 90.0 } },

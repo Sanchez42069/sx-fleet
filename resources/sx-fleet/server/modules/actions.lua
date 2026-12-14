@@ -2,6 +2,9 @@
 -- Rollerne er et redigerbart standardforslag, ikke hårdkodede: kunden ændrer job og grad i
 -- config/config.lua (Access.roles). Adminrettigheden kontrolleres på serveren og er uafhængig af politijobbet.
 -- Handlingerne for køretøjer, værksted, økonomi og indstillinger tilføjes i deres faser (F1-F12).
+-- Betjente, flådeansvarlige og ledelse (redigerbart forslag), eller administrator.
+local OFFICERS = { anyOf = { { roles = { "officer", "fleet_manager", "management" } }, { ace = "sx-fleet.admin" } } }
+
 return {
     actions = {
         ["admin.status"] = { module = "admin", scope = "player", sensitive = false, audit = false,
@@ -10,6 +13,26 @@ return {
             default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Åbn administrationsportalen. Hvad der vises, afgøres af de enkelte handlinger." },
+        ["terminal.open"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+                { ace = "sx-fleet.admin" } } },
+            desc = "Brug udleveringsterminalen." },
+        ["vehicle.issue"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
+            default = OFFICERS,
+            desc = "Få udleveret et køretøj (og modtage en overdragelse)." },
+        ["vehicle.return"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
+            default = OFFICERS,
+            desc = "Aflevere et køretøj (egen udlevering eller patruljens)." },
+        ["vehicle.lock"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
+            default = {},
+            desc = "Låse og låse op. Åben handling: Fleet-adgangen til netop det køretøj afgør "
+                .. "(nøgle, patrulje, mekaniker, bjærgning, admin)." },
+        ["access.mechanic"] = { module = "vehicle", scope = "player", sensitive = true, audit = true,
+            default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
+            desc = "Midlertidig mekanikeradgang til et køretøj (logges)." },
+        ["access.tow"] = { module = "vehicle", scope = "player", sensitive = true, audit = true,
+            default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
+            desc = "Midlertidig bjærgningsadgang til et køretøj (logges)." },
         ["admin.vehicles"] = { module = "admin", scope = "player", sensitive = true, audit = true,
             default = { ace = "sx-fleet.admin" },
             desc = "Oprette køretøjer, se registret og afklare uklar garagestatus (/sx-fleet:vehicle)." },
@@ -25,5 +48,5 @@ return {
         mechanic = { jobs = { mechanic = 0 } },
     },
     deviceDefaults = { seats = { -1, 0 }, requires = {} },
-    modules = { "admin", "portal" },
+    modules = { "admin", "portal", "vehicle" },
 }

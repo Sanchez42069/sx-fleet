@@ -19,7 +19,9 @@ local promise = { new = function()
 end }
 
 local function make()
-    for _, t in ipairs({ "register", "series", "history" }) do cli.raw("DELETE FROM sx_fleet_" .. t) end
+    for _, t in ipairs({ "register", "series", "history", "issues", "access_grants" }) do
+        cli.raw("DELETE FROM sx_fleet_" .. t)
+    end
     local refused = {}
     local db = Oxmysql.new({
         exports = { oxmysql = Shim.new(DB) }, promise = promise, Citizen = { Await = function(p) return p.value end },
@@ -94,6 +96,52 @@ function TestFleetDb.testConditionAndHistory()
     local again = repo.historyStatement({ id = U3, operationId = U1, at = 22, type = "garage.unloaded",
         subjectType = "vehicle", subjectId = U1 })
     lu.assertFalse(repo.transaction({ again }).ok, "samme operation registreres aldrig to gange")
+end
+
+local I1, I2, I3 = "01HZZZZZZZZZZZZZZZZZZZZZY1", "01HZZZZZZZZZZZZZZZZZZZZZY2", "01HZZZZZZZZZZZZZZZZZZZZZY3"
+
+local function issue(id, chain, prev, uid, char)
+    return { issueId = id, chainId = chain, previousId = prev, vehicleUid = uid, charId = char, name = char,
+        issuedBy = char, at = 100, odometer = 1234, fuel = 41.5 }
+end
+
+function TestFleetDb.testOneActiveIssuePerVehicleAndPerOfficerDurably()
+    local repo = make()
+    repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001", "p01"), 10),
+        repo.insertStatement(vehicle(U2, "SXQ20260000000002", "Bravo 02", "FL00002", "p02"), 10) })
+    lu.assertTrue(repo.transaction({ repo.issueInsertStatement(issue(I1, I1, nil, U1, "char1:a")),
+        repo.setIssueStateStatement(U1, "issued", 100) }).ok)
+    -- Samme køretøj til en anden, eller samme betjent med et andet køretøj: afvist af databasen.
+    lu.assertFalse(repo.transaction({ repo.issueInsertStatement(issue(I2, I2, nil, U1, "char1:b")) }).ok)
+    lu.assertFalse(repo.transaction({ repo.issueInsertStatement(issue(I2, I2, nil, U2, "char1:a")) }).ok)
+    -- Overdragelse: den gamle afsluttes, den nye i samme kæde må oprettes i samme transaktion.
+    lu.assertTrue(repo.transaction({
+        repo.issueEndStatement({ issueId = I1, state = "transferred", at = 200, by = "char1:a", reason = "transfer",
+            odometer = 2000, fuel = 40 }),
+        repo.issueInsertStatement(issue(I3, I1, I1, U1, "char1:b")),
+    }).ok)
+    local active = repo.issuesActive().data
+    lu.assertEquals(#active, 1)
+    lu.assertEquals(active[1].char_id, "char1:b")
+    lu.assertEquals(active[1].chain_id, I1)
+    lu.assertEquals(repo.get(U1).data.issue_state, "issued")
+end
+
+function TestFleetDb.testGrantsAreRevokedBySourceNotDeleted()
+    local repo = make()
+    lu.assertTrue(repo.transaction({
+        repo.grantInsertStatement({ grantId = I1, vehicleUid = U1, charId = "char1:a", kind = "issue", sourceId = I3,
+            by = "char1:a", at = 1 }),
+        repo.grantInsertStatement({ grantId = I2, vehicleUid = U1, charId = "char1:m", kind = "mechanic",
+            reason = "værksted", by = "char1:m", at = 1, expiresAt = 3600001 }),
+    }).ok)
+    lu.assertEquals(#repo.grantsActive().data, 2)
+    lu.assertTrue(repo.transaction({ repo.grantRevokeSourceStatement(I3, 5, "char1:a", "returned") }).ok)
+    local left = repo.grantsActive().data
+    lu.assertEquals(#left, 1)
+    lu.assertEquals(left[1].kind, "mechanic")
+    lu.assertEquals(tonumber(cli.raw("SELECT COUNT(*) AS n FROM sx_fleet_access_grants")[1].n), 2, "intet slettet")
+    lu.assertTrue(repo.transaction({ repo.saveTripStatement(U1, 4321.7, { x = 1, y = 2, z = 3, h = 90 }, 6) }).ok)
 end
 
 return { TestFleetDb = TestFleetDb }

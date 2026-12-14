@@ -8,7 +8,7 @@ local Repo = {}
 
 local COLUMNS = "vehicle_uid, vin, unit, category, model, plate, station, space, availability, physical, "
     .. "issue_state, vehicle_condition, condition_version, condition_at, last_position, version, created_at, "
-    .. "updated_at, archived_at"
+    .. "updated_at, archived_at, odometer_m"
 
 Repo.SQL = {
     seriesEnsure = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, 1, ?) "
@@ -23,6 +23,21 @@ Repo.SQL = {
     get = "SELECT " .. COLUMNS .. " FROM sx_fleet_register WHERE vehicle_uid = ?",
     saveCondition = "UPDATE sx_fleet_register SET vehicle_condition = ?, condition_version = condition_version + 1, "
         .. "condition_at = ?, updated_at = ? WHERE vehicle_uid = ?",
+    setIssueState = "UPDATE sx_fleet_register SET issue_state = ?, version = version + 1, updated_at = ? "
+        .. "WHERE vehicle_uid = ?",
+    saveTrip = "UPDATE sx_fleet_register SET odometer_m = ?, last_position = ?, updated_at = ? WHERE vehicle_uid = ?",
+    issuesActive = "SELECT issue_id, chain_id, vehicle_uid, char_id, holder_name, issued_at, odometer_start_m "
+        .. "FROM sx_fleet_issues WHERE state = 'active'",
+    issueInsert = "INSERT INTO sx_fleet_issues (issue_id, chain_id, previous_issue_id, vehicle_uid, char_id, "
+        .. "holder_name, issued_by, issued_at, odometer_start_m, fuel_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    issueEnd = "UPDATE sx_fleet_issues SET state = ?, ended_at = ?, ended_by = ?, ended_reason = ?, "
+        .. "odometer_end_m = ?, fuel_end = ? WHERE issue_id = ? AND state = 'active'",
+    grantsActive = "SELECT grant_id, vehicle_uid, char_id, kind, source_id, expires_at FROM sx_fleet_access_grants "
+        .. "WHERE revoked_at IS NULL",
+    grantInsert = "INSERT INTO sx_fleet_access_grants (grant_id, vehicle_uid, char_id, kind, source_id, reason, "
+        .. "granted_by, granted_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    grantRevokeSource = "UPDATE sx_fleet_access_grants SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
+        .. "WHERE source_id = ? AND revoked_at IS NULL",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 }
@@ -98,6 +113,48 @@ function Repo.new(opts)
     function r.historyStatement(e)
         return { SQL.history, table.pack(e.id, e.operationId, e.at, e.type, e.subjectType, e.subjectId,
             e.actorType or "system", e.charId, e.name, e.data and encode(e.data) or nil) }
+    end
+
+    function r.setIssueStateStatement(uid, state, now)
+        return { SQL.setIssueState, { state, now, uid } }
+    end
+
+    function r.saveTripStatement(uid, odometer, position, now)
+        return { SQL.saveTrip, table.pack(math.floor(odometer), position and encode(position) or nil, now, uid) }
+    end
+
+    function r.issuesActive()
+        local q = db.Query(SQL.issuesActive, {})
+        if not q.ok then return q end
+        return Result.ok(q.data)
+    end
+
+    ---i: { issueId, chainId, previousId?, vehicleUid, charId, name?, issuedBy?, at, odometer, fuel? }
+    function r.issueInsertStatement(i)
+        return { SQL.issueInsert, table.pack(i.issueId, i.chainId, i.previousId, i.vehicleUid, i.charId, i.name,
+            i.issuedBy, i.at, math.floor(i.odometer or 0), i.fuel) }
+    end
+
+    ---e: { issueId, state, at, by?, reason, odometer, fuel? }
+    function r.issueEndStatement(e)
+        return { SQL.issueEnd, table.pack(e.state, e.at, e.by, e.reason, math.floor(e.odometer or 0), e.fuel,
+            e.issueId) }
+    end
+
+    function r.grantsActive()
+        local q = db.Query(SQL.grantsActive, {})
+        if not q.ok then return q end
+        return Result.ok(q.data)
+    end
+
+    ---g: { grantId, vehicleUid, charId, kind, sourceId?, reason?, by?, at, expiresAt? }
+    function r.grantInsertStatement(g)
+        return { SQL.grantInsert, table.pack(g.grantId, g.vehicleUid, g.charId, g.kind, g.sourceId, g.reason, g.by,
+            g.at, g.expiresAt) }
+    end
+
+    function r.grantRevokeSourceStatement(sourceId, at, by, reason)
+        return { SQL.grantRevokeSource, table.pack(at, by, reason, sourceId) }
     end
 
     function r.transaction(statements) return db.Transaction(statements) end
