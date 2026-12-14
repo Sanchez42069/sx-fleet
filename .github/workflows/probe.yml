@@ -12,7 +12,7 @@ jobs:
         options: >-
           --health-cmd="mariadb-admin ping -h 127.0.0.1 -psxtest" --health-interval=5s --health-retries=30
     steps:
-      - run: sudo apt-get install -y mariadb-client >/dev/null 2>&1 || true
+      - run: sudo apt-get update >/dev/null && sudo apt-get install -y mariadb-client >/dev/null
       - name: variants
         run: |
           q() { mariadb -h127.0.0.1 -uroot -psxtest --default-character-set=utf8mb4 -e "$1" 2>&1 | tail -1; }
