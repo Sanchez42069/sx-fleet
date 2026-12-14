@@ -1,14 +1,16 @@
--- Udlevering, aflevering, overdragelse og adgang (M4 og M5-grundlag, F2).
+-- Udlevering, aflevering, nøgleskab, automatisk parkering og adgang (M4 og M5-grundlag, F2 og F5b).
 --
---   * Udlevering: én aktiv udlevering pr. køretøj og pr. betjent (databasens unikke nøgler er den varige
---     beskyttelse). Registrerer betjent, køretøj, tidspunkt, kilometertal og brændstof.
---   * Aflevering: afslutter udleveringen, tilbagekalder dens nøgle og gemmer kilometertal, stand og historik.
+--   * Udlevering = en nøgle tages i nøgleskabet. Én aktiv udlevering pr. køretøj og pr. betjent (databasens
+--     unikke nøgler er den varige beskyttelse). Registrerer betjent, køretøj, tidspunkt, kilometertal og brændstof.
+--   * Automatisk parkering: en udleveret bil, der står stille og forladt på en ledig Fleet-plads, er parkeret.
+--     Pladsen bliver bilens plads. I et værkstedsområde er den indleveret til værkstedet.
+--   * Aflevering = nøglen hænges i skabet (separat fra parkeringen). Afslutter udleveringen, tilbagekalder dens
+--     nøgle og gemmer kilometertal, stand og historik. Bilen bliver stående, hvor den er.
 --   * Ingen overdragelse af udleveringen (projektejerens beslutning 14. december 2026). Adgang for en anden
 --     spiller kommer senere som en særskilt funktion ("Giv nøgler til spiller"), ikke som overdragelse.
 --   * Virtuelle nøgler er knyttet til vehicleUid (aldrig plade eller NetID).
---   * Adgang: udleveringens fører, patruljens øvrige medlemmer (Keys.PatrolAccess), midlertidig mekaniker- og
---     bjærgningsadgang (særskilt og logget) og administrator (ACE). Andre har ingen Fleet-adgang, men en fører
---     uden adgang registreres ikke som tyv.
+--   * Adgang: udleveringens fører, patruljens øvrige medlemmer (Keys.PatrolAccess) og administrator (ACE).
+--     Andre har ingen Fleet-adgang, men en fører uden adgang registreres ikke som tyv.
 -- Alle ændringer skrives i én transaktion med historikken.
 
 local Result = require("packages.bridge.core.server.result")
@@ -19,7 +21,8 @@ local Issue = {}
 local function fail(reason, details)
     details = details or {}
     details.reason = reason
-    local conflicts = { vehicle_issued = true, holder_has_issue = true, target_has_issue = true, not_holder = true }
+    local conflicts = { vehicle_issued = true, holder_has_issue = true, target_has_issue = true, not_holder = true,
+        hook_empty = true, hook_taken = true, no_key = true }
     return Result.fail(conflicts[reason] and "conflict" or "invalid_argument", { details = details })
 end
 
@@ -149,6 +152,7 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
+        if (r.car_state or "space") == "away" then return fail("car_away") end
         local block = svc.blockOf(rt)
         if block then return fail(block) end
         if svc.byHolder[actor.charId] then return fail("holder_has_issue") end
@@ -190,7 +194,9 @@ function Issue.new(app, g)
         local issue = svc.active[r.vehicle_uid]
         if not issue then return nil, fail("not_issued") end
         local now = core.clock()
-        local odometer = engine.flushTrip(rt)
+        local odometer, position = engine.flushTrip(rt)
+        position = position or r.last_position
+        local onSpace = (r.car_state or "space") == "space"
         local fuel = fuelOf(rt)
         local driven = math.floor(odometer - (tonumber(issue.odometer_start_m) or 0))
         local statements = {
@@ -198,8 +204,9 @@ function Issue.new(app, g)
                 reason = reason, odometer = odometer, fuel = fuel }),
             repo.grantRevokeSourceStatement(issue.issue_id, now, actor.charId, how),
             repo.setIssueStateStatement(r.vehicle_uid, "parked", now),
-            -- Et parkeret køretøj står på sin plads: senest gyldige position nulstilles (NULL).
-            repo.saveTripStatement(r.vehicle_uid, odometer, nil, now),
+            -- Står bilen på sin plads, nulstilles senest gyldige position (NULL). Ellers bliver den stående,
+            -- hvor den er (værkstedsområdet eller ude), og positionen gemmes.
+            repo.saveTripStatement(r.vehicle_uid, odometer, onSpace and nil or position, now),
             history(r.vehicle_uid, issue.issue_id, "vehicle." .. how, actor, { unit = r.unit,
                 holder = issue.holder_name, odometer_m = math.floor(odometer), driven_m = driven, fuel = fuel,
                 reason = reason }),
@@ -214,16 +221,17 @@ function Issue.new(app, g)
                 if gr.source_id == issue.issue_id then svc.grants[r.vehicle_uid][id] = nil end
             end
             r.issue_state = "parked"
-            r.last_position = nil -- et parkeret køretøj står på sin plads
+            r.last_position = (not onSpace) and position or nil
             rt.trip = nil
             r.odometer_m = math.floor(odometer)
         end
         return statements, after, { issue = issue, driven = driven }
     end
 
-    local function finish(rt, actor, how, reason, fault)
+    local function finish(rt, actor, how, reason, fault, extra, afterExtra)
         local statements, after, info = svc.finishStatements(rt, actor, how, reason)
         if not statements or not info then return after end
+        for _, st in ipairs(extra or {}) do statements[#statements + 1] = st end
         local afterFault
         if fault then
             local extra
@@ -234,57 +242,14 @@ function Issue.new(app, g)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         if afterFault then afterFault() end
         after()
-        if rt.entity then
-            engine.setLocked(rt, true)
-            engine.release(rt, how) -- køretøjet vender tilbage til sin plads (indlæses af garagemotoren)
-        end
+        if afterExtra then afterExtra() end
+        if rt.entity then engine.setLocked(rt, true) end -- bilen bliver stående, hvor den er
         return Result.ok({ unit = rt.row.unit, driven_m = info.driven })
-    end
-
-    function svc.returnVehicle(src, rt, fault)
-        local actor = svc.actor(src)
-        local issue = svc.active[rt.row.vehicle_uid]
-        if not issue then return fail("not_issued") end
-        local access = svc.accessOf(src, rt)
-        if issue.char_id ~= actor.charId and access ~= "patrol" and access ~= "admin" then
-            return fail("not_holder")
-        end
-        if not rt.entity then return fail("vehicle_missing") end
-        local st = g.stations.get(rt.row.station)
-        local x, y, z = pos(rt.entity)
-        if not st or not st.center
-            or dist(x, y, z, st.center.x, st.center.y, st.center.z) > cfg.Issue.ReturnDistance then
-            return fail("not_at_station")
-        end
-        if engine.isOccupied(rt) then return fail("occupied") end
-        return finish(rt, actor, "returned", nil, fault)
     end
 
     function svc.endIssue(actor, rt, reason)
         if rt.entity and engine.isOccupied(rt) then return fail("occupied") end
         return finish(rt, actor, "ended", reason or "admin")
-    end
-
-    -- Mekaniker- og bjærgningsadgang (særskilt, udløber, logget) ----------------------------------------
-
-    function svc.grantTemporary(src, rt, kind, reason)
-        local actor = svc.actor(src)
-        if not actor.charId then return Result.fail("forbidden", { details = { missing = { "loaded" } } }) end
-        local now = core.clock()
-        local expires = now + cfg.Keys.TempAccessMinutes * 60000
-        local grantId = core.newId()
-        local t = repo.transaction({
-            repo.grantInsertStatement({ grantId = grantId, vehicleUid = rt.row.vehicle_uid, charId = actor.charId,
-                kind = kind, reason = reason, by = actor.charId, at = now, expiresAt = expires }),
-            history(rt.row.vehicle_uid, grantId, "access.granted", actor, { unit = rt.row.unit, kind = kind,
-                minutes = cfg.Keys.TempAccessMinutes, reason = reason }),
-        })
-        if not t.ok then return fail("conflict_db", { code = t.err.code }) end
-        addGrant({ grant_id = grantId, vehicle_uid = rt.row.vehicle_uid, char_id = actor.charId, kind = kind,
-            expires_at = expires })
-        core.audit({ charId = actor.charId, action = "access." .. kind, objectType = "vehicle",
-            objectId = rt.row.vehicle_uid, data = { unit = rt.row.unit, minutes = cfg.Keys.TempAccessMinutes } })
-        return Result.ok({ unit = rt.row.unit, kind = kind, minutes = cfg.Keys.TempAccessMinutes })
     end
 
     -- Lås -----------------------------------------------------------------------------------------------
@@ -306,19 +271,266 @@ function Issue.new(app, g)
         return Result.ok({ unit = rt.row.unit, locked = locked, access = access })
     end
 
-    -- Terminalen ----------------------------------------------------------------------------------------
+    -- Nøgleskabet (F5b) -----------------------------------------------------------------------------------
 
-    ---Den station, hvis terminal spilleren står ved.
-    function svc.terminalAt(src)
-        local ped = n.GetPlayerPed(src)
-        if not ped or ped == 0 then return nil end
-        local px, py, pz = pos(ped)
+    local function carState(rt) return rt.row.car_state or "space" end
+    local function keyStation(rt) return rt.row.cab_station or rt.row.station end
+
+    ---Hænger nøglen synligt i skabet? Kun når bilen er til rådighed: nøglen er afleveret, bilen står på en plads
+    ---eller er frigivet på værkstedet, og den ellers er driftsklar.
+    function svc.keyVisible(rt)
+        local r = rt.row
+        return r.archived_at == nil and r.issue_state == "parked" and not svc.active[r.vehicle_uid]
+            and r.availability == "ready" and rt.state ~= "clarify" and carState(rt) ~= "away"
+            and not svc.blockOf(rt)
+    end
+
+    ---Det nøgleskab, spilleren står ved (stationens id og skab).
+    function svc.cabinetAt(src)
         for id, st in pairs(g.stations.all()) do
-            for _, t in ipairs(st.terminals or {}) do
-                if dist(px, py, pz, t.x, t.y, t.z) <= cfg.Issue.TerminalDistance then return id, st end
+            local c = g.stations.cabinet(id)
+            if c and playerDist(src, c.x, c.y, c.z) <= cfg.Issue.TerminalDistance then return id, c end
+        end
+        return nil
+    end
+
+    ---Krogene i skabet: antal og krog → køretøj for de synlige nøgler. En nøgle beholder sin krog. Er krogen
+    ---optaget eller ukendt, hænger den på første tomme krog.
+    local function layout(stationId)
+        local c = g.stations.cabinet(stationId)
+        local keys = {}
+        for _, rt in pairs(engine.vehicles) do
+            if keyStation(rt) == stationId and svc.keyVisible(rt) then keys[#keys + 1] = rt end
+        end
+        table.sort(keys, function(a, b) return a.row.unit < b.row.unit end)
+        local hooks = math.max(c and c.hooks or 0, #keys)
+        local at, rest = {}, {}
+        for _, rt in ipairs(keys) do
+            local h = math.tointeger(tonumber(rt.row.cab_hook))
+            if h and h >= 1 and h <= hooks and not at[h] then at[h] = rt else rest[#rest + 1] = rt end
+        end
+        local changed = {}
+        for _, rt in ipairs(rest) do
+            for h = 1, hooks do
+                if not at[h] then
+                    at[h] = rt
+                    changed[#changed + 1] = { rt = rt, hook = h }
+                    break
+                end
+            end
+        end
+        -- En nøgle, der har fået en ny krog, beholder den (ellers flytter nøglerne sig, når andre tages).
+        if #changed > 0 then
+            local now, statements = core.clock(), {}
+            for _, c in ipairs(changed) do
+                statements[#statements + 1] = repo.setKeyStatement(c.rt.row.vehicle_uid, stationId, c.hook, now)
+            end
+            if repo.transaction(statements).ok then
+                for _, c in ipairs(changed) do c.rt.row.cab_station, c.rt.row.cab_hook = stationId, c.hook end
+            end
+        end
+        return hooks, at
+    end
+
+    local function unitOf(uid)
+        local rt = engine.vehicles[uid]
+        return rt and rt.row.unit or nil
+    end
+
+    ---Skabets indhold til NUI: krogene og nøglerne (vognnummer, model, nummerplade, hvor bilen står).
+    function svc.cabinetView(src, stationId)
+        local st = g.stations.get(stationId)
+        local hooks, at = layout(stationId)
+        local keys = {}
+        for h = 1, hooks do
+            local rt = at[h]
+            if rt then
+                local r = rt.row
+                local home = g.stations.get(r.station)
+                keys[#keys + 1] = { hook = h, unit = r.unit, model = r.model, plate = r.plate,
+                    place = carState(rt) == "workshop" and "workshop" or "space", space = r.space,
+                    station = r.station ~= stationId and (home and home.label or r.station) or nil }
+            end
+        end
+        local mine = svc.byHolder[charOf(src) or ""]
+        return { station = { id = stationId, label = st and st.label or stationId }, hooks = hooks, keys = keys,
+            holding = mine and unitOf(mine.vehicle_uid) or nil }
+    end
+
+    ---Tag nøglen på krogen = udlevering.
+    function svc.takeKey(src, stationId, hook)
+        local _, at = layout(stationId)
+        local rt = at[hook]
+        if not rt then return fail("hook_empty") end
+        return svc.issue(src, rt)
+    end
+
+    ---Hæng nøglen på en tom krog = aflevering. Bilen bliver stående, hvor den er.
+    function svc.returnKey(src, stationId, hook)
+        local actor = svc.actor(src)
+        local issue = svc.byHolder[actor.charId or ""]
+        if not issue then return fail("no_key") end
+        local rt = engine.vehicles[issue.vehicle_uid]
+        if not rt then return fail("no_key") end
+        local hooks, at = layout(stationId)
+        if hook < 1 or hook > hooks then return fail("hook_empty") end
+        if at[hook] then return fail("hook_taken") end
+        local now = core.clock()
+        return finish(rt, actor, "returned", nil, nil,
+            { repo.setKeyStatement(rt.row.vehicle_uid, stationId, hook, now) },
+            function() rt.row.cab_station, rt.row.cab_hook = stationId, hook end)
+    end
+
+    ---Flyt en nøgle til en anden krog (bytter plads med en nøgle, der hænger der).
+    function svc.moveKey(src, stationId, from, to)
+        local hooks, at = layout(stationId)
+        local rt = at[from]
+        if not rt then return fail("hook_empty") end
+        if to < 1 or to > hooks or to == from then return fail("hook_taken") end
+        local other, now = at[to], core.clock()
+        local statements = { repo.setKeyStatement(rt.row.vehicle_uid, stationId, to, now) }
+        if other then statements[2] = repo.setKeyStatement(other.row.vehicle_uid, stationId, from, now) end
+        local t = repo.transaction(statements)
+        if not t.ok then return fail("conflict_db", { code = t.err.code }) end
+        rt.row.cab_station, rt.row.cab_hook = stationId, to
+        if other then other.row.cab_station, other.row.cab_hook = stationId, from end
+        return Result.ok({ unit = rt.row.unit })
+    end
+
+    ---Tilbagekald en glemt nøgle (flådeansvarlig, administrator): udleveringen afsluttes, og nøglen hænger igen i
+    ---skabet. Bilen bliver stående, hvor den er.
+    function svc.revokeKey(actor, rt)
+        if not svc.active[rt.row.vehicle_uid] then return fail("not_issued") end
+        if rt.entity and engine.isOccupied(rt) then return fail("occupied") end
+        return finish(rt, actor, "ended", "revoked", nil,
+            { repo.setKeyStatement(rt.row.vehicle_uid, keyStation(rt), nil, core.clock()) },
+            function() rt.row.cab_hook = nil end)
+    end
+
+    -- Automatisk parkering (F5b) ---------------------------------------------------------------------------
+
+    local still = {} -- vehicleUid → { at, x, y, z, done }
+
+    local function velocity(entity)
+        local v = n.GetEntityVelocity and n.GetEntityVelocity(entity)
+        if not v then return 0 end
+        return math.sqrt((tonumber(v.x) or 0) ^ 2 + (tonumber(v.y) or 0) ^ 2 + (tonumber(v.z) or 0) ^ 2)
+    end
+
+    ---En ledig Fleet-plads ved punktet: ingen bil står på den. Returnerer (station, plads, reserveret af).
+    local function freeSpaceAt(rt, x, y, z)
+        local radius = cfg.Parking.Radius
+        for id, st in pairs(g.stations.all()) do
+            for _, sp in ipairs(st.spaces or {}) do
+                local c = sp.coords
+                if c and dist(x, y, z, c.x, c.y, c.z) <= radius and g.stations.spaceAllows(sp, rt.row.category) then
+                    local holder
+                    for _, other in pairs(engine.vehicles) do
+                        if other ~= rt and other.row.archived_at == nil and other.row.station == id
+                            and other.row.space == sp.id then
+                            holder = other
+                        end
+                    end
+                    if not holder or carState(holder) ~= "space" then return id, sp.id, holder end
+                    return nil
+                end
             end
         end
         return nil
+    end
+
+    local function holderActor(rt)
+        local issue = svc.active[rt.row.vehicle_uid]
+        return { type = "player", charId = issue and issue.char_id, name = issue and issue.holder_name }
+    end
+
+    ---Bilen står stille og forladt på en ledig plads: pladsen bliver bilens plads. Er pladsen reserveret af en bil,
+    ---der ikke står på den, bytter de reservation.
+    local function park(rt, stationId, spaceId, reservedBy)
+        local r, now = rt.row, core.clock()
+        local odometer = engine.flushTrip(rt)
+        local oldStation, oldSpace = r.station, r.space
+        local statements = {}
+        if reservedBy then
+            statements[#statements + 1] = repo.setPlaceStatement(reservedBy.row.vehicle_uid,
+                carState(reservedBy), reservedBy.row.station, nil, reservedBy.row.last_position, now)
+        end
+        statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "space", stationId, spaceId, nil, now)
+        if reservedBy then
+            statements[#statements + 1] = repo.setPlaceStatement(reservedBy.row.vehicle_uid,
+                carState(reservedBy), oldStation, oldSpace, reservedBy.row.last_position, now)
+        end
+        statements[#statements + 1] = repo.saveTripStatement(r.vehicle_uid, odometer, nil, now)
+        if rt.sample then
+            statements[#statements + 1] = repo.saveConditionStatement(r.vehicle_uid, engine.bestCondition(rt), now)
+        end
+        local issue = svc.active[r.vehicle_uid]
+        statements[#statements + 1] = history(r.vehicle_uid, issue and issue.issue_id or core.newId(),
+            "vehicle.parked", holderActor(rt), { unit = r.unit, station = stationId, space = spaceId,
+                odometer_m = math.floor(odometer), fuel = fuelOf(rt) })
+        local t = repo.transaction(statements)
+        if not t.ok then return false end
+        engine.markSaved(rt)
+        r.car_state, r.station, r.space, r.last_position = "space", stationId, spaceId, nil
+        r.odometer_m = math.floor(odometer)
+        if rt.trip then rt.trip.position = nil end
+        if reservedBy then reservedBy.row.station, reservedBy.row.space = oldStation, oldSpace end
+        return true
+    end
+
+    local function setPlace(rt, state, position)
+        local r = rt.row
+        local t = repo.transaction({ repo.setPlaceStatement(r.vehicle_uid, state, r.station, r.space, position,
+            core.clock()) })
+        if t.ok then r.car_state, r.last_position = state, position end
+        return t.ok
+    end
+
+    local function here(rt, x, y, z)
+        return { x = x, y = y, z = z, h = n.GetEntityHeading and n.GetEntityHeading(rt.entity) or 0 }
+    end
+
+    ---Kaldes hvert sekund. Kun udleverede biler kan flytte sig.
+    function svc.parkingTick()
+        local now = core.clock()
+        local wait = cfg.Parking.Seconds * 1000
+        for uid, rt in pairs(engine.vehicles) do
+            local r = rt.row
+            if r.issue_state == "issued" and rt.entity and r.archived_at == nil then
+                local x, y, z = pos(rt.entity)
+                local where = carState(rt)
+                if where == "space" then
+                    local sp = g.stations.space(r.station, r.space)
+                    if not sp or dist(x, y, z, sp.coords.x, sp.coords.y, sp.coords.z) > cfg.Parking.LeaveDistance then
+                        setPlace(rt, "away", here(rt, x, y, z))
+                        still[uid] = nil
+                    end
+                else
+                    if where == "workshop" and not g.stations.workshopAt(x, y, z) then
+                        setPlace(rt, "away", here(rt, x, y, z))
+                    end
+                    local s = still[uid]
+                    if velocity(rt.entity) < 0.3 and not engine.isOccupied(rt) then
+                        if not s or dist(x, y, z, s.x, s.y, s.z) > 0.5 then
+                            still[uid] = { at = now, x = x, y = y, z = z }
+                        elseif not s.done and now - s.at >= wait then
+                            s.done = true
+                            local stationId, spaceId, reservedBy = freeSpaceAt(rt, x, y, z)
+                            if stationId then
+                                park(rt, stationId, spaceId, reservedBy)
+                            elseif carState(rt) == "away" and g.stations.workshopAt(x, y, z) and g.workshop then
+                                local p = here(rt, x, y, z)
+                                if setPlace(rt, "workshop", p) then
+                                    g.workshop.checkIn(holderActor(rt), rt, "parked", true)
+                                end
+                            end
+                        end
+                    else
+                        still[uid] = nil
+                    end
+                end
+            end
+        end
     end
 
     ---Køretøjets status til visning: mine, issued, clarify, workshop, not_ready, destroyed, service_due,
@@ -331,45 +543,6 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return "workshop" end
         if r.availability ~= "ready" then return "not_ready" end
         return svc.blockOf(rt) or "available"
-    end
-
-    ---Stationens oversigt til terminalen (kun det, betjenten må se). Køretøjer refereres med vognnummer.
-    function svc.view(src, stationId)
-        local st = g.stations.get(stationId)
-        local charId = charOf(src)
-        local mine = svc.byHolder[charId or ""]
-        local can = app.access.Summary(src, { "vehicle.issue", "vehicle.return", "access.mechanic", "access.tow",
-            "vehicle.fault.clear", "vehicle.service", "vehicle.workshop", "vehicle.repair", "vehicle.release",
-            "vehicle.tow" }, {})
-        can = can.ok and can.data or {}
-        local list = {}
-        for _, rt in pairs(engine.vehicles) do
-            local r = rt.row
-            if r.station == stationId and r.archived_at == nil then
-                local issue = svc.active[r.vehicle_uid]
-                local status = svc.statusOf(rt, charId)
-                local item = { unit = r.unit, model = r.model, plate = r.plate, category = r.category,
-                    space = r.space, status = status, holder = issue and issue.holder_name or nil,
-                    fuel = (engine.bestCondition(rt) or {}).fuel,
-                    odometerKm = math.floor((r.odometer_m or 0) / 100) / 10 }
-                if g.condition then
-                    for k, v in pairs(g.condition.view(rt)) do item[k] = v end
-                end
-                if g.workshop then
-                    for k, v in pairs(g.workshop.view(rt)) do item[k] = v end
-                end
-                list[#list + 1] = item
-            end
-        end
-        table.sort(list, function(a, b) return a.unit < b.unit end)
-        return { station = { id = stationId, label = st and st.label or stationId }, vehicles = list,
-            profile = cfg.Profile,
-            mine = mine and (function()
-                for _, rt in pairs(engine.vehicles) do
-                    if rt.row.vehicle_uid == mine.vehicle_uid then return rt.row.unit end
-                end
-            end)() or nil,
-            can = can }
     end
 
     return svc

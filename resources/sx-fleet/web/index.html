@@ -5,20 +5,57 @@
     <title>sx-fleet</title>
     <link rel="stylesheet" href="portal.css" />
     <link rel="stylesheet" href="frame.css" />
+    <link rel="stylesheet" href="cabinet.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <div class="frame tframe" id="tframe" hidden>
-      <div class="term" id="terminal">
-        <div class="tdev">
-          <div class="thead">
-            <div class="logo" id="tlogo"></div>
-            <div><b id="tOrg"></b><strong id="tName"></strong></div>
-            <small id="tLoc"></small>
-          </div>
-          <div class="tb" id="tB"></div>
+    <div class="frame cframe" id="cframe" hidden>
+      <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+        <defs>
+          <linearGradient id="gMetal" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f4f6f8" />
+            <stop offset=".35" stop-color="#a9b0b8" />
+            <stop offset=".55" stop-color="#e2e6ea" />
+            <stop offset="1" stop-color="#6d747c" />
+          </linearGradient>
+          <linearGradient id="gBlade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#8b9198" />
+            <stop offset=".45" stop-color="#eef1f4" />
+            <stop offset=".6" stop-color="#c7cdd3" />
+            <stop offset="1" stop-color="#7b828a" />
+          </linearGradient>
+          <linearGradient id="gFob" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3c424a" />
+            <stop offset=".45" stop-color="#1b1e22" />
+            <stop offset="1" stop-color="#08090b" />
+          </linearGradient>
+          <linearGradient id="gEdge" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#6a717a" />
+            <stop offset="1" stop-color="#1a1d21" />
+          </linearGradient>
+          <linearGradient id="gBtn" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2c3137" />
+            <stop offset="1" stop-color="#121417" />
+          </linearGradient>
+          <linearGradient id="gTag" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#173264" />
+            <stop offset=".4" stop-color="#2f5aa3" />
+            <stop offset="1" stop-color="#16305f" />
+          </linearGradient>
+          <radialGradient id="gGloss" cx=".3" cy=".15" r=".7">
+            <stop offset="0" stop-color="#fff" stop-opacity=".22" />
+            <stop offset="1" stop-color="#fff" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+      </svg>
+      <section class="cab" id="cab">
+        <div class="ctop">
+          <div><b id="cTitle"></b> · <span id="cStation"></span></div>
+          <button type="button" class="cclose" id="cClose"></button>
         </div>
-      </div>
+        <div class="tip" id="cTip" hidden></div>
+        <div class="board" id="cBoard"></div>
+      </section>
     </div>
     <div class="frame tframe vframe" id="vframe" hidden>
       <div class="term">

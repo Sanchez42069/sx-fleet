@@ -12,8 +12,8 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 | F2 Udlevering og nøgler | Færdig (PR #3, grundforløbet kontrolleret på FXServer med én spiller; test med flere spillere er åbne opgaver i `docs/fxserver-test/f2.md`) |
 | F3 Stand, kilometer og brændstof (enkel) | Færdig (PR #4, kontrolleret på FXServer) |
 | F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer) |
-| F5 Katalog og udstyr | Pull request #6 (`feature/f5-catalog`) |
-| F5b Nøgleskab og automatisk parkering | Planlagt efter F5 (ADR-0008, beslutning 14. december 2026) |
+| F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard) |
+| F5b Nøgleskab og automatisk parkering | Pull request #7 (`feature/f5b-keycabinet`) |
 | F6–F14 | Ikke påbegyndt |
 
 ## Faser

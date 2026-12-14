@@ -8,7 +8,7 @@ local Repo = {}
 
 local COLUMNS = "vehicle_uid, vin, unit, category, model, plate, station, space, availability, physical, "
     .. "issue_state, vehicle_condition, condition_version, condition_at, last_position, version, created_at, "
-    .. "updated_at, archived_at, odometer_m, service_due_m, equipment_at"
+    .. "updated_at, archived_at, odometer_m, service_due_m, equipment_at, car_state, cab_station, cab_hook"
 
 Repo.SQL = {
     seriesEnsure = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, 1, ?) "
@@ -74,6 +74,10 @@ Repo.SQL = {
         .. "VALUES (?, ?, ?, ?, ?)",
     kitSet = "UPDATE sx_fleet_kit SET quantity = ?, damaged = ?, counted_name = ?, counted_at = ?, updated_at = ? "
         .. "WHERE vehicle_uid = ? AND item = ?",
+    -- Nøgleskab og automatisk parkering (F5b).
+    setPlace = "UPDATE sx_fleet_register SET car_state = ?, station = ?, space = ?, last_position = ?, "
+        .. "version = version + 1, updated_at = ? WHERE vehicle_uid = ?",
+    setKey = "UPDATE sx_fleet_register SET cab_station = ?, cab_hook = ?, updated_at = ? WHERE vehicle_uid = ?",
     setEquipmentAt = "UPDATE sx_fleet_register SET equipment_at = ?, updated_at = ? WHERE vehicle_uid = ?",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -272,6 +276,15 @@ function Repo.new(opts)
 
     function r.kitSetStatement(uid, item, quantity, damaged, name, at)
         return { SQL.kitSet, table.pack(quantity, damaged, name, at, at, uid, item) }
+    end
+
+    ---Hvor bilen står: car_state space (station/space), workshop eller away (position).
+    function r.setPlaceStatement(uid, carState, station, space, position, now)
+        return { SQL.setPlace, table.pack(carState, station, space, position and encode(position) or nil, now, uid) }
+    end
+
+    function r.setKeyStatement(uid, station, hook, now)
+        return { SQL.setKey, table.pack(station, hook, now, uid) }
     end
 
     function r.setEquipmentAtStatement(uid, at) return { SQL.setEquipmentAt, { at, at, uid } } end

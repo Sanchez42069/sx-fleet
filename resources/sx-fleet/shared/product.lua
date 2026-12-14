@@ -67,14 +67,22 @@ fields.Register = { type = "table", default = {}, fields = {
 
 -- Udlevering (F2). Afstande i meter.
 fields.Issue = { type = "table", default = {}, fields = {
-    TerminalDistance = { type = "number", default = 2.5 },
-    ReturnDistance = { type = "number", default = 60.0 },
+    TerminalDistance = { type = "number", default = 2.5 }, -- afstand til nøgleskabet (meter)
+    ReturnDistance = { type = "number", default = 60.0 }, -- ikke brugt siden F5b (automatisk parkering)
 } }
 
 -- Interaktion med køretøjet via ox_target (F5): materiel og udstyr ved bilen, værkstedet i værkstedsområdet.
 -- Distance i meter. Uden ox_target er interaktionen ikke tilgængelig (resten af Fleet virker).
 fields.Target = { type = "table", default = {}, fields = {
     Distance = { type = "number", min = 1.0, max = 6.0, default = 3.0 },
+} }
+
+-- Automatisk parkering (F5b): en udleveret bil, der står stille og forladt i Seconds sekunder inden for Radius
+-- meter af en ledig Fleet-plads, er parkeret. LeaveDistance: så langt væk fra pladsen er bilen "ude".
+fields.Parking = { type = "table", default = {}, fields = {
+    Seconds = { type = "integer", min = 2, max = 60, default = 5 },
+    Radius = { type = "number", min = 1.0, max = 6.0, default = 2.5 },
+    LeaveDistance = { type = "number", min = 3.0, max = 30.0, default = 6.0 },
 } }
 
 -- Virtuelle nøgler og lås (F2). PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede
@@ -193,7 +201,6 @@ return {
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
         "server.modules.issue.net", "server.modules.admin.commands" },
-    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.terminal",
-        "client.modules.target" },
+    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.target" },
     schema = schema,
 }

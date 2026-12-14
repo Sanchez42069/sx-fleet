@@ -25,6 +25,13 @@ Stations.schema = { type = "table", fields = {
         label = { type = "string", min = 1, max = 48 },
         district = { type = "string", min = 0, max = 48, default = "" },
         center = { type = "table", optional = true, fields = coords.fields },
+        -- Nøgleskabet (F5b): åbnes med ox_target ved punktet. hooks = antal kroge.
+        cabinet = { type = "table", optional = true, fields = {
+            x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
+            hooks = { type = "integer", min = 1, max = 60, default = 20 },
+        } },
+        -- Udleveringsterminaler fra F2-F5. Ikke brugt siden F5b: har stationen intet nøgleskab, står det ved den
+        -- første terminal.
         terminals = { type = "array", default = {}, of = { type = "table", fields = {
             x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
         } } },
@@ -98,6 +105,15 @@ function Stations.new(garage)
         local st = garage.Stations[station or ""]
         return st and st.spaceById[space or ""] or nil
     end
+    ---Stationens nøgleskab { x, y, z, hooks } (eller den første terminal fra før F5b), ellers nil.
+    function s.cabinet(id)
+        local st = garage.Stations[id or ""]
+        if not st then return nil end
+        if st.cabinet then return st.cabinet end
+        local t = (st.terminals or {})[1]
+        return t and { x = t.x, y = t.y, z = t.z, hooks = 20 } or nil
+    end
+
     ---Det værkstedsområde, punktet ligger i (højst 4 m over eller under midtpunktet). Returnerer (station, område).
     function s.workshopAt(x, y, z)
         for id, st in pairs(garage.Stations) do

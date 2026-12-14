@@ -1,8 +1,10 @@
--- Køretøjsinteraktion og værksted via ox_target (F5). Klienten er relæ: serveren afgør adgang, afstand,
--- værkstedsområde og forretningsregler. Uden ox_target registreres intet (resten af Fleet virker).
---   * "Meld fejl på udstyr" på flådebiler: vælg det udstyr, der ikke virker.
---   * "Værksted" på flådebiler i et værkstedsområde: eftermontering, afmontering og reparation af udstyr.
--- Kun når modulet Udstyr er slået til (Modules.Equipment). Udstyr blokerer aldrig udlevering.
+-- Nøgleskab, ved bilen, værksted og lås (F5 og F5b). Klienten er relæ: serveren afgør adgang, afstand,
+-- værkstedsområde og forretningsregler. Target-valgene kræver ox_target. Uden ox_target virker låsen (tast L) og
+-- resten af Fleet, men skabet og valgene ved bilen findes ikke.
+--   * "Åbn nøgleskab" ved stationens skab: tag, aflever og flyt nøgler (simulation S15).
+--   * "Meld fejl" på flådebiler: kan køre / kan ikke køre, og udstyr, hvis modulet Udstyr er slået til.
+--   * "Værksted" på flådebiler i et værkstedsområde: reparér, frigiv, ryd fejl, service og udstyr.
+--   * "Bjærg til værksted" på flådebiler hvor som helst (mekaniker, flådeansvarlig).
 -- Flådebiler kendes på statebaggen "sxFleet" (vognnummeret), som serveren sætter, når bilen bindes.
 
 local Target = {}
@@ -12,7 +14,11 @@ function Target.start(app)
     local n, res = app.natives, app.resource
     local raw = type(app.config) == "table" and app.config or {}
     local distance = tonumber(type(raw.Target) == "table" and raw.Target.Distance) or 3.0
-    local pending, info, open = {}, { enabled = false, workshops = {}, can = {} }, false
+    local keys = type(raw.Keys) == "table" and raw.Keys or {}
+    local lockDistance = tonumber(keys.LockDistance) or 5.0
+    local pending, info = {}, { equipment = false, workshops = {}, cabinets = {}, can = {} }
+    local open = nil -- "cabinet" eller "vehicle"
+    local current -- netId for bilens panel
 
     local function reqId()
         local t = {}
@@ -64,10 +70,8 @@ function Target.start(app)
     local function refresh()
         request("target:info", {}, function(reply)
             if reply.ok and type(reply.data) == "table" then
-                info = { enabled = reply.data.enabled == true, workshops = reply.data.workshops or {},
-                    can = reply.data.can or {} }
-            else
-                info = { workshops = {}, can = {} }
+                info = { equipment = reply.data.equipment == true, workshops = reply.data.workshops or {},
+                    cabinets = reply.data.cabinets or {}, can = reply.data.can or {} }
             end
         end)
     end
@@ -86,29 +90,111 @@ function Target.start(app)
         return false
     end
 
-    local current -- netId for det åbne panel
-
     local function close()
         if not open then return end
-        open, current = false, nil
+        local was = open
+        open, current = nil, nil
         n.SetNuiFocus(false, false)
-        send("veh:close")
+        send(was == "cabinet" and "cab:close" or "veh:close")
     end
+
+    local function show(kind, msg, data)
+        open = kind
+        send("ui:locale", { lang = app.locale.lang, strings = strings() })
+        send(msg, data)
+        n.SetNuiFocus(true, true)
+    end
+
+    -- Nøgleskabet -------------------------------------------------------------------------------------------
+
+    ---Spillets visningsnavn for modellen (fx "Vapid Stanier"), ellers modelnavnet.
+    local labels = {}
+    local function modelLabel(model)
+        if labels[model] then return labels[model] end
+        local label = model
+        pcall(function()
+            local name = n.GetDisplayNameFromVehicleModel(n.GetHashKey(model))
+            local text = name and n.GetLabelText(name)
+            if text and text ~= "NULL" and text ~= "" then label = text elseif name and name ~= "CARNOTFOUND" then
+                label = name
+            end
+            local make = n.GetMakeNameFromVehicleModel and n.GetMakeNameFromVehicleModel(n.GetHashKey(model))
+            local makeText = make and n.GetLabelText(make)
+            if makeText and makeText ~= "NULL" and makeText ~= "" and not label:find(makeText, 1, true) then
+                label = makeText .. " " .. label
+            end
+        end)
+        labels[model] = label
+        return label
+    end
+
+    local function withLabels(cab)
+        for _, k in ipairs(cab.keys or {}) do k.modelLabel = modelLabel(k.model) end
+        return cab
+    end
+
+    local function openCabinet()
+        if open then return end
+        request("cabinet:open", {}, function(reply)
+            if not reply.ok then return notify(errorText(reply), "error") end
+            show("cabinet", "cab:open", { cabinet = withLabels(reply.data.cabinet) })
+        end)
+    end
+
+    local CABINET = { cab_take = "cabinet:take", cab_return = "cabinet:return", cab_move = "cabinet:move" }
+    local function hook(v) return math.tointeger(tonumber(v)) end
+
+    n.RegisterNUICallback("cab:action", function(body, cb)
+        local d = type(body) == "table" and type(body.data) == "table" and body.data or {}
+        local name = CABINET[d.action]
+        if not name or open ~= "cabinet" then return cb({ v = 1, ok = false }) end
+        local data
+        if d.action == "cab_move" then
+            data = { from = hook(d.from), to = hook(d.to) }
+            if not data.from or not data.to then return cb({ v = 1, ok = false }) end
+        else
+            data = { hook = hook(d.hook) }
+            if not data.hook then return cb({ v = 1, ok = false }) end
+        end
+        request(name, data, function(reply)
+            if reply.ok then
+                cb({ v = 1, ok = true, data = { cabinet = withLabels(reply.data.cabinet) } })
+            else
+                cb({ v = 1, ok = false })
+            end
+        end)
+    end)
+    n.RegisterNUICallback("cab:close", function(_, cb)
+        close()
+        cb({ v = 1, ok = true })
+    end)
+
+    -- Ved bilen og værkstedet -------------------------------------------------------------------------------
 
     local function openPanel(entity, mode)
         if open or not n.NetworkGetEntityIsNetworked(entity) then return end
         local netId = n.NetworkGetNetworkIdFromEntity(entity)
         request("vehicle:panel", { netId = netId, mode = mode }, function(reply)
             if not reply.ok then return notify(errorText(reply), "error") end
-            open, current = true, netId
-            send("ui:locale", { lang = app.locale.lang, strings = strings() })
-            send("veh:open", { panel = reply.data.panel })
-            n.SetNuiFocus(true, true)
+            current = netId
+            show("vehicle", "veh:open", { panel = reply.data.panel })
         end)
     end
 
-    -- NUI → server (validering her og igen på serveren).
-    local ACTIONS = { eq_install = "equipment:install", eq_remove = "equipment:remove", eq_fault = "equipment:fault",
+    local function tow(entity)
+        if not n.NetworkGetEntityIsNetworked(entity) then return end
+        request("vehicle:tow", { netId = n.NetworkGetNetworkIdFromEntity(entity) }, function(reply)
+            if reply.ok then
+                notify(app:t("nui.term.done.tow", reply.data.done or {}), "success")
+            else
+                notify(errorText(reply), "error")
+            end
+        end)
+    end
+
+    local ACTIONS = { fault_normal = "vehicle:fault", fault_blocking = "vehicle:fault", eq_fault = "equipment:fault",
+        repair = "workshop:repair", release = "workshop:release", clear = "vehicle:clear",
+        service = "vehicle:service", eq_install = "equipment:install", eq_remove = "equipment:remove",
         eq_repair = "equipment:repair" }
     local ITEM = { eq_install = true, eq_remove = true, eq_fault = true, eq_repair = true }
 
@@ -120,6 +206,8 @@ function Target.start(app)
         if ITEM[d.action] then
             if type(d.item) ~= "string" or d.item == "" or #d.item > 32 then return cb({ v = 1, ok = false }) end
             data.item = d.item
+        elseif name == "vehicle:fault" then
+            data.blocking = d.action == "fault_blocking"
         end
         request(name, data, function(reply)
             if reply.ok then
@@ -135,36 +223,51 @@ function Target.start(app)
         cb({ v = 1, ok = true })
     end)
 
+    -- ox_target ----------------------------------------------------------------------------------------------
+
+    local zones = {}
     local function register()
         if n.GetResourceState("ox_target") ~= "started" then return false end
         local ox = n.exports["ox_target"]
         ox:addGlobalVehicle({
             {
-                name = "sx-fleet:check", icon = "fa-solid fa-toolbox", label = app:t("nui.target.check"),
+                name = "sx-fleet:check", icon = "fa-solid fa-triangle-exclamation", label = app:t("nui.target.check"),
                 distance = distance,
-                canInteract = function(entity)
-                    return info.can["equipment.report"] and isFleet(entity)
-                end,
+                canInteract = function(entity) return info.can["vehicle.fault.report"] and isFleet(entity) end,
                 onSelect = function(data) openPanel(data.entity, "check") end,
             },
             {
                 name = "sx-fleet:workshop", icon = "fa-solid fa-wrench", label = app:t("nui.target.workshop"),
                 distance = distance,
                 canInteract = function(entity)
-                    return info.can["equipment.install"] and isFleet(entity)
-                        and inWorkshop(entity)
+                    return info.can["vehicle.repair"] and isFleet(entity) and inWorkshop(entity)
                 end,
                 onSelect = function(data) openPanel(data.entity, "workshop") end,
             },
+            {
+                name = "sx-fleet:tow", icon = "fa-solid fa-truck-pickup", label = app:t("nui.target.tow"),
+                distance = distance,
+                canInteract = function(entity)
+                    return info.can["vehicle.tow"] and isFleet(entity) and not inWorkshop(entity)
+                end,
+                onSelect = function(data) tow(data.entity) end,
+            },
         })
+        for _, c in ipairs(info.cabinets) do
+            local coords = n.vector3 and n.vector3(c.x, c.y, c.z) or { x = c.x, y = c.y, z = c.z }
+            zones[#zones + 1] = ox:addSphereZone({ coords = coords, radius = 1.2, options = {
+                { name = "sx-fleet:cabinet", icon = "fa-solid fa-key", label = app:t("nui.target.cabinet"),
+                    distance = 2.0, onSelect = function() openCabinet() end },
+            } })
+        end
         return true
     end
 
     n.CreateThread(function()
         n.Wait(3000)
         refresh()
-        n.Wait(2000) -- svaret fra serveren: er modulet slået til?
-        if not info.enabled or not register() then return end
+        n.Wait(2000) -- svaret fra serveren: skabe, værkstedsområder og rettigheder
+        if not register() then return end
         while true do
             n.Wait(60000) -- jobskifte: rettighederne hentes igen hvert minut
             refresh()
@@ -172,10 +275,47 @@ function Target.start(app)
     end)
     n.RegisterNetEvent("esx:setJob", function() refresh() end)
 
+    -- Lås (tast L som standard). Kun flådekøretøjer: serveren svarer not_found for andre, og så vises intet.
+    local function lockVehicle()
+        local ped = n.PlayerPedId()
+        local inside = n.GetVehiclePedIsIn(ped, false)
+        if inside ~= 0 then return inside end
+        local c = n.GetEntityCoords(ped)
+        local best, bestD = nil, lockDistance
+        for _, veh in ipairs(n.GetGamePool("CVehicle")) do
+            local v = n.GetEntityCoords(veh)
+            local dx, dy, dz = c.x - v.x, c.y - v.y, c.z - v.z
+            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if d < bestD then best, bestD = veh, d end
+        end
+        return best
+    end
+
+    n.RegisterCommand("+fleetlock", function()
+        local veh = lockVehicle()
+        if not veh or not n.NetworkGetEntityIsNetworked(veh) then return end
+        request("vehicle:lock", { netId = n.NetworkGetNetworkIdFromEntity(veh) }, function(reply)
+            if reply.ok then
+                notify(app:t(reply.data.locked and "nui.lock.locked" or "nui.lock.unlocked",
+                    { unit = reply.data.unit }), "success")
+            elseif reply.err and reply.err.details and reply.err.details.reason ~= "not_fleet" then
+                notify(app:t("nui.lock.denied"), "error")
+            end
+        end)
+    end, false)
+    n.RegisterCommand("-fleetlock", function() end, false)
+    if type(keys.LockKey) ~= "string" or keys.LockKey ~= "" then
+        n.RegisterKeyMapping("+fleetlock", app:t("nui.key.lock"), "keyboard", keys.LockKey or "L")
+    end
+
     n.AddEventHandler("onResourceStop", function(name)
-        if name == "ox_target" or name ~= res then return end
+        if name ~= res then return end
         if open then n.SetNuiFocus(false, false) end
-        pcall(function() n.exports["ox_target"]:removeGlobalVehicle({ "sx-fleet:check", "sx-fleet:workshop" }) end)
+        pcall(function()
+            local ox = n.exports["ox_target"]
+            ox:removeGlobalVehicle({ "sx-fleet:check", "sx-fleet:workshop", "sx-fleet:tow" })
+            for _, id in ipairs(zones) do ox:removeZone(id) end
+        end)
     end)
 end
 

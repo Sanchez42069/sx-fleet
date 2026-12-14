@@ -32,13 +32,19 @@ return {
         PlateFormat = "FL{n:5}",
     },
 
-    -- Stationer, pladser, terminaler og garagemotor står i config/garage.lua.
+    -- Stationer, pladser, nøgleskabe, værkstedsområder og garagemotor står i config/garage.lua.
 
-    -- Udlevering: afstand til terminalen og hvor tæt på stationen et køretøj skal være for at blive
-    -- afleveret (meter).
+    -- Nøgleskabet: hvor tæt på skabet spilleren skal stå (meter).
     Issue = {
         TerminalDistance = 2.5,
-        ReturnDistance = 60.0,
+    },
+
+    -- Automatisk parkering: en udleveret bil, der står stille og forladt i Seconds sekunder inden for Radius
+    -- meter af en ledig Fleet-plads, er parkeret. LeaveDistance: så langt fra pladsen er bilen "ude" (meter).
+    Parking = {
+        Seconds = 5,
+        Radius = 2.5,
+        LeaveDistance = 6.0,
     },
 
     -- Brændstof: "auto" (ox_fuel eller LegacyFuel, hvis de kører, ellers GTA), "gta", "ox_fuel" eller

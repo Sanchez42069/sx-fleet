@@ -121,6 +121,7 @@ function Engine.new(o)
     local function present(rt)
         local r = rt.row
         return r.archived_at == nil and r.station ~= nil and r.space ~= nil
+            and (r.car_state or "space") == "space" -- bilen står på sin plads (F5b)
             and o.stations.space(r.station, r.space) ~= nil
             and (r.availability == "ready" or r.availability == "not_ready" or r.availability == "blocked"
                 or r.availability == "workshop") -- værkstedet er på stationen: køretøjet står på sin plads
@@ -428,7 +429,8 @@ function Engine.new(o)
             end
             if inside then absentSince[id] = nil elseif not absentSince[id] then absentSince[id] = now end
             for _, rt in pairs(e.vehicles) do
-                if rt.row.station == id and rt.row.issue_state == "parked" then
+                if rt.row.station == id and rt.row.issue_state == "parked"
+                    and (rt.row.car_state or "space") == "space" then
                     if present(rt) and (model == "permanent" or (model == "dynamic" and near)) then
                         if rt.removing then rt.removing = nil end -- en spiller er kommet tilbage
                         enqueue(rt)
@@ -444,10 +446,11 @@ function Engine.new(o)
             end
         end
 
-        -- Udleverede køretøjer uden entity (fx efter en servergenstart) genskabes på senest gyldige position, når
-        -- en spiller er i nærheden. De fjernes aldrig af motoren.
+        -- Udleverede køretøjer og biler, der ikke står på en plads (værksted, ude), genskabes på senest gyldige
+        -- position, når en spiller er i nærheden. De fjernes aldrig af motoren.
         for _, rt in pairs(e.vehicles) do
-            if rt.row.issue_state == "issued" and rt.state == "unloaded" and rt.row.archived_at == nil then
+            local roaming = rt.row.issue_state == "issued" or (rt.row.car_state or "space") ~= "space"
+            if roaming and rt.state == "unloaded" and rt.row.archived_at == nil then
                 local a = e.anchor(rt)
                 if a then
                     local l2 = garage.LoadDistance * garage.LoadDistance
@@ -640,7 +643,8 @@ function Engine.new(o)
     ---@return { coords: table }?
     function e.anchor(rt)
         local p = rt.row.last_position
-        if rt.row.issue_state == "issued" and type(p) == "table" and tonumber(p.x) then
+        local roaming = rt.row.issue_state == "issued" or (rt.row.car_state or "space") ~= "space"
+        if roaming and type(p) == "table" and tonumber(p.x) then
             return { coords = { x = tonumber(p.x), y = tonumber(p.y), z = tonumber(p.z) or 0, h = tonumber(p.h) or 0 } }
         end
         return o.stations.space(rt.row.station, rt.row.space)

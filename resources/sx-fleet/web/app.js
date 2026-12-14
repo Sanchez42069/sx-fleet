@@ -3,11 +3,13 @@
 import { createBus } from "./shared/core/bus.js";
 import { createI18n } from "./shared/core/i18n.js";
 import { esc, patchHTML } from "./shared/core/dom.js";
+import { createCabinet } from "./cabinet.js";
 
 const resource = typeof GetParentResourceName === "function" ? GetParentResourceName() : "sx-fleet";
 const bus = createBus({ resource, target: window });
 const t = createI18n();
 const $ = (id) => document.getElementById(id);
+const { closeCabinet } = createCabinet({ bus, t, esc, $ });
 
 const IC = {
   overview:
@@ -330,45 +332,87 @@ function pgProfile(c, m) {
 
 const veh = { panel: null, error: "", busy: false };
 
+function tile(action, title, sub, extra = "", cls = "eqt") {
+  return `<button type="button" class="${cls}" data-veh-act="${action}" ${extra}><b>${esc(title)}</b><small>${esc(sub)}</small></button>`;
+}
+
 function renderVeh() {
   const p = veh.panel;
   if (!p) return;
   const can = p.can || {};
   const workshop = p.mode === "workshop";
   const dis = veh.busy ? "disabled" : "";
-  const b = (action, label, item = "", cls = "btn sec sm") =>
-    `<button type="button" class="${cls}" data-veh-act="${action}" data-item="${esc(item)}" ${dis}>${esc(t(label))}</button>`;
   patchHTML($("vlogo"), NEUTRAL);
   $("vOrg").textContent = state.org.name || t("nui.portal.title");
   $("vName").textContent = t(workshop ? "nui.target.workshop" : "nui.target.check");
   $("vLoc").textContent = `${p.unit} · ${p.model}`;
   const close = `<button type="button" class="btn sec" data-veh-act="close">${esc(t("nui.portal.close"))}</button>`;
   const error = veh.error ? `<p class="terr" role="alert">${esc(veh.error)}</p>` : "";
+  const equipment = p.equipment || null; // kun når modulet Udstyr er slået til
   if (!workshop) {
-    // Ved bilen: kun "Meld fejl". Udstyret som knapper: tryk på det, der ikke virker.
-    const list = (p.equipment || []).filter((e) => e.installed);
-    const tiles = list
+    // Ved bilen: "Meld fejl". Bilen (kan køre / kan ikke køre) og udstyret som knapper.
+    const car =
+      tile("fault_normal", t("nui.veh.fault_normal"), t("nui.veh.fault_normal_sub"), dis) +
+      tile("fault_blocking", t("nui.veh.fault_blocking"), t("nui.veh.fault_blocking_sub"), dis);
+    const tiles = (equipment || [])
+      .filter((e) => e.installed)
       .map((e) =>
         e.func === "fault"
           ? `<button type="button" class="eqt bad" disabled><b>${esc(e.label)}</b><small>${esc(t("nui.veh.reported"))}</small></button>`
-          : `<button type="button" class="eqt" data-veh-act="eq_fault" data-item="${esc(e.item)}" ${can["equipment.report"] ? dis : "disabled"}><b>${esc(e.label)}</b><small>${esc(t("nui.term.eq.fault"))}</small></button>`,
+          : tile(
+              "eq_fault",
+              e.label,
+              t("nui.term.eq.fault"),
+              `data-item="${esc(e.item)}" ${can["equipment.report"] ? dis : "disabled"}`,
+            ),
       )
       .join("");
     patchHTML(
       $("vB"),
       error +
+        `<p class="hint">${esc(t("nui.veh.pick_car"))}</p><div class="eqtiles">${car}</div>` +
         (tiles
           ? `<p class="hint">${esc(t("nui.veh.pick"))}</p><div class="eqtiles">${tiles}</div>`
-          : empty("nui.term.eq.none")) +
+          : "") +
         `<div class="acts">${close}</div>`,
     );
     return;
   }
-  const eqRows = (p.equipment || [])
+  // Værkstedet: arbejdsordre, reparation, frigivelse, fejl, service og udstyr.
+  const notes = [
+    t(`nui.term.status.${p.availability === "workshop" || p.workorder ? "workshop" : "available"}`),
+  ];
+  if (p.workorder)
+    notes.push(
+      p.workorder.state === "repaired"
+        ? t("nui.term.wo.repaired")
+        : t("nui.term.wo.estimate", {
+            amount: Number(p.workorder.estimate || 0).toLocaleString(t.lang()),
+          }),
+    );
+  if (p.physical === "damaged") notes.push(t("nui.term.physical.damaged"));
+  for (const f of p.faults || []) notes.push(t(`nui.term.fault.${f.kind}`) + ": " + f.text);
+  if (p.serviceMode && p.serviceMode !== "off" && typeof p.serviceKm === "number")
+    notes.push(
+      p.serviceKm <= 0 ? t("nui.term.service_due") : t("nui.term.service_in", { km: p.serviceKm }),
+    );
+  const acts = [];
+  const canRepair = p.workorder ? p.workorder.state === "open" : p.profile === "simple";
+  if (can["vehicle.repair"] && canRepair)
+    acts.push(tile("repair", t("nui.term.repair"), t("nui.veh.repair_sub"), dis));
+  if (can["vehicle.release"] && p.workorder && p.workorder.state === "repaired")
+    acts.push(tile("release", t("nui.term.release"), t("nui.veh.release_sub"), dis));
+  if (can["vehicle.fault.clear"] && (p.faults || []).length)
+    acts.push(tile("clear", t("nui.term.clear"), t("nui.veh.clear_sub"), dis));
+  if (can["vehicle.service"] && p.serviceMode && p.serviceMode !== "off")
+    acts.push(tile("service", t("nui.term.service"), t("nui.veh.service_sub"), dis));
+  const b = (action, label, item) =>
+    `<button type="button" class="btn sec sm" data-veh-act="${action}" data-item="${esc(item)}" ${dis}>${esc(t(label))}</button>`;
+  const eqRows = (equipment || [])
     .map((e) => {
-      const acts = [];
+      const a = [];
       if (e.compat === "retrofit" && can["equipment.install"])
-        acts.push(
+        a.push(
           b(
             e.installed ? "eq_remove" : "eq_install",
             `nui.term.eq.${e.installed ? "remove" : "install"}`,
@@ -376,20 +420,22 @@ function renderVeh() {
           ),
         );
       if (e.func === "fault" && can["equipment.install"])
-        acts.push(b("eq_repair", "nui.term.eq.ok", e.item));
+        a.push(b("eq_repair", "nui.term.eq.ok", e.item));
       return (
         `<tr><td>${esc(e.label)}</td><td>${esc(t(`nui.term.eq.compat.${compatKey(e)}`))}</td>` +
-        `<td>${funcDot(e)}</td><td class="r">${acts.join("")}</td></tr>`
+        `<td>${funcDot(e)}</td><td class="r">${a.join("")}</td></tr>`
       );
     })
     .join("");
   patchHTML(
     $("vB"),
     error +
+      `<p class="hint">${esc(notes.join(" · "))}</p>` +
       (p.issued ? `<p class="hint">${esc(t("nui.veh.issued"))}</p>` : "") +
+      (acts.length ? `<div class="eqtiles">${acts.join("")}</div>` : "") +
       (eqRows
         ? `<div class="scroll"><table class="plain">${head([["nui.term.eq.item"], ["nui.term.eq.compat"], ["nui.term.eq.func"], [""]])}<tbody>${eqRows}</tbody></table></div>`
-        : empty("nui.term.eq.none")) +
+        : "") +
       `<div class="acts">${close}</div>`,
   );
 }
@@ -411,138 +457,6 @@ async function vehAction(el) {
   if (reply.ok && reply.data?.panel) veh.panel = reply.data.panel;
   else veh.error = reply.err?.text || t("nui.term.err.generic", { code: reply.err?.code || "?" });
   renderVeh();
-}
-
-// Udleveringsterminalen (F2) ---------------------------------------------------------------------------
-const term = { view: null, org: {}, error: "", busy: false };
-
-function statusText(v) {
-  const parts = [
-    v.status === "issued"
-      ? t("nui.term.status.issued", { name: v.holder || "" })
-      : t(`nui.term.status.${v.status}`),
-  ];
-  if (v.workorder) {
-    parts.push(
-      v.workorder.state === "repaired"
-        ? t("nui.term.wo.repaired")
-        : t("nui.term.wo.estimate", { amount: v.workorder.estimate.toLocaleString(t.lang()) }),
-    );
-    if (v.workorder.tow) parts.push(t("nui.term.wo.tow"));
-  }
-  if (v.physical === "damaged") parts.push(t("nui.term.physical.damaged"));
-  for (const f of v.faults || []) parts.push(t(`nui.term.fault.${f.kind}`) + ": " + f.text);
-  return parts.join(" · ");
-}
-
-function serviceText(v) {
-  if (typeof v.serviceKm !== "number") return "";
-  return (
-    " · " +
-    (v.serviceKm <= 0
-      ? t("nui.term.service_due")
-      : t("nui.term.service_in", { km: v.serviceKm.toLocaleString(t.lang()) }))
-  );
-}
-
-function termActions(v, view) {
-  const can = view.can || {};
-  const b = (action, label, extra = "", cls = "btn") =>
-    `<button type="button" class="${cls}" data-term="${action}" data-unit="${esc(v.unit)}" ${extra} ${term.busy ? "disabled" : ""}>${esc(t(label))}</button>`;
-  const out = [];
-  if (v.status === "available" && can["vehicle.issue"] && !view.mine)
-    out.push(b("issue", "nui.term.issue"));
-  const damaged = v.physical === "damaged" || (v.faults || []).length > 0;
-  if ((v.status === "available" || v.status === "not_ready") && damaged) {
-    if (view.profile === "simple" && can["vehicle.repair"])
-      out.push(b("repair", "nui.term.repair"));
-    else if (can["vehicle.workshop"]) out.push(b("checkin", "nui.term.checkin", "", "btn sec"));
-  }
-  if (v.status === "workshop" && v.workorder) {
-    if (v.workorder.state === "open" && can["vehicle.repair"])
-      out.push(b("repair", "nui.term.repair"));
-    if (v.workorder.state === "repaired" && can["vehicle.release"])
-      out.push(b("release", "nui.term.release"));
-  }
-  if (
-    (v.status === "issued" || v.status === "mine" || v.status === "clarify") &&
-    can["vehicle.tow"]
-  )
-    out.push(b("tow", "nui.term.tow_vehicle", "", "btn sec"));
-  if ((v.faults || []).length && can["vehicle.fault.clear"] && v.status !== "workshop")
-    out.push(b("clear", "nui.term.clear", "", "btn sec"));
-  if (typeof v.serviceKm === "number" && v.serviceKm <= 0 && can["vehicle.service"])
-    out.push(b("service", "nui.term.service", "", "btn sec"));
-  if (can["access.mechanic"])
-    out.push(b("grant", "nui.term.mechanic", 'data-kind="mechanic"', "btn sec"));
-  if (can["access.tow"]) out.push(b("grant", "nui.term.tow", 'data-kind="tow"', "btn sec"));
-  return out.join("");
-}
-
-// Aflevering med valgfri fejlmelding vises på en egen linje under ens egen bil.
-function returnRow(v, view) {
-  if (v.status !== "mine" || !(view.can || {})["vehicle.return"]) return "";
-  return (
-    `<tr class="tsub"><td colspan="5"><div class="tact">` +
-    `<select id="fKind" aria-label="${esc(t("nui.term.fault"))}">` +
-    `<option value="">${esc(t("nui.term.fault.none"))}</option>` +
-    `<option value="normal">${esc(t("nui.term.fault.normal"))}</option>` +
-    `<option value="blocking">${esc(t("nui.term.fault.blocking"))}</option></select>` +
-    `<input id="fText" maxlength="200" placeholder="${esc(t("nui.term.fault.text"))}">` +
-    `<button type="button" class="btn" data-term="return" data-unit="${esc(v.unit)}" ${term.busy ? "disabled" : ""}>${esc(t("nui.term.return"))}</button>` +
-    `</div></td></tr>`
-  );
-}
-
-function renderTerm() {
-  const view = term.view;
-  if (!view) return;
-  patchHTML($("tlogo"), NEUTRAL);
-  $("tOrg").textContent = term.org.name || t("nui.portal.title");
-  $("tName").textContent = t("nui.term.title");
-  $("tLoc").textContent = view.station.label;
-  const rows = view.vehicles
-    .map(
-      (v) =>
-        `<tr${v.status === "mine" ? ' class="sel"' : ""}><td><b class="vn">${esc(v.unit)}</b><small class="fdesc">${esc(v.model)}</small></td>` +
-        `<td class="num">${esc(v.plate)}</td><td class="tst">${esc(statusText(v))}</td>` +
-        `<td class="num">${typeof v.fuel === "number" ? esc(Math.round(v.fuel)) + " %" : "–"} · ${esc(Number(v.odometerKm || 0).toLocaleString(t.lang(), { maximumFractionDigits: 1 }))} km${esc(serviceText(v))}</td>` +
-        `<td><div class="tact">${termActions(v, view)}</div></td></tr>` +
-        returnRow(v, view),
-    )
-    .join("");
-  patchHTML(
-    $("tB"),
-    (term.error ? `<p class="terr" role="alert">${esc(term.error)}</p>` : "") +
-      (view.vehicles.length
-        ? `<div class="scroll"><table><thead><tr><th>${esc(t("nui.term.unit"))}</th><th>${esc(t("nui.term.plate"))}</th>` +
-          `<th>${esc(t("nui.term.status"))}</th><th>${esc(t("nui.term.fuel_km"))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : `<p class="hint">${esc(t("nui.term.empty"))}</p>`) +
-      `<div class="acts"><button type="button" class="btn sec" data-term="close">${esc(t("nui.portal.close"))}</button></div>`,
-  );
-}
-
-async function termAction(el) {
-  const action = el.dataset.term;
-  if (action === "close") {
-    $("tframe").hidden = true;
-    bus.send("term:close");
-    return;
-  }
-  const data = { action, unit: el.dataset.unit };
-  if (action === "grant") data.kind = el.dataset.kind;
-  if (action === "return" && $("fKind")?.value) {
-    data.faultKind = $("fKind").value;
-    data.faultText = ($("fText")?.value || "").trim();
-  }
-  term.busy = true;
-  term.error = "";
-  renderTerm();
-  const reply = await bus.send("term:action", data);
-  term.busy = false;
-  if (reply.ok && reply.data?.view) term.view = reply.data.view;
-  else term.error = reply.err?.text || t("nui.term.err.generic", { code: reply.err?.code || "?" });
-  renderTerm();
 }
 
 function close() {
@@ -570,17 +484,6 @@ bus
   .on("ui:close", () => {
     $("frame").hidden = true;
   })
-  .on("term:open", (d) => {
-    term.view = d.view;
-    term.org = d.org && typeof d.org === "object" ? d.org : {};
-    term.error = "";
-    term.busy = false;
-    renderTerm();
-    $("tframe").hidden = false;
-  })
-  .on("term:close", () => {
-    $("tframe").hidden = true;
-  })
   .on("veh:open", (d) => {
     veh.panel = d.panel;
     veh.error = "";
@@ -603,10 +506,6 @@ document.addEventListener("click", (e) => {
   }
   const el = typeof e.target?.closest === "function" ? e.target.closest("button") : null;
   if (!el) return;
-  if (el.dataset.term) {
-    termAction(el);
-    return;
-  }
   if (el.dataset.vehAct) {
     vehAction(el);
     return;
@@ -639,10 +538,7 @@ document.addEventListener("keydown", (e) => {
     $("vframe").hidden = true;
     bus.send("veh:close");
   }
-  if (e.key === "Escape" && !$("tframe").hidden) {
-    $("tframe").hidden = true;
-    bus.send("term:close");
-  }
+  if (e.key === "Escape" && !$("cframe").hidden) closeCabinet();
 });
 
 state.theme = loadTheme();
