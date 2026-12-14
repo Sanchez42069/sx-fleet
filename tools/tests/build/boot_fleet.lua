@@ -1048,18 +1048,6 @@ local function teamWith(config)
     return s
 end
 
-local function lastApply(s, src)
-    if src then
-        local list = events(s, "garage:apply", src)
-        return list[#list]
-    end
-    local found
-    for p = 1, 5 do
-        local list = events(s, "garage:apply", p)
-        found = list[#list] or found
-    end
-    return found
-end
 
 local function orders(s)
     local found = {}

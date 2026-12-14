@@ -234,9 +234,9 @@ function Issue.new(app, g)
         for _, st in ipairs(extra or {}) do statements[#statements + 1] = st end
         local afterFault
         if fault then
-            local extra
-            extra, afterFault = g.condition.faultStatements(rt, info.issue.issue_id, actor, fault)
-            for _, st in ipairs(extra) do statements[#statements + 1] = st end
+            local more
+            more, afterFault = g.condition.faultStatements(rt, info.issue.issue_id, actor, fault)
+            for _, st in ipairs(more) do statements[#statements + 1] = st end
         end
         local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
@@ -287,7 +287,7 @@ function Issue.new(app, g)
 
     ---Det nøgleskab, spilleren står ved (stationens id og skab).
     function svc.cabinetAt(src)
-        for id, st in pairs(g.stations.all()) do
+        for id in pairs(g.stations.all()) do
             local c = g.stations.cabinet(id)
             if c and playerDist(src, c.x, c.y, c.z) <= cfg.Issue.TerminalDistance then return id, c end
         end
@@ -322,11 +322,11 @@ function Issue.new(app, g)
         -- En nøgle, der har fået en ny krog, beholder den (ellers flytter nøglerne sig, når andre tages).
         if #changed > 0 then
             local now, statements = core.clock(), {}
-            for _, c in ipairs(changed) do
-                statements[#statements + 1] = repo.setKeyStatement(c.rt.row.vehicle_uid, stationId, c.hook, now)
+            for _, ch in ipairs(changed) do
+                statements[#statements + 1] = repo.setKeyStatement(ch.rt.row.vehicle_uid, stationId, ch.hook, now)
             end
             if repo.transaction(statements).ok then
-                for _, c in ipairs(changed) do c.rt.row.cab_station, c.rt.row.cab_hook = stationId, c.hook end
+                for _, ch in ipairs(changed) do ch.rt.row.cab_station, ch.rt.row.cab_hook = stationId, ch.hook end
             end
         end
         return hooks, at
@@ -382,7 +382,7 @@ function Issue.new(app, g)
     end
 
     ---Flyt en nøgle til en anden krog (bytter plads med en nøgle, der hænger der).
-    function svc.moveKey(src, stationId, from, to)
+    function svc.moveKey(_, stationId, from, to)
         local hooks, at = layout(stationId)
         local rt = at[from]
         if not rt then return fail("hook_empty") end
