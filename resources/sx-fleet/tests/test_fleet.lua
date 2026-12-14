@@ -4,6 +4,8 @@
 local lu = require("luaunit")
 local REPO = arg and arg[1] or "."
 local BASE = REPO .. "/resources/sx-fleet/"
+-- Produktets egne moduler (server.modules.*) som i den byggede pakke.
+package.path = BASE .. "?.lua;" .. package.path
 local Validate = require("packages.bridge.core.validate")
 local Access = require("packages.bridge.core.server.access")
 
@@ -233,4 +235,55 @@ function TestFleetDbGuard.testBifrostStoreFunctionsAreRemoved()
     for _, name in ipairs(DbGuard.BIFROST_STORE) do lu.assertIsFunction(store[name]) end
 end
 
-return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard }
+local Engine = dofile(BASE .. "server/modules/garage/engine.lua")
+local Registry = dofile(BASE .. "server/modules/registry/service.lua")
+local Stations = dofile(BASE .. "server/modules/stations.lua")
+
+local TestFleetRegister = {}
+
+function TestFleetRegister.testNumberFormats()
+    lu.assertEquals(Registry.unit("Bravo", 1, 2), "Bravo 01")
+    lu.assertEquals(Registry.unit("Kilo Lima", 123, 2), "Kilo Lima 123", "fortsætter over 99")
+    lu.assertEquals(Registry.unit("", 7, 2), "07", "serie uden navn")
+    lu.assertEquals(Registry.vin("SXQ", 2026, 1), "SXQ20260000000001")
+    lu.assertEquals(#Registry.vin("SXQ", 2026, 1), 17)
+    lu.assertEquals(Registry.plate("FL{n:5}", 42), "FL00042")
+    lu.assertEquals(Registry.normalizePlate(" ab 123 "), "AB 123")
+    lu.assertNil(Registry.normalizePlate("ALT FOR LANG"))
+    lu.assertNil(Registry.normalizePlate("A;B"))
+end
+
+function TestFleetRegister.testSampleValidation()
+    local ok = { engine = 1000, body = 999.94, tank = 1000, fuel = 64.25, dirt = 0, tyres = { 3, 1 }, doors = {},
+        windows = { 7 } }
+    local clean = Engine.validSample(ok)
+    lu.assertEquals(clean.body, 999.9)
+    lu.assertEquals(clean.tyres, { 1, 3 })
+    for _, bad in ipairs({
+        { engine = 2000, body = 1, tank = 1, fuel = 1, dirt = 1 },
+        { engine = 1, body = 1, tank = 1, fuel = 101, dirt = 1 },
+        { engine = 1, body = 1, tank = 1, fuel = 1, dirt = 1, tyres = { 9 } },
+        { engine = 1, body = 1, tank = 1, fuel = 1, dirt = 1, tyres = { 1, 1 } },
+        { engine = 0 / 0, body = 1, tank = 1, fuel = 1, dirt = 1 },
+        { engine = 1, body = 1, tank = 1, fuel = 1, dirt = 1, coords = { 1, 2, 3 } },
+        "tekst",
+    }) do
+        lu.assertNil(Engine.validSample(bad))
+    end
+end
+
+function TestFleetRegister.testShippedGarageConfigIsValid()
+    local raw = dofile(BASE .. "config/garage.lua")
+    local garage, problems = Stations.prepare(raw)
+    lu.assertEquals(problems, {})
+    lu.assertEquals(garage.Model, "dynamic")
+    lu.assertFalse(garage.Experimental.Permanent)
+    lu.assertNotNil(garage.Stations.vestby.center)
+    local _, bad = Stations.prepare({ LoadDistance = 200, UnloadDistance = 100, Stations = {
+        ["Vest By"] = { label = "x", spaces = { { id = "a", coords = { x = 1, y = 2, z = 3 } },
+            { id = "a", coords = { x = 1, y = 2, z = 3 } } } } } })
+    lu.assertEquals(#bad, 4)
+end
+
+return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard,
+    TestFleetRegister = TestFleetRegister }

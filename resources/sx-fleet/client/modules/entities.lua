@@ -1,0 +1,143 @@
+-- Flådekøretøjer på klienten (F1). Kun køretøjets netværksejer arbejder med det:
+--   * garage:apply – sæt den gemte stand (skader, brændstof, snavs, dæk, døre, ruder) og meld tilbage.
+--   * garage:watch – mål standen hvert andet sekund og send ændringer. Serveren kontrollerer, at afsenderen er
+--     ejeren, og at tokenet passer. Klienten bestemmer aldrig selv, hvilket køretøj det er.
+--   * garage:sample – send en måling med det samme (før serveren fjerner køretøjet).
+-- Ingen løkke, når spilleren ikke ejer et flådekøretøj.
+
+local Entities = {}
+
+local TYRES, DOORS, WINDOWS = 5, 5, 7
+
+---@param app table
+function Entities.start(app)
+    local n, res = app.natives, app.resource
+    local watched, running = {}, false
+
+    local function vehicleOf(netId)
+        if not n.NetworkDoesEntityExistWithNetworkId(netId) then return nil end
+        local veh = n.NetworkGetEntityFromNetworkId(netId)
+        if veh == 0 or not n.DoesEntityExist(veh) then return nil end
+        return veh
+    end
+
+    local function iOwn(veh) return n.NetworkGetEntityOwner(veh) == n.PlayerId() end
+
+    local function round(v) return math.floor((tonumber(v) or 0) * 10 + 0.5) / 10 end
+
+    local function sample(veh)
+        local tyres, doors, windows = {}, {}, {}
+        for i = 0, TYRES do
+            if n.IsVehicleTyreBurst(veh, i, false) then tyres[#tyres + 1] = i end
+        end
+        for i = 0, DOORS do
+            if n.IsVehicleDoorDamaged(veh, i) then doors[#doors + 1] = i end
+        end
+        for i = 0, WINDOWS do
+            if not n.IsVehicleWindowIntact(veh, i) then windows[#windows + 1] = i end
+        end
+        return {
+            engine = math.max(-4000, math.min(1000, round(n.GetVehicleEngineHealth(veh)))),
+            body = math.max(0, math.min(1000, round(n.GetVehicleBodyHealth(veh)))),
+            tank = math.max(-1000, math.min(1000, round(n.GetVehiclePetrolTankHealth(veh)))),
+            fuel = math.max(0, math.min(100, round(n.GetVehicleFuelLevel(veh)))),
+            dirt = math.max(0, math.min(15, round(n.GetVehicleDirtLevel(veh)))),
+            tyres = tyres, doors = doors, windows = windows,
+        }
+    end
+
+    local function key(s) return n.json.encode(s) end
+
+    local function send(netId, w, veh)
+        local s = sample(veh)
+        local k = key(s)
+        if k == w.last then return end
+        w.last = k
+        n.TriggerServerEvent(res .. ":sv:garage:sample", { netId = netId, token = w.token, condition = s })
+    end
+
+    local function loop()
+        if running then return end
+        running = true
+        n.CreateThread(function()
+            while next(watched) do
+                for netId, w in pairs(watched) do
+                    local veh = vehicleOf(netId)
+                    if not veh or not iOwn(veh) then
+                        watched[netId] = nil
+                    elseif w.applied then
+                        send(netId, w, veh)
+                    end
+                end
+                n.Wait(2000)
+            end
+            running = false
+        end)
+    end
+
+    local function apply(veh, c)
+        if type(c) ~= "table" then return end
+        if c.engine then n.SetVehicleEngineHealth(veh, c.engine + 0.0) end
+        if c.body then n.SetVehicleBodyHealth(veh, c.body + 0.0) end
+        if c.tank then n.SetVehiclePetrolTankHealth(veh, c.tank + 0.0) end
+        if c.fuel then n.SetVehicleFuelLevel(veh, c.fuel + 0.0) end
+        if c.dirt then n.SetVehicleDirtLevel(veh, c.dirt + 0.0) end
+        for _, i in ipairs(c.tyres or {}) do n.SetVehicleTyreBurst(veh, i, true, 1000.0) end
+        for _, i in ipairs(c.doors or {}) do n.SetVehicleDoorBroken(veh, i, true) end
+        for _, i in ipairs(c.windows or {}) do n.SmashVehicleWindow(veh, i) end
+    end
+
+    n.RegisterNetEvent(res .. ":cl:garage:watch", function(p)
+        if type(p) ~= "table" or math.type(p.netId) ~= "integer" or type(p.token) ~= "string" then return end
+        local w = watched[p.netId]
+        if not w or w.token ~= p.token then
+            watched[p.netId] = { token = p.token, applied = false }
+        end
+        loop()
+    end)
+
+    n.RegisterNetEvent(res .. ":cl:garage:apply", function(p)
+        if type(p) ~= "table" or math.type(p.netId) ~= "integer" or type(p.token) ~= "string" then return end
+        n.CreateThread(function()
+            for _ = 1, 25 do -- højst 5 sekunder på at få entity'en
+                local veh = vehicleOf(p.netId)
+                if veh and iOwn(veh) then
+                    if type(p.plate) == "string" then n.SetVehicleNumberPlateText(veh, p.plate) end
+                    apply(veh, p.condition)
+                    watched[p.netId] = { token = p.token, applied = true }
+                    n.TriggerServerEvent(res .. ":sv:garage:applied", { netId = p.netId, token = p.token })
+                    loop()
+                    return
+                end
+                n.Wait(200)
+            end
+        end)
+    end)
+
+    n.RegisterNetEvent(res .. ":cl:garage:sample", function(p)
+        if type(p) ~= "table" or math.type(p.netId) ~= "integer" then return end
+        local w = watched[p.netId]
+        local veh = vehicleOf(p.netId)
+        if not w or w.token ~= p.token or not veh or not iOwn(veh) then return end
+        w.last = nil
+        send(p.netId, w, veh)
+    end)
+
+    n.RegisterNetEvent(res .. ":cl:admin:print", function(text)
+        if type(text) == "string" then print(text) end
+    end)
+
+    -- Hjælp til config/garage.lua: skriver spillerens position som en pladslinje i F8-konsollen.
+    n.RegisterCommand("fleetpos", function()
+        local ped = n.PlayerPedId()
+        local target = n.GetVehiclePedIsIn(ped, false)
+        local ent = target ~= 0 and target or ped
+        local c = n.GetEntityCoords(ent)
+        local line = ('{ id = "pXX", coords = { x = %.1f, y = %.1f, z = %.1f, h = %.1f } },'):format(c.x, c.y, c.z,
+            n.GetEntityHeading(ent))
+        print(line)
+        if app.notify then app.notify.Show({ text = app:t("nui.fleetpos", { line = line }), type = "info" }) end
+    end, false)
+end
+
+return Entities

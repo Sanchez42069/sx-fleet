@@ -1,0 +1,167 @@
+-- Køretøjsregistret (M1, F1): identiteter, vognnummerserier, stelnumre og automatiske plader.
+--   * vehicleUid (ULID) er den tekniske nøgle. Stelnummer og vognnummer er unikke og genbruges aldrig.
+--   * Oprettelser behandles én ad gangen i kernens kø (nøgle "registry"). Databasens unikke nøgler er den
+--     endelige beskyttelse: en kollision afviser hele transaktionen, og intet skrives halvt.
+--   * Hver oprettelse skrives i historikken i samme transaktion med sin egen operations-id.
+
+local Result = require("packages.bridge.core.server.result")
+local RepoModule = require("server.modules.registry.repo")
+
+local Registry = {}
+
+---Formaterer et vognnummer: "Bravo 01", "Kilo Lima 12", "07" (serie uden navn).
+function Registry.unit(series, n, digits)
+    local num = ("%0" .. tostring(digits or 2) .. "d"):format(n)
+    if series == nil or series == "" then return num end
+    return series .. " " .. num
+end
+
+---Stelnummer: præfiks + år + 10-cifret løbenummer (17 tegn).
+function Registry.vin(prefix, year, n)
+    return ("%s%04d%010d"):format(prefix, year, n)
+end
+
+---Automatisk plade ud fra formatet, fx "FL{n:5}" og 7 → "FL00007". Højst 8 tegn.
+function Registry.plate(format, n)
+    local out = format:gsub("{n:(%d)}", function(d) return ("%0" .. d .. "d"):format(n) end)
+    out = out:gsub("{n}", tostring(n))
+    return out:upper()
+end
+
+---Normaliserer en plade som GTA viser den (store bogstaver, højst 8 tegn).
+function Registry.normalizePlate(plate)
+    if type(plate) ~= "string" then return nil end
+    local p = plate:upper():gsub("^%s+", ""):gsub("%s+$", "")
+    if p == "" or #p > 8 or not p:match("^[%w ]+$") then return nil end
+    return p
+end
+
+---@param app table
+---@param deps { stations: table }
+function Registry.new(app, deps)
+    local n, core = app.natives, app.core
+    local cfg = app.config
+    local repo = RepoModule.new({ db = app.db, encode = n.json.encode, decode = n.json.decode })
+    local reg = { repo = repo }
+
+    local function year()
+        return tonumber(n.os and n.os.date and n.os.date("%Y") or os.date("%Y")) or 2026
+    end
+
+    local CONFLICTS = { space_taken = true, plate_in_use = true }
+    -- Forretningsfejl som bridgens fejlkoder (invalid_argument eller conflict) med årsagen i details.reason.
+    local function fail(reason, details)
+        details = details or {}
+        details.reason = reason
+        return Result.fail(CONFLICTS[reason] and "conflict" or "invalid_argument", { details = details })
+    end
+
+    ---Opretter et køretøj. a: { category, model, station?, space?, plate?, actor = { type, charId?, name? } }
+    ---cb(result) kaldes, når køen har behandlet oprettelsen. data = rækken fra databasen.
+    function reg.create(a, cb)
+        core.queue.push("registry", function()
+            cb(reg.createNow(a))
+        end)
+    end
+
+    function reg.createNow(a)
+        local catCfg = cfg.Categories[a.category or ""]
+        if not catCfg then return fail("unknown_category", { category = a.category }) end
+        local modelOk = false
+        for _, m in ipairs(catCfg.models) do
+            if m == a.model then modelOk = true end
+        end
+        if not modelOk then return fail("model_not_allowed", { category = a.category, model = a.model }) end
+        local station, space = a.station, a.space
+        if station then
+            local st = deps.stations.get(station)
+            if not st then return fail("unknown_station", { station = station }) end
+            if space then
+                local sp = st.spaceById[space]
+                if not sp then return fail("unknown_space", { station = station, space = space }) end
+                if not deps.stations.spaceAllows(sp, a.category) then
+                    return fail("space_category", { space = space, category = a.category })
+                end
+                local used = repo.spaceInUse(station, space)
+                if not used.ok then return used end
+                if used.data then return fail("space_taken", { station = station, space = space }) end
+            end
+        elseif space then
+            return fail("space_without_station")
+        end
+        local now = core.clock()
+        local plate
+        if a.plate then
+            plate = Registry.normalizePlate(a.plate)
+            if not plate then return fail("invalid_plate", { plate = a.plate }) end
+        end
+        local statements = {}
+        local function nextValue(key)
+            local r = repo.seriesNext(key, now)
+            if r.ok then statements[#statements + 1] = repo.seriesBumpStatement(key, r.data, now) end
+            return r
+        end
+        local vinN = nextValue("vin")
+        if not vinN.ok then return vinN end
+        local unitKey = "unit:" .. (catCfg.series == "" and ("#" .. a.category) or catCfg.series)
+        local unitN = nextValue(unitKey)
+        if not unitN.ok then return unitN end
+        if not plate then
+            local plateN = nextValue("plate")
+            if not plateN.ok then return plateN end
+            plate = Registry.plate(cfg.Register.PlateFormat, plateN.data)
+        end
+        local inUse = repo.plateInUse(plate)
+        if not inUse.ok then return inUse end
+        if inUse.data then return fail("plate_in_use", { plate = plate }) end
+        local v = {
+            vehicleUid = core.newId(),
+            vin = Registry.vin(cfg.Register.VinPrefix, year(), vinN.data),
+            unit = Registry.unit(catCfg.series, unitN.data, catCfg.digits),
+            category = a.category, model = a.model, plate = plate, station = station, space = space,
+            createdBy = a.actor and (a.actor.charId or a.actor.type) or "system",
+        }
+        statements[#statements + 1] = repo.insertStatement(v, now)
+        statements[#statements + 1] = repo.historyStatement({ id = core.newId(), operationId = v.vehicleUid,
+            at = now, type = "vehicle.created", subjectType = "vehicle", subjectId = v.vehicleUid,
+            actorType = a.actor and a.actor.type or "system", charId = a.actor and a.actor.charId,
+            name = a.actor and a.actor.name,
+            data = { vin = v.vin, unit = v.unit, plate = plate, category = a.category, model = a.model,
+                station = station, space = space } })
+        local t = repo.transaction(statements)
+        if not t.ok then
+            return Result.fail("conflict", { details = { reason = "unique_or_db", code = t.err.code } })
+        end
+        local row = repo.get(v.vehicleUid)
+        if not row.ok or not row.data then return Result.fail("internal", { details = { reason = "reload" } }) end
+        return Result.ok(row.data)
+    end
+
+    function reg.listActive() return repo.listActive() end
+    function reg.get(uid) return repo.get(uid) end
+
+    ---Gemmer standen og en historikpost i én transaktion.
+    function reg.saveCondition(uid, condition, event)
+        local now = core.clock()
+        local statements = { repo.saveConditionStatement(uid, condition, now) }
+        if event then
+            statements[#statements + 1] = repo.historyStatement({ id = core.newId(), operationId = core.newId(),
+                at = now, type = event.type, subjectType = "vehicle", subjectId = uid,
+                actorType = event.actorType or "system", data = event.data })
+        end
+        return repo.transaction(statements)
+    end
+
+    ---Skriver en historikpost alene (fx teknisk tab, afklaring).
+    function reg.history(uid, eventType, data, actor)
+        local now = core.clock()
+        return repo.transaction({ repo.historyStatement({ id = core.newId(), operationId = core.newId(), at = now,
+            type = eventType, subjectType = "vehicle", subjectId = uid,
+            actorType = actor and actor.type or "system", charId = actor and actor.charId,
+            name = actor and actor.name, data = data }) })
+    end
+
+    return reg
+end
+
+return Registry

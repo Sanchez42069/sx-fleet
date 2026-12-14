@@ -42,6 +42,34 @@ indstillinger. Stationer og indstillinger, der er gemt i databasen, bevares alti
 
 Med deploy-scriptet (`test-server/tools/sx-deploy.sh`) sker det automatisk.
 
+## Stationer, køretøjer og garagemotor (F1)
+
+Stationer og pladser står i `config/garage.lua`. Eksemplet `vestby` har fire pladser. Find nye koordinater i
+spillet med `/fleetpos`, der skriver en færdig pladslinje i F8-konsollen.
+
+Opret køretøjer fra serverkonsollen eller i spillet med ACE `sx-fleet.admin`:
+
+```
+sx-fleet:vehicle create bravo police vestby p01        # Bravo 01, plade FL00001, stelnr. SXQ…
+sx-fleet:vehicle list [station]
+sx-fleet:vehicle info "Bravo 01" | FL00001
+sx-fleet:garage                                       # garagemotorens status
+```
+
+Garagemodellen `dynamic` (standard) indlæser parkerede køretøjer, når en spiller kommer inden for
+`LoadDistance` af stationen, og fjerner dem, når ingen har været inden for `UnloadDistance` i `UnloadDelay`
+sekunder. Standen (skader, brændstof, snavs, dæk, døre og ruder) gemmes før fjernelse og sættes igen ved næste
+indlæsning. Intet repareres eller optankes automatisk.
+
+Finder garagemotoren et køretøj, den ikke selv styrer, med samme model og plade som et flådekøretøj (fx efter
+et nedbrud), oprettes intet nyt. Køretøjet markeres til afklaring:
+
+```
+sx-fleet:vehicle clarify FL00001 adopt     # overtag det fundne køretøj
+sx-fleet:vehicle clarify FL00001 remove    # slet det fundne køretøj, flådekøretøjet indlæses igen
+sx-fleet:vehicle clarify FL00001 release   # intet findes længere
+```
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

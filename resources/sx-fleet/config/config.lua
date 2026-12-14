@@ -17,6 +17,23 @@ return {
     -- Skift af profil gælder kun nye handlinger. Indgåede forpligtelser og historik ændres aldrig.
     Profile = "balanced",
 
+    -- Køretøjskategorier og vognnummerserier. Hver serie har sin egen tæller, og numre genbruges aldrig.
+    --   series: seriens navn ("" = kun tal), digits: mindst antal cifre, models: tilladte modeller,
+    --   type: "automobile", "bike", "heli", "boat" eller "trailer".
+    -- Udelad Categories for at bruge standarderne (Lima, Foxtrot, Bravo, Hotel, Mike Kilo, Mike,
+    -- Reaktionspatruljen, Kilo og Kilo Lima). Angiver du Categories, gælder kun dem, du skriver her.
+    -- Categories = {
+    --     bravo = { label = "Almen", series = "Bravo", digits = 2, models = { "police", "police2" } },
+    -- },
+
+    -- Registret: stelnummerpræfiks (3 tegn) og format for automatiske nummerplader ({n:5} = 5 cifre).
+    Register = {
+        VinPrefix = "SXQ",
+        PlateFormat = "FL{n:5}",
+    },
+
+    -- Stationer, pladser og garagemotor står i config/garage.lua.
+
     -- Organisationens navn og enhed i portalen. Brug ikke officielle myndighedslogoer.
     -- logo: filnavn i web/brand/ (PNG, SVG eller JPG). Tom = neutralt mærke.
     Organisation = {

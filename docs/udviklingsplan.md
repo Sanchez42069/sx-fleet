@@ -7,8 +7,9 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 
 | Fase | Status |
 |---|---|
-| F0 Fundament | I gang (pull request `feature/f0-fundament`) |
-| F1–F14 | Ikke påbegyndt |
+| F0 Fundament | Færdig (PR #1, kontrolleret på FXServer 14. december 2026) |
+| F1 Register, stationer og garagemotor | I gang (`feature/f1-register-garage`) |
+| F2–F14 | Ikke påbegyndt |
 
 ## Faser
 
@@ -54,7 +55,7 @@ Ordlyden står i `reference/specifikation-v1.0/godkendelse-2026-12-14.md`. Her e
 |---|---|---|
 | Højst ét fysisk køretøj pr. vehicleUid. Ingen efterladt gammel entity | F1 garagemotor | Kontrakttest: dobbelt spawn-anmodning, genstart, oprettelse mens gammel entity findes |
 | Forsinket `entityRemoved` påvirker ikke et nyt køretøj | F1 | Hver binding har en generation. Hændelser for en ældre generation ignoreres. Test med forsinket hændelse |
-| Genbrug af NetID giver ikke forkert identifikation | F1 | Identitet = vehicleUid i state bag + server-binding. NetID alene er aldrig nøgle. Test med genbrugt NetID |
+| Genbrug af NetID giver ikke forkert identifikation | F1 | Bindingen ligger kun på serveren (entity → vehicleUid, intet i state bags). Klienten får et tilfældigt token pr. binding. Model kontrolleres hver omgang. Test med genbrugt entity-nummer og fremmed netId |
 | Uklar entity-status → kontrolleret afklaring, aldrig et ekstra køretøj | F1 | Tilstand `afklares`. Ingen oprettelse, før afklaring er afsluttet. Test |
 | Udleverede køretøjer fjernes ikke af den dynamiske motor | F1/F2 | Den dynamiske motor kan kun fjerne køretøjer med status `på plads`. Test |
 | Grundlæggende stand gemmes og genskabes i F1 | F1 | Ingen auto-reparation eller auto-optankning. Test: skade og brændstof overlever genstart |
