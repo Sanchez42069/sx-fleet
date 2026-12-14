@@ -37,15 +37,20 @@ function Net.start(app)
         app.log:error(app:t("issue.load_failed", { code = orders.err.code }))
         g.workshop = nil
     end
-    g.equipment = Equipment.new(app, g)
-    local eq = g.equipment.load()
+    local eq = { ok = true, data = 0 }
+    if app.config.Modules.Equipment then
+        g.equipment = Equipment.new(app, g)
+        eq = g.equipment.load()
+    end
     if not eq.ok then
         app.log:error(app:t("issue.load_failed", { code = eq.err.code }))
         g.equipment = nil
     elseif eq.data > 0 then
         app.log:info(app:t("equipment.initialized", { count = eq.data }))
     end
-    if n.GetResourceState("ox_target") ~= "started" then app.log:info(app:t("target.missing")) end
+    if app.config.Modules.Equipment and n.GetResourceState("ox_target") ~= "started" then
+        app.log:info(app:t("target.missing"))
+    end
     local count = 0
     for _ in pairs(svc.active) do count = count + 1 end
     app.log:info(app:t("issue.started", { active = count, patrols = svc.patrols.source() }))
@@ -152,7 +157,7 @@ function Net.start(app)
 
     -- Køretøjsinteraktion og værksted via ox_target (F5) -----------------------------------------------------
     -- Spilleren skal stå ved bilen. Værkstedshandlingerne kræver desuden, at bilen står i et værkstedsområde.
-    local TARGET_CAN = { "equipment.report", "kit.count", "equipment.install", "kit.refill" }
+    local TARGET_CAN = { "equipment.report", "equipment.install" }
 
     local function coordsOf(entity)
         local c = n.GetEntityCoords(entity)
@@ -202,7 +207,7 @@ function Net.start(app)
                 end
             end
             local can = app.access.Summary(req.src, TARGET_CAN, {})
-            return Result.ok({ workshops = zones, can = can.ok and can.data or {} })
+            return Result.ok({ enabled = g.equipment ~= nil, workshops = zones, can = can.ok and can.data or {} })
         end,
     })
 
@@ -237,11 +242,9 @@ function Net.start(app)
     vehicleAction("equipment:install", true, function(req, a, rt) return g.equipment.install(a, rt, req.data.item) end)
     vehicleAction("equipment:remove", true, function(req, a, rt) return g.equipment.remove(a, rt, req.data.item) end)
     vehicleAction("equipment:repair", true, function(req, a, rt) return g.equipment.repair(a, rt, req.data.item) end)
-    vehicleAction("kit:refill", true, function(_, a, rt) return g.equipment.refill(a, rt) end)
     vehicleAction("equipment:fault", false, function(req, a, rt)
         return g.equipment.report(a, rt, req.data.item, req.data.text)
     end)
-    vehicleAction("kit:count", false, function(req, a, rt) return g.equipment.count(a, rt, req.data.counts) end)
 
     rpc.handle(res .. ":sv:access:grant", {
         context = function(src) return atTerminal(src) end, key = stationKey,

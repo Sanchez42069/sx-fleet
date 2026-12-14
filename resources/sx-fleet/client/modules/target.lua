@@ -1,8 +1,8 @@
 -- Køretøjsinteraktion og værksted via ox_target (F5). Klienten er relæ: serveren afgør adgang, afstand,
 -- værkstedsområde og forretningsregler. Uden ox_target registreres intet (resten af Fleet virker).
---   * "Materiel og udstyr" på flådebiler: kontrol af materiel og fejlmelding af udstyr.
---   * "Værksted" på flådebiler i et værkstedsområde: eftermontering, afmontering, reparation af udstyr og
---     genopfyldning af materiel.
+--   * "Meld fejl på udstyr" på flådebiler: vælg det udstyr, der ikke virker.
+--   * "Værksted" på flådebiler i et værkstedsområde: eftermontering, afmontering og reparation af udstyr.
+-- Kun når modulet Udstyr er slået til (Modules.Equipment). Udstyr blokerer aldrig udlevering.
 -- Flådebiler kendes på statebaggen "sxFleet" (vognnummeret), som serveren sætter, når bilen bindes.
 
 local Target = {}
@@ -12,7 +12,7 @@ function Target.start(app)
     local n, res = app.natives, app.resource
     local raw = type(app.config) == "table" and app.config or {}
     local distance = tonumber(type(raw.Target) == "table" and raw.Target.Distance) or 3.0
-    local pending, info, open = {}, { workshops = {}, can = {} }, false
+    local pending, info, open = {}, { enabled = false, workshops = {}, can = {} }, false
 
     local function reqId()
         local t = {}
@@ -64,7 +64,8 @@ function Target.start(app)
     local function refresh()
         request("target:info", {}, function(reply)
             if reply.ok and type(reply.data) == "table" then
-                info = { workshops = reply.data.workshops or {}, can = reply.data.can or {} }
+                info = { enabled = reply.data.enabled == true, workshops = reply.data.workshops or {},
+                    can = reply.data.can or {} }
             else
                 info = { workshops = {}, can = {} }
             end
@@ -108,21 +109,8 @@ function Target.start(app)
 
     -- NUI → server (validering her og igen på serveren).
     local ACTIONS = { eq_install = "equipment:install", eq_remove = "equipment:remove", eq_fault = "equipment:fault",
-        eq_repair = "equipment:repair", kit_count = "kit:count", kit_refill = "kit:refill" }
+        eq_repair = "equipment:repair" }
     local ITEM = { eq_install = true, eq_remove = true, eq_fault = true, eq_repair = true }
-
-    ---Optællingen fra NUI: højst 24 rækker med hele tal 0-99. nil = ugyldig.
-    local function counts(list)
-        if type(list) ~= "table" or #list == 0 or #list > 24 then return nil end
-        local out = {}
-        for i, c in ipairs(list) do
-            if type(c) ~= "table" or type(c.item) ~= "string" or #c.item > 32 then return nil end
-            local q, dmg = math.tointeger(tonumber(c.quantity)), math.tointeger(tonumber(c.damaged))
-            if not q or not dmg or q < 0 or q > 99 or dmg < 0 or dmg > 99 then return nil end
-            out[i] = { item = c.item, quantity = q, damaged = dmg }
-        end
-        return out
-    end
 
     n.RegisterNUICallback("veh:action", function(body, cb)
         local d = type(body) == "table" and type(body.data) == "table" and body.data or {}
@@ -132,11 +120,6 @@ function Target.start(app)
         if ITEM[d.action] then
             if type(d.item) ~= "string" or d.item == "" or #d.item > 32 then return cb({ v = 1, ok = false }) end
             data.item = d.item
-        elseif d.action == "kit_count" then
-            data.counts = counts(d.counts)
-            if not data.counts then
-                return cb({ v = 1, ok = false, err = { text = app:t("nui.term.err.kit_number") } })
-            end
         end
         request(name, data, function(reply)
             if reply.ok then
@@ -160,7 +143,7 @@ function Target.start(app)
                 name = "sx-fleet:check", icon = "fa-solid fa-toolbox", label = app:t("nui.target.check"),
                 distance = distance,
                 canInteract = function(entity)
-                    return (info.can["equipment.report"] or info.can["kit.count"]) and isFleet(entity)
+                    return info.can["equipment.report"] and isFleet(entity)
                 end,
                 onSelect = function(data) openPanel(data.entity, "check") end,
             },
@@ -168,7 +151,7 @@ function Target.start(app)
                 name = "sx-fleet:workshop", icon = "fa-solid fa-wrench", label = app:t("nui.target.workshop"),
                 distance = distance,
                 canInteract = function(entity)
-                    return (info.can["equipment.install"] or info.can["kit.refill"]) and isFleet(entity)
+                    return info.can["equipment.install"] and isFleet(entity)
                         and inWorkshop(entity)
                 end,
                 onSelect = function(data) openPanel(data.entity, "workshop") end,
@@ -180,7 +163,8 @@ function Target.start(app)
     n.CreateThread(function()
         n.Wait(3000)
         refresh()
-        if not register() then return end
+        n.Wait(2000) -- svaret fra serveren: er modulet slået til?
+        if not info.enabled or not register() then return end
         while true do
             n.Wait(60000) -- jobskifte: rettighederne hentes igen hvert minut
             refresh()

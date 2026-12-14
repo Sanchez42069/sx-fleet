@@ -29,7 +29,7 @@ function Portal.start(app)
         key = function() return "portal" end,
         run = function(req)
             local s = access.Summary(req.src, Portal.VISIBLE, {})
-            return Result.ok({ actions = s.ok and s.data or {} })
+            return Result.ok({ actions = s.ok and s.data or {}, equipment = app.config.Modules.Equipment == true })
         end,
     })
 
@@ -74,6 +74,7 @@ function Portal.start(app)
         key = function() return "portal" end,
         run = function()
             local cfg = app.config
+            if not cfg.Modules.Equipment then return Result.fail("unavailable") end
             local function labelled(map)
                 local out = {}
                 for id, e in pairs(map or {}) do out[#out + 1] = { id = id, label = e.label } end

@@ -1,15 +1,14 @@
 # Ændringslog – sx-fleet
 
-## 0.6.0 (pre-alpha) – F5 Katalog, udstyr og materiel
+## 0.6.0 (pre-alpha) – F5 Katalog og udstyr (valgfrit modul)
 
+- Valgfrit modul `Modules.Equipment`, slået fra som standard.
 - Katalog i konfigurationen: `Equipment`, `Kit` og `Models` (udstyrsprofil pr. model, ellers `default`).
-- Migration 0006: `sx_fleet_equipment`, `sx_fleet_kit` og `equipment_at` i registret. Profilen kopieres til
-  køretøjet ved oprettelsen (ældre køretøjer én gang ved start). Katalogændringer ændrer ikke eksisterende køretøjer.
-- Påkrævet udstyr, der mangler eller fejler, gør køretøjet ikke driftsklart. Manglende materiel er en bemærkning.
-- ox_target på flådebiler: "Materiel og udstyr" (optælling og fejlmelding) og "Værksted" i værkstedsområder pr.
-  station i `garage.lua` (eftermontering, afmontering, reparation af udstyr, genopfyldning).
-- Portalen: Køretøjer med stamkort og Materiel med katalog og udstyrsprofiler (kun visning).
-- Udleveringsterminalen viser kun, om påkrævet udstyr mangler (ADR-0009).
+- Migration 0006: `sx_fleet_equipment`, `sx_fleet_kit` og `equipment_at`. Profilen kopieres ved oprettelsen.
+  Katalogændringer ændrer ikke eksisterende køretøjer.
+- Slået til: "Meld fejl på udstyr" ved bilen og "Værksted" i værkstedsområder pr. station (ox_target). Fejl
+  blokerer aldrig udlevering. Portalen viser stamkort og katalog.
+- Portalen: Køretøjer med stamkort.
 
 ## 0.5.0 (pre-alpha) – F4 Værksted og bjærgning
 

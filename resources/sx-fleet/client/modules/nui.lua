@@ -63,6 +63,7 @@ function Nui.start(app)
             open = true
             send("ui:locale", { lang = app.locale.lang, strings = strings() })
             send("ui:open", { actions = reply.data and reply.data.actions or {},
+                equipment = reply.data and reply.data.equipment == true,
                 org = { name = org.name, unit = org.unit, logo = org.logo } })
             n.SetNuiFocus(true, true)
         end)

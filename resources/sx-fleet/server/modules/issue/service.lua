@@ -131,12 +131,10 @@ function Issue.new(app, g)
         return nil
     end
 
-    ---Hvorfor kan køretøjet ikke udleveres ud over status (stand, service, påkrævet udstyr)? nil = det kan.
+    ---Hvorfor kan køretøjet ikke udleveres ud over status (stand, service)? nil = det kan.
     function svc.blockOf(rt)
-        local block = g.condition and g.condition.issueBlock(rt)
-        if block then return block end
-        if g.equipment then return g.equipment.issueBlock(rt) end
-        return nil
+        -- Udstyr blokerer aldrig (beslutning 14. december 2026).
+        return g.condition and g.condition.issueBlock(rt) or nil
     end
 
     -- Udlevering ----------------------------------------------------------------------------------------
@@ -151,8 +149,8 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
-        local block, item = svc.blockOf(rt)
-        if block then return fail(block, { item = item }) end
+        local block = svc.blockOf(rt)
+        if block then return fail(block) end
         if svc.byHolder[actor.charId] then return fail("holder_has_issue") end
         if not rt.entity and not engine.loadNow(rt) then return fail("not_loaded") end
         local now = core.clock()
@@ -324,7 +322,7 @@ function Issue.new(app, g)
     end
 
     ---Køretøjets status til visning: mine, issued, clarify, workshop, not_ready, destroyed, service_due,
-    ---equipment_required eller available.
+    ---eller available.
     function svc.statusOf(rt, charId)
         local r = rt.row
         local issue = svc.active[r.vehicle_uid]
@@ -359,11 +357,6 @@ function Issue.new(app, g)
                 end
                 if g.workshop then
                     for k, v in pairs(g.workshop.view(rt)) do item[k] = v end
-                end
-                if g.equipment then
-                    -- Terminalen viser kun, om påkrævet udstyr mangler. Udstyr og materiel håndteres ved bilen.
-                    local _, blockItem = g.equipment.issueBlock(rt)
-                    item.equipmentBlock = blockItem
                 end
                 list[#list + 1] = item
             end

@@ -18,3 +18,4 @@ uvedkommende fører, patruljeadgang, mekaniker- og bjærgningsadgang, andre nøg
 | F4 | Bjærgning af egen udleveret bil (én spiller, efter rettelsen) | Udlever, kør væk, "Bjærg til værksted" ved terminalen |
 | F4 | Bjærgning med en mekaniker uden admin | Kræver en spiller mere |
 | F4 | Frigivelse i Realistisk afvises for mekaniker | Kræver `Profile = "realistic"` og en mekaniker uden admin |
+| F5 | Modulet Udstyr slået til: trin 4–8 i `f5`-kontrollen | Afbrudt 14. december 2026 efter trin 3. Modulet er nu slået fra som standard og forenklet (kun "Meld fejl" ved bilen, ingen blokering, ingen optælling). Testes igen, hvis modulet slås til |

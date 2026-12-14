@@ -82,6 +82,12 @@ return {
         Distance = 3.0,
     },
 
+    -- Udstyr og materiel (valgfrit modul, slået fra som standard). Slå til med Equipment = true: så kan
+    -- betjente melde fejl på udstyr ved bilen, og værkstedet kan eftermontere og reparere. Fejl blokerer aldrig.
+    Modules = {
+        Equipment = false,
+    },
+
     -- Katalog, udstyr og materiel. Udelad felterne for at bruge standarderne. Angiver du et af dem, gælder kun
     -- det, du skriver (som Categories).
     --   Equipment: udstyr (fx Bifrost, ANPG, SINE-radio). Kit: løst materiel (fx førstehjælpskasse, kegler).

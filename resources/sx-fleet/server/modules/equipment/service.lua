@@ -2,11 +2,11 @@
 --   * Kataloget står i konfigurationen (Equipment, Kit, Models). Modellens udstyrsprofil kopieres til køretøjet,
 --     når det oprettes (eller ved første start efter F5 for ældre køretøjer). Senere katalogændringer ændrer
 --     aldrig eksisterende køretøjer.
---   * Udstyr er fastmonteret eller kan eftermonteres. Ikke kompatibelt udstyr har ingen række. Kun påkrævet
---     udstyr, der mangler eller fejler, gør køretøjet ikke driftsklart (spærrer udlevering).
---   * Manglende eller beskadiget løst materiel er kun en bemærkning.
---   * Udstyr og materiel ændres (eftermontering, afmontering, reparation, genopfyldning) kun på værkstedet, når
---     køretøjet ikke er udleveret (net.lua kontrollerer værkstedsområdet). Fejl og optælling meldes ved bilen.
+--   * Udstyr er fastmonteret eller kan eftermonteres. Ikke kompatibelt udstyr har ingen række. Fejl på udstyr er
+--     kun en bemærkning og blokerer aldrig udlevering (beslutning 14. december 2026), heller ikke påkrævet udstyr.
+--   * Løst materiel står i kataloget og på stamkortet. Optælling og genopfyldning er udskudt.
+--   * Udstyr ændres (eftermontering, afmontering, reparation) kun på værkstedet, når køretøjet ikke er udleveret
+--     (net.lua kontrollerer værkstedsområdet). Fejl meldes ved bilen.
 -- Alle ændringer skrives i én transaktion med historikken.
 
 local Result = require("packages.bridge.core.server.result")
@@ -134,13 +134,13 @@ function Equipment.new(app, g)
         return entry and entry.label or id
     end
 
-    ---Hvorfor er køretøjet ikke driftsklart på grund af udstyr (nil = det er det)? Returnerer også udstyrets navn.
-    function e.issueBlock(rt)
+    ---Påkrævet udstyr, der mangler eller fejler (navnet), ellers nil. Kun til visning: det blokerer ikke udlevering.
+    function e.requiredFault(rt)
         ensure(rt)
         for _, id in ipairs(sortedKeys(e.eq[rt.row.vehicle_uid])) do
             local row = e.eq[rt.row.vehicle_uid][id]
             if flag(row.is_required) and (not flag(row.installed) or row.func_state == "fault") then
-                return "equipment_required", labelOf("Equipment", id)
+                return labelOf("Equipment", id)
             end
         end
         return nil
@@ -211,61 +211,6 @@ function Equipment.new(app, g)
         return setEquipment(actor, rt, row, true, "ok", nil, "equipment.repaired")
     end
 
-    ---Optælling: counts = { { item, quantity, damaged }, ... }. Kun materiel, køretøjet har.
-    function e.count(actor, rt, counts)
-        ensure(rt)
-        local kit = e.kit[rt.row.vehicle_uid] or {}
-        if #counts == 0 then return fail("kit_empty") end
-        local now, statements, changes = core.clock(), {}, {}
-        for _, c in ipairs(counts) do
-            local row = kit[c.item]
-            if not row then return fail("kit_unknown", { item = c.item }) end
-            if c.damaged > c.quantity then return fail("kit_damaged") end
-            statements[#statements + 1] = repo.kitSetStatement(rt.row.vehicle_uid, c.item, c.quantity, c.damaged,
-                actor.name, now)
-            changes[#changes + 1] = { row = row, quantity = c.quantity, damaged = c.damaged }
-        end
-        local short = {}
-        for _, ch in ipairs(changes) do
-            local std = tonumber(ch.row.standard_qty) or 0
-            if ch.quantity - ch.damaged < std then short[#short + 1] = ch.row.item end
-        end
-        statements[#statements + 1] = history(rt, "kit.counted", actor, { items = #changes, short = short })
-        local t = repo.transaction(statements)
-        if not t.ok then return fail("conflict_db") end
-        for _, ch in ipairs(changes) do
-            ch.row.quantity, ch.row.damaged, ch.row.counted_name, ch.row.counted_at =
-                ch.quantity, ch.damaged, actor.name, now
-        end
-        return Result.ok({ unit = rt.row.unit })
-    end
-
-    ---Genopfyldning: manglende og beskadiget materiel erstattes, så antallet svarer til standarden.
-    function e.refill(actor, rt)
-        ensure(rt)
-        local blocked = canChange(rt)
-        if blocked then return blocked end
-        local now, statements, rows = core.clock(), {}, {}
-        for _, id in ipairs(sortedKeys(e.kit[rt.row.vehicle_uid])) do
-            local row = e.kit[rt.row.vehicle_uid][id]
-            local std = tonumber(row.standard_qty) or 0
-            if (tonumber(row.quantity) or 0) ~= std or (tonumber(row.damaged) or 0) > 0 then
-                statements[#statements + 1] = repo.kitSetStatement(rt.row.vehicle_uid, id, std, 0, actor.name, now)
-                rows[#rows + 1] = row
-            end
-        end
-        if #rows == 0 then return fail("kit_nothing") end
-        local items = {}
-        for _, row in ipairs(rows) do items[#items + 1] = row.item end
-        statements[#statements + 1] = history(rt, "kit.refilled", actor, { items = items })
-        local t = repo.transaction(statements)
-        if not t.ok then return fail("conflict_db") end
-        for _, row in ipairs(rows) do
-            row.quantity, row.damaged, row.counted_name, row.counted_at = row.standard_qty, 0, actor.name, now
-        end
-        return Result.ok({ unit = rt.row.unit })
-    end
-
     ---Felter til terminalens oversigt.
     function e.view(rt)
         ensure(rt)
@@ -286,8 +231,7 @@ function Equipment.new(app, g)
         end
         table.sort(equipment, function(a, b) return a.label < b.label end)
         table.sort(kit, function(a, b) return a.label < b.label end)
-        local _, blockLabel = e.issueBlock(rt)
-        return { equipment = equipment, kit = kit, kitShort = short, equipmentBlock = blockLabel }
+        return { equipment = equipment, kit = kit, kitShort = short, requiredFault = e.requiredFault(rt) }
     end
 
     return e

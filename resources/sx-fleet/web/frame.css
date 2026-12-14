@@ -101,13 +101,43 @@ body {
 .vframe .tb .btn.sm + .btn.sm {
   margin-left: 6px;
 }
-.vframe input.knum {
-  width: 64px;
+/* Panelet scroller inde i sig selv, aldrig ude i skærmens kant. */
+.vframe .tb {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+/* "Meld fejl" ved bilen: udstyret som store knapper. */
+.vframe .eqtiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.vframe .eqt {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 14px 16px;
+  min-height: 64px;
   border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--surf);
-  border-radius: 8px;
-  padding: 4px 8px;
-  text-align: right;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.vframe .eqt:hover:not(:disabled) {
+  border-color: var(--navy);
+}
+.vframe .eqt small {
+  color: var(--mut);
+  font-size: 13px;
+}
+.vframe .eqt.bad small {
+  color: var(--bad);
+}
+.vframe .eqt:disabled {
+  cursor: default;
 }
 .fdesc {
   display: block;

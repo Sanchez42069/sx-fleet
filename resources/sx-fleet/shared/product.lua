@@ -124,6 +124,12 @@ fields.Workshop = { type = "table", default = {}, fields = {
 --   kit:       id = standardantal
 -- Modeller, der ikke står i Models, bruger profilen "default". Profilen kopieres til køretøjet, når det oprettes,
 -- så senere ændringer i kataloget ændrer aldrig eksisterende køretøjer.
+-- Udstyr og materiel er slået fra som standard (beslutning 14. december 2026: fokus er at tage biler ud og stille
+-- dem på plads). Slået fra: ingen target-valg, intet i portalen. Profilen kopieres stadig til nye køretøjer, så
+-- udstyret er klar, hvis det slås til senere.
+fields.Modules = { type = "table", default = {}, fields = {
+    Equipment = { type = "boolean", default = false },
+} }
 local labelled = { type = "table", fields = { label = { type = "string", min = 1, max = 48 } } }
 fields.Equipment = { type = "map", of = labelled, default = {
     bifrost = { label = "Bifrost" }, anpg = { label = "ANPG" }, pacetrack = { label = "Pace Track" },

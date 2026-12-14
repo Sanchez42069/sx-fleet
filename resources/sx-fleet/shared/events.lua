@@ -6,7 +6,7 @@
 return {
     { name = "sx-fleet:sv:portal:open", channel = "net", from = "client", to = "server", v = 1,
       data = {},
-      reply = { roles = { type = "any" }, actions = { type = "any" } },
+      reply = { roles = { type = "any" }, actions = { type = "any" }, equipment = { type = "any" } },
       permission = "portal.open", rate = { burst = 3, perSecond = 0.5 },
       desc = "Spilleren vil åbne portalen. Serveren kontrollerer adgangen og svarer med de handlinger, " ..
           "spilleren må bruge (kun visning)." },
@@ -59,7 +59,7 @@ return {
     -- Køretøjsinteraktion og værksted via ox_target (F5): spilleren står ved bilen (netId). Værkstedshandlingerne
     -- kræver desuden, at bilen står i et værkstedsområde.
     { name = "sx-fleet:sv:target:info", channel = "net", from = "client", to = "server", v = 1,
-      data = {}, reply = { workshops = { type = "any" }, can = { type = "any" } },
+      data = {}, reply = { enabled = { type = "any" }, workshops = { type = "any" }, can = { type = "any" } },
       permission = "terminal.open", rate = { burst = 3, perSecond = 1 },
       desc = "Værkstedsområder og spillerens Fleet-handlinger til target-menuen (kun visning)." },
     { name = "sx-fleet:sv:vehicle:panel", channel = "net", from = "client", to = "server", v = 1,
@@ -88,18 +88,6 @@ return {
       reply = { panel = { type = "any" } },
       permission = "equipment.install", idempotent = "state", rate = { burst = 3, perSecond = 1 },
       desc = "Meld udstyr fungerer igen (værkstedet)." },
-    { name = "sx-fleet:sv:kit:count", channel = "net", from = "client", to = "server", v = 1,
-      data = { netId = { type = "integer", min = 1 }, counts = { type = "array", max = 24, items = {
-          type = "object", fields = { item = { type = "string", max = 32 },
-              quantity = { type = "integer", min = 0, max = 99 },
-              damaged = { type = "integer", min = 0, max = 99 } } } } },
-      reply = { panel = { type = "any" } },
-      permission = "kit.count", idempotent = "state", rate = { burst = 3, perSecond = 1 },
-      desc = "Registrér optælling af materiel (ved bilen)." },
-    { name = "sx-fleet:sv:kit:refill", channel = "net", from = "client", to = "server", v = 1,
-      data = { netId = { type = "integer", min = 1 } }, reply = { panel = { type = "any" } },
-      permission = "kit.refill", idempotent = "state", rate = { burst = 3, perSecond = 1 },
-      desc = "Genopfyld materiel til standardantallet (værkstedet)." },
     -- Portalen (F5, kun visning). Redigering kommer i F11.
     { name = "sx-fleet:sv:portal:vehicles", channel = "net", from = "client", to = "server", v = 1,
       data = {}, reply = { vehicles = { type = "any" } },

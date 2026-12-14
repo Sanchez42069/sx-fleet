@@ -113,26 +113,25 @@ Værkstedet er på stationen: køretøjet står på sin plads, mens det er "På 
 
 Intet repareres eller optankes automatisk, heller ikke ved aflevering eller genstart.
 
-## Udstyr og materiel (F5)
+## Udstyr og materiel (F5, valgfrit modul)
 
-Kataloget står i konfigurationen: `Equipment` (udstyr, fx SINE-radio og ANPG), `Kit` (løst materiel, fx
-trafikkegler) og `Models` (udstyrsprofil pr. FiveM-model, ellers profilen `default`). Udstyr er fastmonteret
-(`fixed`), kan eftermonteres (`retrofit`) eller er ikke kompatibelt (`none`), og `required = true` gør det påkrævet.
-Egne add-on-biler får deres profil i `Models` i kundens config.
+Modulet er **slået fra som standard** (`Modules = { Equipment = false }`). Fokus er at tage biler ud og stille dem
+på plads. Slået fra: ingen valg ved bilen og intet udstyr i portalen. Modellens profil kopieres stadig til nye
+køretøjer, så udstyret er klar, hvis modulet slås til senere.
 
-Profilen kopieres til køretøjet, når det oprettes. Senere ændringer i kataloget ændrer aldrig eksisterende
-køretøjer. Køretøjer fra før F5 får deres models profil én gang ved første start (logges).
+Kataloget står i konfigurationen: `Equipment` (udstyr), `Kit` (løst materiel) og `Models` (udstyrsprofil pr.
+FiveM-model, ellers `default`). Egne add-on-biler får deres profil i `Models` i kundens config. Senere ændringer i
+kataloget ændrer aldrig eksisterende køretøjer.
 
-Interaktionen ved bilen kræver **ox_target**. Uden ox_target virker resten af Fleet, men valgene ved bilen findes ikke.
+Slået til (kræver ox_target):
 
-- **Materiel og udstyr** (ox_target på en flådebil, betjente og mekanikere): registrér optælling af materiel og
-  meld fejl på udstyr, også på et udleveret køretøj. Fejl på påkrævet udstyr gør køretøjet "Ikke driftsklar", og
-  det kan ikke udleveres. Manglende materiel er en bemærkning.
-- **Værksted** (ox_target på en flådebil i et værkstedsområde, mekaniker og flådeansvarlig): eftermontér, afmontér,
-  meld udstyr fungerende og genopfyld materiel. Kun når køretøjet ikke er udleveret. Fastmonteret udstyr kan ikke
-  fjernes. Værkstedsområderne står pr. station i `config/garage.lua` (`workshops = { { id, x, y, z, radius } }`).
-- **Portalen** (`/fleet`, flådeansvarlig, ledelse, mekaniker, admin): *Køretøjer* med stamkort (stamdata, udstyr,
-  materiel) og *Materiel* med katalog og udstyrsprofiler. Kun visning. Redigering kommer i F11.
+- **Meld fejl på udstyr** (target på en flådebil): betjenten trykker på det udstyr, der ikke virker. Fejl blokerer
+  aldrig for at tage bilen, heller ikke på påkrævet udstyr.
+- **Værksted** (target på en flådebil i et værkstedsområde, mekaniker og flådeansvarlig): eftermontér, afmontér og
+  meld udstyr fungerende, når bilen ikke er udleveret. Områderne står pr. station i `config/garage.lua`
+  (`workshops = { { id, x, y, z, radius } }`).
+- **Portalen:** udstyr og materiel på stamkortet og siden *Materiel* (katalog og udstyrsprofiler, kun visning).
+- Optælling og genopfyldning af materiel er udskudt.
 
 ## Portalen
 
