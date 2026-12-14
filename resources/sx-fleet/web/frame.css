@@ -63,9 +63,33 @@ body {
   min-height: 38px;
   padding: 7px 14px;
 }
-.tact select {
+.tact select,
+.tact input {
   border: 1px solid var(--line);
   background: var(--surf);
   border-radius: 8px;
   padding: 6px 8px;
+}
+
+.tframe .tdev {
+  width: min(100%, 1180px);
+}
+.tframe .fdesc {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+}
+.tframe td.tst {
+  white-space: normal;
+  min-width: 220px;
+}
+.tframe tr.sel td {
+  background: var(--navybg);
+}
+.tframe tr.tsub td {
+  background: var(--navybg);
+  padding-top: 0;
+}
+.tframe .tact input {
+  min-width: 260px;
 }

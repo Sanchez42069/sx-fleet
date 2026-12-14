@@ -21,6 +21,7 @@ local LOSS_WINDOW_MS, LOSS_LIMIT, LOSS_COOLDOWN_MS = 5 * 60 * 1000, 3, 10000
 local APPLY_RETRY_MS, SAMPLE_TIMEOUT_MS, SAVE_EVERY_MS = 3000, 1500, 15000
 local SPAWN_RETRY_MS, BLOCKED_RETRY_MS = 5000, 2000
 local TRIP_SAVE_MS, MAX_SPEED_MS, MIN_STEP_M = 60000, 90, 0.5
+local REJECT_LOG_M, REJECT_LOG_EVERY_MS = 100, 60000
 local KVP = "sx-fleet:garage:bindings"
 local BOOT_TOLERANCE_MS = 5000
 
@@ -73,6 +74,15 @@ function Engine.validSample(s)
         if RANGES[k] == nil and k ~= "tyres" and k ~= "doors" and k ~= "windows" then return nil end
     end
     return out
+end
+
+---Fysisk tilstand ud fra en måling: "destroyed", "damaged" eller "intact".
+function Engine.physicalOf(s, c)
+    if s.engine <= c.DestroyedEngine then return "destroyed" end
+    if s.body < c.DamagedBody or s.engine < c.DamagedEngine or #s.tyres > 0 or #s.doors > 0 or #s.windows > 0 then
+        return "damaged"
+    end
+    return "intact"
 end
 
 local function sameSample(a, b)
@@ -280,6 +290,11 @@ function Engine.new(o)
             if d >= MIN_STEP_M and d / dt <= MAX_SPEED_MS and driver and driver ~= 0 then
                 t.odometer = t.odometer + d
                 t.dirty = true
+            elseif d >= REJECT_LOG_M and d / dt > MAX_SPEED_MS
+                and now - (t.rejectLoggedAt or 0) >= REJECT_LOG_EVERY_MS then
+                -- Spring (teleport, admin-flytning) tælles ikke med, men logges, så de kan ses.
+                t.rejectLoggedAt = now
+                o.registry.history(rt.row.vehicle_uid, "odometer.rejected", { meters = math.floor(d) })
             end
             if d >= MIN_STEP_M then
                 t.position = { x = math.floor(x * 10) / 10, y = math.floor(y * 10) / 10, z = math.floor(z * 10) / 10,
@@ -520,6 +535,21 @@ function Engine.new(o)
         if not clean then return false end
         rt.sample = clean
         rt.sampleAt = o.clock()
+        -- Fysisk tilstand: kun fra ejerens målinger. Ødelagt kræver to målinger i træk.
+        -- Totalskade sættes aldrig her.
+        if o.condition and rt.row.physical ~= "total_loss" then
+            local p = Engine.physicalOf(clean, o.condition)
+            if p == "destroyed" then
+                rt.destroyedHits = (rt.destroyedHits or 0) + 1
+                if rt.destroyedHits < 2 then p = rt.row.physical end
+            else
+                rt.destroyedHits = 0
+            end
+            if p ~= rt.row.physical then
+                local from = rt.row.physical
+                if o.registry.setPhysical(rt.row.vehicle_uid, p, from).ok then rt.row.physical = p end
+            end
+        end
         if rt.removing then removeNow(rt, rt.removing.reason) end
         return true
     end

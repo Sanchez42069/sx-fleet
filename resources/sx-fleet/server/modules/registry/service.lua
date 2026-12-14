@@ -161,6 +161,15 @@ function Registry.new(app, deps)
         return repo.transaction({ repo.saveTripStatement(uid, odometer, position, core.clock()) })
     end
 
+    ---Fysisk tilstand ud fra målinger (intakt, beskadiget, ødelagt) med historik.
+    function reg.setPhysical(uid, physical, from)
+        local now = core.clock()
+        return repo.transaction({ repo.setPhysicalStatement(uid, physical, now),
+            repo.historyStatement({ id = core.newId(), operationId = core.newId(), at = now,
+                type = "condition.physical", subjectType = "vehicle", subjectId = uid, actorType = "system",
+                data = { from = from, to = physical } }) })
+    end
+
     ---Skriver en historikpost alene (fx teknisk tab, afklaring).
     function reg.history(uid, eventType, data, actor)
         local now = core.clock()

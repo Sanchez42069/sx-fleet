@@ -80,7 +80,8 @@ function Terminal.start(app)
     end
 
     -- NUI → server (validering her og igen på serveren).
-    local ACTIONS = { issue = "vehicle:issue", ["return"] = "vehicle:return", grant = "access:grant" }
+    local ACTIONS = { issue = "vehicle:issue", ["return"] = "vehicle:return", grant = "access:grant",
+        clear = "vehicle:clear", service = "vehicle:service" }
     n.RegisterNUICallback("term:action", function(body, cb)
         local d = type(body) == "table" and type(body.data) == "table" and body.data or {}
         local name = ACTIONS[d.action]
@@ -88,7 +89,12 @@ function Terminal.start(app)
             return cb({ v = 1, ok = false, err = { code = "invalid" } })
         end
         local data = { unit = d.unit }
-        if d.action == "grant" then
+        if d.action == "return" and (d.faultKind == "normal" or d.faultKind == "blocking") then
+            if type(d.faultText) ~= "string" or d.faultText == "" or #d.faultText > 200 then
+                return cb({ v = 1, ok = false, err = { text = app:t("nui.term.err.fault_text") } })
+            end
+            data.faultKind, data.faultText = d.faultKind, d.faultText
+        elseif d.action == "grant" then
             if d.kind ~= "mechanic" and d.kind ~= "tow" then return cb({ v = 1, ok = false }) end
             data.kind = d.kind
         end

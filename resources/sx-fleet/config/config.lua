@@ -41,6 +41,28 @@ return {
         ReturnDistance = 60.0,
     },
 
+    -- Brændstof: "auto" (ox_fuel eller LegacyFuel, hvis de kører, ellers GTA), "gta", "ox_fuel" eller
+    -- "LegacyFuel". Fleet gemmer og sætter niveauet, men optanker aldrig.
+    Fuel = {
+        adapter = "auto",
+    },
+
+    -- Fysisk tilstand ud fra målinger (GTA: 1000 = hel). Under Damaged* er køretøjet beskadiget. Motor på eller
+    -- under DestroyedEngine i to målinger i træk = ødelagt (kan ikke udleveres). Ødelagt koster intet og giver
+    -- hverken tyveri eller kassation.
+    Condition = {
+        DamagedBody = 900.0,
+        DamagedEngine = 900.0,
+        DestroyedEngine = -3999.0,
+    },
+
+    -- Service: Mode "auto" følger profilen (simple = fra, balanced = påmindelse i terminalen,
+    -- realistic = spærring, til en mekaniker eller flådeansvarlig melder service udført).
+    Service = {
+        Mode = "auto",
+        IntervalKm = 15000,
+    },
+
     -- Virtuelle nøgler og lås. Nøglerne er knyttet til køretøjet, ikke til pladen.
     --   PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede køretøj (kræver en
     --                 patruljekilde, fx sx-bifrost, se Patrols).

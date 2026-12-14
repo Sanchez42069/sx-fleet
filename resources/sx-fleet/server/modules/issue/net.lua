@@ -7,6 +7,7 @@ local Result = require("packages.bridge.core.server.result")
 local Events = require("shared.events")
 local Garage = require("server.modules.garage.init")
 local Issue = require("server.modules.issue.service")
+local Condition = require("server.modules.condition.service")
 
 local Net = {}
 
@@ -15,9 +16,14 @@ function Net.start(app)
     local n, res, core = app.natives, app.resource, app.core
     local g = Garage.current
     if not g or g.disabled then return end
+    g.condition = Condition.new(app, g)
+    local faults = g.condition.load()
+    if not faults.ok then
+        app.log:error(app:t("issue.load_failed", { code = faults.err.code }))
+        return
+    end
     local svc = Issue.new(app, g)
     local loaded = svc.load()
-    if not loaded then return end
     if not loaded.ok then
         app.log:error(app:t("issue.load_failed", { code = loaded.err.code }))
         return
@@ -91,7 +97,25 @@ function Net.start(app)
 
     rpc.handle(res .. ":sv:vehicle:return", {
         context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req) return onStation(req, function(rt) return svc.returnVehicle(req.src, rt) end) end,
+        run = function(req)
+            local fault, why = g.condition.cleanFault(req.data.faultKind, req.data.faultText)
+            if why then return Result.fail("invalid_argument", { details = { reason = why } }) end
+            return onStation(req, function(rt) return svc.returnVehicle(req.src, rt, fault) end)
+        end,
+    })
+
+    rpc.handle(res .. ":sv:vehicle:clear", {
+        context = function(src) return atTerminal(src) end, key = stationKey,
+        run = function(req)
+            return onStation(req, function(rt) return g.condition.clearFaults(svc.actor(req.src), rt) end)
+        end,
+    })
+
+    rpc.handle(res .. ":sv:vehicle:service", {
+        context = function(src) return atTerminal(src) end, key = stationKey,
+        run = function(req)
+            return onStation(req, function(rt) return g.condition.serviceDone(svc.actor(req.src), rt) end)
+        end,
     })
 
     rpc.handle(res .. ":sv:access:grant", {

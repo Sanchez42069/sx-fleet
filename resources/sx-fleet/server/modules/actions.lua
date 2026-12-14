@@ -27,6 +27,12 @@ return {
             default = {},
             desc = "Låse og låse op. Åben handling: Fleet-adgangen til netop det køretøj afgør "
                 .. "(nøgle, patrulje, mekaniker, bjærgning, admin)." },
+        ["vehicle.fault.clear"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
+            default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
+            desc = "Ophæve fejlmeldinger på et køretøj." },
+        ["vehicle.service"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
+            default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
+            desc = "Melde service udført på et køretøj." },
         ["access.mechanic"] = { module = "vehicle", scope = "player", sensitive = true, audit = true,
             default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
             desc = "Midlertidig mekanikeradgang til et køretøj (logges)." },

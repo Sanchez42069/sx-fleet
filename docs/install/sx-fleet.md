@@ -85,6 +85,17 @@ Tryk **L** ved eller i en flådebil for at låse eller låse op. Det kræver Fle
 udlevering (med sx-bifrost som patruljekilde), mekaniker-/bjærgningsadgang eller ACE `sx-fleet.admin`. Begge
 taster kan ændres i FiveMs tastindstillinger.
 
+## Stand, fejl og service (F3)
+
+- **Brændstof:** `Fuel.adapter = "auto"` bruger ox_fuel eller LegacyFuel, hvis de kører, ellers GTA's eget niveau.
+  Niveauet gemmes og sættes igen. Fleet optanker aldrig.
+- **Fysisk tilstand** (intakt, beskadiget, ødelagt) måles af bilens netværksejer. Et ødelagt køretøj kan ikke
+  udleveres. Grænserne står i `Condition`.
+- **Fejlmelding ved aflevering:** "Fejl" er en bemærkning. "Spærrende fejl" gør køretøjet "ikke klar", til en
+  mekaniker eller flådeansvarlig trykker **Ophæv fejl** i terminalen.
+- **Service:** `Service.IntervalKm` (standard 15.000 km). `Service.Mode = "auto"` følger profilen: simple = fra,
+  balanced = påmindelse, realistic = spærring. **Service udført** i terminalen (mekaniker eller flådeansvarlig).
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

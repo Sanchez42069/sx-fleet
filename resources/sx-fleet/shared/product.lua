@@ -81,6 +81,25 @@ fields.Keys = { type = "table", default = {}, fields = {
     InteractKey = { type = "string", min = 0, max = 16, default = "E" },
 } }
 
+-- Brændstof (F3). "auto" bruger ox_fuel eller LegacyFuel, hvis de kører, ellers GTA's eget niveau.
+-- Fleet sætter og læser niveauet, men optanker aldrig.
+fields.Fuel = { type = "table", default = {}, fields = {
+    adapter = { type = "enum", values = { "auto", "gta", "ox_fuel", "LegacyFuel" }, default = "auto" },
+} }
+
+-- Fysisk tilstand (F3) ud fra målinger fra køretøjets netværksejer. GTA's værdier: 1000 = hel.
+fields.Condition = { type = "table", default = {}, fields = {
+    DamagedBody = { type = "number", default = 900.0 },
+    DamagedEngine = { type = "number", default = 900.0 },
+    DestroyedEngine = { type = "number", default = -3999.0 },
+} }
+
+-- Service (F3). Mode "auto" følger profilen: simple = fra, balanced = påmindelse, realistic = spærring.
+fields.Service = { type = "table", default = {}, fields = {
+    Mode = { type = "enum", values = { "auto", "off", "reminder", "block" }, default = "auto" },
+    IntervalKm = { type = "integer", min = 100, max = 1000000, default = 15000 },
+} }
+
 -- Brugerfladen (portalen). Kommandoen kan bindes til en tast i FiveMs tastindstillinger.
 fields.UI = { type = "table", default = {}, fields = {
     Command = { type = "string", min = 1, max = 32, default = "fleet" },

@@ -96,8 +96,24 @@ function render() {
 const term = { view: null, org: {}, error: "", busy: false };
 
 function statusText(v) {
-  if (v.status === "issued") return t("nui.term.status.issued", { name: v.holder || "" });
-  return t(`nui.term.status.${v.status}`);
+  const parts = [
+    v.status === "issued"
+      ? t("nui.term.status.issued", { name: v.holder || "" })
+      : t(`nui.term.status.${v.status}`),
+  ];
+  if (v.physical === "damaged") parts.push(t("nui.term.physical.damaged"));
+  for (const f of v.faults || []) parts.push(t(`nui.term.fault.${f.kind}`) + ": " + f.text);
+  return parts.join(" · ");
+}
+
+function serviceText(v) {
+  if (typeof v.serviceKm !== "number") return "";
+  return (
+    " · " +
+    (v.serviceKm <= 0
+      ? t("nui.term.service_due")
+      : t("nui.term.service_in", { km: v.serviceKm.toLocaleString(t.lang()) }))
+  );
 }
 
 function termActions(v, view) {
@@ -107,13 +123,29 @@ function termActions(v, view) {
   const out = [];
   if (v.status === "available" && can["vehicle.issue"] && !view.mine)
     out.push(b("issue", "nui.term.issue"));
-  if (v.status === "mine") {
-    if (can["vehicle.return"]) out.push(b("return", "nui.term.return"));
-  }
+  if ((v.faults || []).length && can["vehicle.fault.clear"])
+    out.push(b("clear", "nui.term.clear", "", "btn sec"));
+  if (typeof v.serviceKm === "number" && v.serviceKm <= 0 && can["vehicle.service"])
+    out.push(b("service", "nui.term.service", "", "btn sec"));
   if (can["access.mechanic"])
     out.push(b("grant", "nui.term.mechanic", 'data-kind="mechanic"', "btn sec"));
   if (can["access.tow"]) out.push(b("grant", "nui.term.tow", 'data-kind="tow"', "btn sec"));
   return out.join("");
+}
+
+// Aflevering med valgfri fejlmelding vises på en egen linje under ens egen bil.
+function returnRow(v, view) {
+  if (v.status !== "mine" || !(view.can || {})["vehicle.return"]) return "";
+  return (
+    `<tr class="tsub"><td colspan="5"><div class="tact">` +
+    `<select id="fKind" aria-label="${esc(t("nui.term.fault"))}">` +
+    `<option value="">${esc(t("nui.term.fault.none"))}</option>` +
+    `<option value="normal">${esc(t("nui.term.fault.normal"))}</option>` +
+    `<option value="blocking">${esc(t("nui.term.fault.blocking"))}</option></select>` +
+    `<input id="fText" maxlength="200" placeholder="${esc(t("nui.term.fault.text"))}">` +
+    `<button type="button" class="btn" data-term="return" data-unit="${esc(v.unit)}" ${term.busy ? "disabled" : ""}>${esc(t("nui.term.return"))}</button>` +
+    `</div></td></tr>`
+  );
 }
 
 function renderTerm() {
@@ -126,10 +158,11 @@ function renderTerm() {
   const rows = view.vehicles
     .map(
       (v) =>
-        `<tr><td><b class="vn">${esc(v.unit)}</b><small class="fdesc">${esc(v.model)}</small></td>` +
-        `<td class="num">${esc(v.plate)}</td><td>${esc(statusText(v))}</td>` +
-        `<td class="num">${typeof v.fuel === "number" ? esc(Math.round(v.fuel)) + " %" : "–"} · ${esc(v.odometerKm)} km</td>` +
-        `<td><div class="tact">${termActions(v, view)}</div></td></tr>`,
+        `<tr${v.status === "mine" ? ' class="sel"' : ""}><td><b class="vn">${esc(v.unit)}</b><small class="fdesc">${esc(v.model)}</small></td>` +
+        `<td class="num">${esc(v.plate)}</td><td class="tst">${esc(statusText(v))}</td>` +
+        `<td class="num">${typeof v.fuel === "number" ? esc(Math.round(v.fuel)) + " %" : "–"} · ${esc(Number(v.odometerKm || 0).toLocaleString(t.lang(), { maximumFractionDigits: 1 }))} km${esc(serviceText(v))}</td>` +
+        `<td><div class="tact">${termActions(v, view)}</div></td></tr>` +
+        returnRow(v, view),
     )
     .join("");
   patchHTML(
@@ -152,6 +185,10 @@ async function termAction(el) {
   }
   const data = { action, unit: el.dataset.unit };
   if (action === "grant") data.kind = el.dataset.kind;
+  if (action === "return" && $("fKind")?.value) {
+    data.faultKind = $("fKind").value;
+    data.faultText = ($("fText")?.value || "").trim();
+  }
   term.busy = true;
   term.error = "";
   renderTerm();

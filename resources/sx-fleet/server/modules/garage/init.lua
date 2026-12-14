@@ -25,7 +25,7 @@ function Garage.start(app)
     local registry = Registry.new(app, { stations = stations })
     local engine = Engine.new({
         n = n, clock = app.core.clock, garage = garage, stations = stations, registry = registry, log = log,
-        categories = app.config.Categories, newToken = app.core.newId,
+        categories = app.config.Categories, newToken = app.core.newId, condition = app.config.Condition,
         send = function(src, name, payload) n.TriggerClientEvent(res .. ":cl:" .. name, src, payload) end,
     })
     Garage.current = { app = app, garage = garage, stations = stations, registry = registry, engine = engine }

@@ -5,14 +5,42 @@
 --   * garage:sample – send en måling med det samme (før serveren fjerner køretøjet).
 -- Ingen løkke, når spilleren ikke ejer et flådekøretøj.
 
+local Fuel = require("client.modules.fuel")
+
 local Entities = {}
 
-local TYRES, DOORS, WINDOWS = 5, 5, 7
+local TYRES, DOORS = 5, 5
+
+-- GTA's rudeindeks og deres knogler. En rude, bilen ikke har, melder også "ikke hel" (fejl set på FXServer i F1
+-- og F3: biler, der aldrig var skadet, stod som beskadiget). Kun ruder, der findes på modellen, tælles.
+local WINDOW_BONES = { [0] = "window_lf", [1] = "window_rf", [2] = "window_lr", [3] = "window_rr",
+    [4] = "window_lm", [5] = "window_rm", [6] = "windscreen", [7] = "windscreen_r" }
+
+---Ødelagte døre og ruder, kun dem modellen faktisk har.
+function Entities.broken(n, veh)
+    local doors, windows = {}, {}
+    for i = 0, DOORS do
+        if n.DoesVehicleHaveDoor(veh, i) and n.IsVehicleDoorDamaged(veh, i) then doors[#doors + 1] = i end
+    end
+    for i = 0, 7 do
+        if n.GetEntityBoneIndexByName(veh, WINDOW_BONES[i]) ~= -1 and not n.IsVehicleWindowIntact(veh, i) then
+            windows[#windows + 1] = i
+        end
+    end
+    return doors, windows
+end
 
 ---@param app table
 function Entities.start(app)
     local n, res = app.natives, app.resource
     local watched, running = {}, false
+    local raw = type(app.config) == "table" and app.config or {}
+    local fuel
+    local function fuelAdapter()
+        -- Vælges ved første brug, så et brændstofscript, der starter efter sx-fleet, også findes.
+        fuel = fuel or Fuel.new(n, type(raw.Fuel) == "table" and raw.Fuel.adapter or "auto")
+        return fuel
+    end
 
     local function vehicleOf(netId)
         if not n.NetworkDoesEntityExistWithNetworkId(netId) then return nil end
@@ -26,21 +54,16 @@ function Entities.start(app)
     local function round(v) return math.floor((tonumber(v) or 0) * 10 + 0.5) / 10 end
 
     local function sample(veh)
-        local tyres, doors, windows = {}, {}, {}
+        local tyres = {}
         for i = 0, TYRES do
             if n.IsVehicleTyreBurst(veh, i, false) then tyres[#tyres + 1] = i end
         end
-        for i = 0, DOORS do
-            if n.IsVehicleDoorDamaged(veh, i) then doors[#doors + 1] = i end
-        end
-        for i = 0, WINDOWS do
-            if not n.IsVehicleWindowIntact(veh, i) then windows[#windows + 1] = i end
-        end
+        local doors, windows = Entities.broken(n, veh)
         return {
             engine = math.max(-4000, math.min(1000, round(n.GetVehicleEngineHealth(veh)))),
             body = math.max(0, math.min(1000, round(n.GetVehicleBodyHealth(veh)))),
             tank = math.max(-1000, math.min(1000, round(n.GetVehiclePetrolTankHealth(veh)))),
-            fuel = math.max(0, math.min(100, round(n.GetVehicleFuelLevel(veh)))),
+            fuel = round(fuelAdapter().get(veh)),
             dirt = math.max(0, math.min(15, round(n.GetVehicleDirtLevel(veh)))),
             tyres = tyres, doors = doors, windows = windows,
         }
@@ -80,7 +103,7 @@ function Entities.start(app)
         if c.engine then n.SetVehicleEngineHealth(veh, c.engine + 0.0) end
         if c.body then n.SetVehicleBodyHealth(veh, c.body + 0.0) end
         if c.tank then n.SetVehiclePetrolTankHealth(veh, c.tank + 0.0) end
-        if c.fuel then n.SetVehicleFuelLevel(veh, c.fuel + 0.0) end
+        if c.fuel then fuelAdapter().set(veh, c.fuel) end
         if c.dirt then n.SetVehicleDirtLevel(veh, c.dirt + 0.0) end
         for _, i in ipairs(c.tyres or {}) do n.SetVehicleTyreBurst(veh, i, true, 1000.0) end
         for _, i in ipairs(c.doors or {}) do n.SetVehicleDoorBroken(veh, i, true) end
