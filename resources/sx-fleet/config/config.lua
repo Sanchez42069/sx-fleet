@@ -1,0 +1,107 @@
+-- sx-fleet – konfiguration. Åben fil: du må ændre værdierne. Filen bevares ved opdateringer (ADR-0006).
+-- Filen skal returnere en tabel. Fejl vises i serverkonsollen ved start med fil og linje, og produktet starter
+-- ikke, før de er rettet. Ukendte felter giver en advarsel.
+-- Ændringer gælder efter genstart: `restart sx-fleet`.
+
+return {
+    -- Sprog: "da" (standard) eller "en". Filerne ligger i locales/.
+    Locale = "da",
+
+    -- Logniveau i serverkonsollen: "error", "warn", "info" (standard) eller "debug".
+    LogLevel = "info",
+
+    -- Framework. Første udgave understøtter ESX Legacy ("esx"). QBCore og Qbox kommer senere.
+    Framework = "esx",
+
+    -- Konfigurationsprofil: "simple", "balanced" (standard) eller "realistic". En profil er et forvalg.
+    -- Skift af profil gælder kun nye handlinger. Indgåede forpligtelser og historik ændres aldrig.
+    Profile = "balanced",
+
+    -- Organisationens navn og enhed i portalen. Brug ikke officielle myndighedslogoer.
+    -- logo: filnavn i web/brand/ (PNG, SVG eller JPG). Tom = neutralt mærke.
+    Organisation = {
+        name = "Flådestyring",
+        unit = "",
+        logo = "",
+    },
+
+    -- Valgfrie integrationer. sx-fleet virker uden dem alle.
+    --   "auto": bruges, hvis resourcen kører.
+    --   false:  bruges ikke, heller ikke hvis den kører.
+    Integrations = {
+        ["sx-bifrost"] = "auto",
+        ["sx-anpg"] = "auto",
+        ["sx-pacetrack"] = "auto",
+        ["omik_polititablet"] = "auto",
+        ["ox_lib"] = "auto",
+    },
+
+    -- Patruljekilde, hvis både sx-bifrost og omik_polititablet kører: "auto", "sx-bifrost",
+    -- "omik_polititablet" eller "none". sx-fleet administrerer køretøjer, ikke patruljer eller kaldenavne.
+    Patrols = {
+        source = "auto",
+    },
+
+    -- Portalen. Command er chatkommandoen. Key er en valgfri standardtast (fx "F7"). Spilleren kan selv ændre
+    -- tasten i FiveMs tastindstillinger.
+    UI = {
+        Command = "flaade",
+        Key = "",
+    },
+
+    -- Tjenesteintegration (valgfri, slået fra som standard).
+    --   "none":     tjeneste bruges ikke.
+    --   "job-map":  jobbene i onDutyJobs betyder "i tjeneste", fx { "police" }.
+    --   "esx-duty": ESX' egen tjenestestatus (xPlayer.job.onDuty).
+    Duty = {
+        adapter = "none",
+        onDutyJobs = {},
+    },
+
+    -- Notifikationer: "auto" (ox_lib, ellers esx_notify, ellers GTA), "native", "esx" eller "ox_lib".
+    Notify = {
+        adapter = "auto",
+        duration = 5000,
+    },
+
+    -- Adgang. Tom = standarder. Rollerne er et forslag, som du retter her (job og mindste grad):
+    --   roles = {
+    --       officer = { jobs = { police = 0 } },        -- Betjent
+    --       fleet_manager = { jobs = { police = 3 } },  -- Flådeansvarlig
+    --       management = { jobs = { police = 4 } },     -- Ledelse
+    --       mechanic = { jobs = { mechanic = 0 } },     -- Mekaniker
+    --   },
+    -- Administrator kræver ACE-rettigheden sx-fleet.admin i server.cfg, fx:
+    --   add_ace group.admin sx-fleet.admin allow
+    -- Egne regler (custom) skrives i config/access_custom.lua.
+    Access = {},
+
+    -- Hvilke andre resources der må kalde sx-fleets følsomme API'er. Tom = ingen.
+    Api = {
+        Allowed = {},
+    },
+
+    -- Teknisk opbevaring i dage. false = slet aldrig automatisk. Flådens forretningsdata (køretøjer, historik,
+    -- økonomi) slettes aldrig automatisk. Standarderne fastsættes endeligt efter målinger på testserveren.
+    Retention = {
+        enabled = true,
+        days = {
+            audit = false,
+            inbox = 90,
+            outbox = 30,
+        },
+    },
+
+    -- Ekstern logning (fx webhook). Valgfri og slået fra som standard.
+    ExternalLog = {
+        enabled = false,
+    },
+
+    -- Database (oxmysql). sx-fleet opretter og opdaterer kun sine egne tabeller (sx_fleet_*) ved start.
+    -- Andre tabeller (fx ESX) røres aldrig.
+    Database = {
+        ConnectTimeout = 60,
+        LockTimeout = 90,
+        QueryTimeout = 10,
+    },
+}

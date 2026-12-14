@@ -1,0 +1,90 @@
+{
+  "product": "sx-fleet",
+  "mode": "build",
+  "description": "sx-fleet – flådestyring for politiets køretøjer (SX Police Suite)",
+  "author": "Skytex",
+  "requirements": ["FXServer med OneSync", "oxmysql", "ESX Legacy (es_extended)"],
+  "dependencies": ["/onesync", "oxmysql"],
+  "optionalDependencies": ["sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib"],
+  "include": [
+    "shared/**/*.lua",
+    "server/**/*.lua",
+    "client/**/*.lua",
+    "config/**",
+    "locales/*.json",
+    "sql/**",
+    "web/**",
+    "CHANGELOG.md"
+  ],
+  "exclude": [],
+  "modules": {
+    "bridge": true,
+    "product": ["shared/**/*.lua", "server/modules/**/*.lua", "client/modules/**/*.lua"]
+  },
+  "scripts": {
+    "shared": [
+      "bridge/core/bootstrap.lua",
+      "bridge/core/*.lua",
+      "bridge/adapters/notify/*.lua",
+      "shared/**/*.lua"
+    ],
+    "client": [
+      "bridge/adapters/framework/esx_client.lua",
+      "client/modules/**/*.lua",
+      "client/main.lua"
+    ],
+    "server": [
+      "bridge/core/server/*.lua",
+      "bridge/adapters/database/*.lua",
+      "bridge/adapters/framework/esx.lua",
+      "bridge/adapters/duty/*.lua",
+      "bridge/interfaces/**/*.lua",
+      "server/modules/**/*.lua",
+      "server/main.lua"
+    ]
+  },
+  "uiPage": "web/index.html",
+  "clientFiles": ["web/**", "config/config.lua", "locales/*.json"],
+  "locales": {
+    "dir": "locales",
+    "reference": "da"
+  },
+  "bridge": {
+    "include": [
+      "core/*.lua",
+      "core/server/*.lua",
+      "adapters/database/oxmysql.lua",
+      "adapters/notify/*.lua",
+      "adapters/duty/*.lua",
+      "adapters/framework/*.lua",
+      "interfaces/types.lua",
+      "interfaces/errors.lua",
+      "interfaces/framework.lua",
+      "interfaces/permissions.lua",
+      "interfaces/database.lua",
+      "interfaces/notify.lua",
+      "interfaces/vehicle_registry.lua",
+      "interfaces/events/schema.lua",
+      "interfaces/events/products.lua"
+    ]
+  },
+  "nui": {
+    "include": ["core/**"],
+    "target": "web/shared"
+  },
+  "escrowIgnore": [
+    "config/**",
+    "locales/**",
+    "sql/**",
+    "bridge/adapters/**",
+    "bridge/interfaces/**",
+    "web/**"
+  ],
+  "docs": [
+    {
+      "from": "docs/install/sx-fleet.md",
+      "to": "docs/INSTALL.md",
+      "optional": false
+    }
+  ]
+}

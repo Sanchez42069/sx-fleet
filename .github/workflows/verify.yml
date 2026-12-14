@@ -1,0 +1,188 @@
+# CI-pipeline for sx-fleet (overtaget fra sx-police fase 0.7, ADR-0039).
+#
+# Hvornår:
+#   pull requests til develop og main – alle kontroller. Ingen pakker gemmes.
+#   push til develop                   – alle kontroller + interne udviklingspakker (14 dage).
+#   push til main                      – alle kontroller + stabile builds (90 dage). Ingen udgivelse.
+#   manuelt (workflow_dispatch)        – som develop.
+# Release-tags håndteres af release.yml. Intet udgives automatisk.
+name: Verify
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, tests og pakker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      LUA_VERSION: "5.4.9"
+      LUACHECK_VERSION: "1.2.0-1"
+      LUALS_VERSION: "3.19.1"
+      LUALS_SHA256: "e9235d2d72ef55bc41cf8c99cda2ed64777682024b4bb81f5dea425060c5cbb8"
+    steps:
+      - name: Hent kode
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installér Node.js (version fra .nvmrc)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Ren installation (npm ci)
+        run: npm ci
+
+      - name: Kontrollér at lockfilen er uændret efter installation
+        run: git diff --exit-code -- package.json package-lock.json
+
+      - name: Installér Lua
+        uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: ${{ env.LUA_VERSION }}
+
+      - name: Installér LuaRocks
+        uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6.1.1
+
+      - name: Installér luacheck
+        run: luarocks install luacheck "$LUACHECK_VERSION"
+
+      - name: Installér Lua Language Server
+        run: |
+          archive="lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/${archive}"
+          echo "${LUALS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/luals"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/luals"
+          echo "$RUNNER_TEMP/luals/bin" >> "$GITHUB_PATH"
+
+      - name: Vis versioner
+        run: |
+          node --version
+          npm --version
+          lua -v
+          luacheck --version
+          lua-language-server --version
+          lua -e 'assert(_VERSION == "Lua 5.4", "Forventede Lua 5.4, fik " .. _VERSION)'
+
+      # Reference (SHA-256), hemmeligheder, Prettier, ESLint, luacheck, JS-tests og Lua-tests
+      - name: Kontroller og tests (npm run verify)
+        run: npm run verify
+
+      - name: LuaLS-diagnostik (npm run lint:luals)
+        run: npm run lint:luals
+
+      - name: Byg sx-fleet
+        run: node tools/build/build.mjs sx-fleet
+
+      - name: Kontrollér pakker (indhold, versioner, reproducerbarhed, hemmeligheder)
+        run: npm run build:check
+
+      - name: Gem interne udviklingspakker (develop)
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: udviklingspakker-${{ github.sha }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+            dist/*.build.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Gem stabile builds (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: main-builds-${{ github.sha }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+            dist/*.build.json
+          if-no-files-found: error
+          retention-days: 90
+
+  database:
+    name: Migrationer (${{ matrix.db.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        db:
+          - { name: "MariaDB 10.11", image: "mariadb:10.11" }
+          - { name: "MariaDB 11.4", image: "mariadb:11.4" }
+          - { name: "MySQL 8.4", image: "mysql:8.4" }
+    services:
+      db:
+        image: ${{ matrix.db.image }}
+        env:
+          # Engangsadgangskode til en midlertidig testcontainer uden data. Ikke en hemmelighed.
+          MARIADB_ROOT_PASSWORD: sxtest
+          MYSQL_ROOT_PASSWORD: sxtest
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -psxtest || mysqladmin ping -h 127.0.0.1 -psxtest"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - name: Hent kode
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Databaseklient
+        run: |
+          if ! command -v mysql >/dev/null && ! command -v mariadb >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y mariadb-client
+          fi
+          (command -v mariadb || command -v mysql) && (mariadb --version 2>/dev/null || mysql --version)
+
+      - name: Kør migrationer og skemakontroller
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASSWORD: sxtest
+        run: tools/db/verify-migrations.sh
+
+      - name: Installér Lua (til migrationsrunneren)
+        uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: "5.4.9"
+
+      - name: Migrationsrunneren mod databasen (fase 1.2)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASSWORD: sxtest
+          LUA: lua
+        run: tools/db/verify-runner.sh
+
+      - name: Database-adapteren mod databasen (fase 1.3)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASSWORD: sxtest
+          LUA: lua
+        run: tools/db/verify-adapter.sh

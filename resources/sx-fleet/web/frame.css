@@ -1,0 +1,35 @@
+/* sx-fleet portal i FiveM: portalen fra S14 vist som et vindue over spillet. Siden er gennemsigtig, når den er
+   lukket. Ingen nye farver eller komponenter. */
+html,
+body {
+  background: transparent;
+}
+.frame {
+  position: fixed;
+  inset: 4vh 4vw;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.6);
+}
+.frame[hidden] {
+  display: none;
+}
+.frame .shell {
+  height: 100%;
+}
+.allow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.allow::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mut);
+}
+.allow.yes::before {
+  background: var(--ok);
+}

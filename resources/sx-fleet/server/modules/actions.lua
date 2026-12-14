@@ -1,0 +1,26 @@
+-- Handlingskatalog for sx-fleet (F0). Samme format som sx-police (bridge/interfaces/permissions.lua).
+-- Rollerne er et redigerbart standardforslag, ikke hårdkodede: kunden ændrer job og grad i
+-- config/config.lua (Access.roles). Adminrettigheden kontrolleres på serveren og er uafhængig af politijobbet.
+-- Handlingerne for køretøjer, værksted, økonomi og indstillinger tilføjes i deres faser (F1-F12).
+return {
+    actions = {
+        ["admin.status"] = { module = "admin", scope = "player", sensitive = false, audit = false,
+            default = { ace = "sx-fleet.admin" }, desc = "Kapabilitetsrapport og status." },
+        ["portal.open"] = { module = "portal", scope = "player", sensitive = false, audit = false,
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+                { ace = "sx-fleet.admin" } } },
+            desc = "Åbn administrationsportalen. Hvad der vises, afgøres af de enkelte handlinger." },
+        ["admin.settings"] = { module = "admin", scope = "player", sensitive = true, audit = true,
+            default = { ace = "sx-fleet.admin" }, desc = "Ændre systemindstillinger og stationer." },
+    },
+    -- Standardforslag (spec v1.0 afsnit 4): police grad 0-2 Betjent, 3 Flådeansvarlig, 4 Ledelse, mechanic
+    -- Mekaniker. Grad er mindste grad. Kunden retter det i Config.Access.roles.
+    defaultRoles = {
+        officer = { jobs = { police = 0 } },
+        fleet_manager = { jobs = { police = 3 } },
+        management = { jobs = { police = 4 } },
+        mechanic = { jobs = { mechanic = 0 } },
+    },
+    deviceDefaults = { seats = { -1, 0 }, requires = {} },
+    modules = { "admin", "portal" },
+}
