@@ -33,7 +33,7 @@ local function boot(s, ms)
     s.env[RES] = Mock.start(s, RES)
     Mock.run(s, ms or 1000)
     lu.assertEquals(s.errors, {}, "SCRIPT ERROR ved start")
-    return found(s)
+    return out(s)
 end
 
 local function console(s, line, src) return Mock.command(s, "-", line, 100, src) end
