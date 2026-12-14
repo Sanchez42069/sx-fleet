@@ -29,12 +29,17 @@ return {
     -- Stationer. Nøglen er stationens id (små bogstaver, tal og _). Navne er fiktive.
     -- Hver plads: id (unik på stationen), coords = { x, y, z, h } og valgfri categories (tilladte kategorier).
     -- terminals: udleveringsterminaler { x, y, z } (tryk E ved terminalen).
+    -- workshops: værkstedsområder { id, x, y, z, radius } (meter). Står bilen i området, kan mekanikeren arbejde
+    --   på den via ox_target på bilen. Placér midtpunktet med /fleetpos.
     Stations = {
         vestby = {
             label = "Vestby Station",
             district = "Vestby",
             terminals = {
                 { x = 441.8, y = -1013.4, z = 28.6 },
+            },
+            workshops = {
+                { id = "hal", x = 462.6, y = -1014.5, z = 28.1, radius = 6.0 },
             },
             spaces = {
                 { id = "p01", coords = { x = 438.4, y = -1018.3, z = 27.7, h = 90.0 } },

@@ -76,6 +76,12 @@ return {
         Door = 2500,
     },
 
+    -- Interaktion ved køretøjet (kræver ox_target): "Materiel og udstyr" ved bilen og "Værksted", når bilen
+    -- står i et værkstedsområde (config/garage.lua). Distance i meter.
+    Target = {
+        Distance = 3.0,
+    },
+
     -- Katalog, udstyr og materiel. Udelad felterne for at bruge standarderne. Angiver du et af dem, gælder kun
     -- det, du skriver (som Categories).
     --   Equipment: udstyr (fx Bifrost, ANPG, SINE-radio). Kit: løst materiel (fx førstehjælpskasse, kegler).
@@ -124,6 +130,7 @@ return {
         ["sx-pacetrack"] = "auto",
         ["omik_polititablet"] = "auto",
         ["ox_lib"] = "auto",
+        ["ox_target"] = "auto",
     },
 
     -- Patruljekilde, hvis både sx-bifrost og omik_polititablet kører: "auto", "sx-bifrost",

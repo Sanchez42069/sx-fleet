@@ -76,6 +76,17 @@ function Nui.start(app)
         n.RegisterKeyMapping(command, app:t("nui.key.toggle"), "keyboard", ui.Key)
     end
 
+    -- Portalens sider (F5, kun visning): klienten videresender og svarer NUI med serverens data.
+    for _, name in ipairs({ "portal:vehicles", "portal:catalog" }) do
+        n.RegisterNUICallback(name, function(_, cb)
+            if not open then return cb({ v = 1, ok = false }) end
+            request(name, {}, function(reply)
+                cb({ v = 1, ok = reply.ok == true, data = reply.ok and reply.data or nil,
+                    err = not reply.ok and { code = reply.err and reply.err.code or "error" } or nil })
+            end)
+        end)
+    end
+
     n.RegisterNUICallback("ui:close", function(_, cb)
         close()
         cb({ v = 1, ok = true })

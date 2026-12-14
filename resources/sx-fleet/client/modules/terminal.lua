@@ -82,23 +82,7 @@ function Terminal.start(app)
     -- NUI → server (validering her og igen på serveren).
     local ACTIONS = { issue = "vehicle:issue", ["return"] = "vehicle:return", grant = "access:grant",
         clear = "vehicle:clear", service = "vehicle:service", checkin = "workshop:checkin",
-        repair = "workshop:repair", release = "workshop:release", tow = "workshop:tow",
-        eq_install = "equipment:install", eq_remove = "equipment:remove", eq_fault = "equipment:fault",
-        eq_repair = "equipment:repair", kit_count = "kit:count", kit_refill = "kit:refill" }
-    local ITEM = { eq_install = true, eq_remove = true, eq_fault = true, eq_repair = true }
-
-    ---Optællingen fra NUI: højst 24 rækker med hele tal 0-99. nil = ugyldig.
-    local function counts(list)
-        if type(list) ~= "table" or #list == 0 or #list > 24 then return nil end
-        local out = {}
-        for i, c in ipairs(list) do
-            if type(c) ~= "table" or type(c.item) ~= "string" or #c.item > 32 then return nil end
-            local q, dmg = math.tointeger(tonumber(c.quantity)), math.tointeger(tonumber(c.damaged))
-            if not q or not dmg or q < 0 or q > 99 or dmg < 0 or dmg > 99 then return nil end
-            out[i] = { item = c.item, quantity = q, damaged = dmg }
-        end
-        return out
-    end
+        repair = "workshop:repair", release = "workshop:release", tow = "workshop:tow" }
     n.RegisterNUICallback("term:action", function(body, cb)
         local d = type(body) == "table" and type(body.data) == "table" and body.data or {}
         local name = ACTIONS[d.action]
@@ -114,14 +98,6 @@ function Terminal.start(app)
         elseif d.action == "grant" then
             if d.kind ~= "mechanic" and d.kind ~= "tow" then return cb({ v = 1, ok = false }) end
             data.kind = d.kind
-        elseif ITEM[d.action] then
-            if type(d.item) ~= "string" or d.item == "" or #d.item > 32 then return cb({ v = 1, ok = false }) end
-            data.item = d.item
-        elseif d.action == "kit_count" then
-            data.counts = counts(d.counts)
-            if not data.counts then
-                return cb({ v = 1, ok = false, err = { text = app:t("nui.term.err.kit_number") } })
-            end
         end
         request(name, data, function(reply)
             if reply.ok then

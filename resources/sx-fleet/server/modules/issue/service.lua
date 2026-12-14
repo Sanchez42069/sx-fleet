@@ -323,6 +323,18 @@ function Issue.new(app, g)
         return nil
     end
 
+    ---Køretøjets status til visning: mine, issued, clarify, workshop, not_ready, destroyed, service_due,
+    ---equipment_required eller available.
+    function svc.statusOf(rt, charId)
+        local r = rt.row
+        local issue = svc.active[r.vehicle_uid]
+        if issue then return issue.char_id == charId and "mine" or "issued" end
+        if rt.state == "clarify" then return "clarify" end
+        if r.availability == "workshop" then return "workshop" end
+        if r.availability ~= "ready" then return "not_ready" end
+        return svc.blockOf(rt) or "available"
+    end
+
     ---Stationens oversigt til terminalen (kun det, betjenten må se). Køretøjer refereres med vognnummer.
     function svc.view(src, stationId)
         local st = g.stations.get(stationId)
@@ -330,27 +342,14 @@ function Issue.new(app, g)
         local mine = svc.byHolder[charId or ""]
         local can = app.access.Summary(src, { "vehicle.issue", "vehicle.return", "access.mechanic", "access.tow",
             "vehicle.fault.clear", "vehicle.service", "vehicle.workshop", "vehicle.repair", "vehicle.release",
-            "vehicle.tow", "equipment.install", "equipment.report", "kit.count", "kit.refill" }, {})
+            "vehicle.tow" }, {})
         can = can.ok and can.data or {}
         local list = {}
         for _, rt in pairs(engine.vehicles) do
             local r = rt.row
             if r.station == stationId and r.archived_at == nil then
                 local issue = svc.active[r.vehicle_uid]
-                local status
-                if issue then
-                    status = issue.char_id == charId and "mine" or "issued"
-                elseif rt.state == "clarify" then
-                    status = "clarify"
-                elseif r.availability == "workshop" then
-                    status = "workshop"
-                elseif r.availability ~= "ready" then
-                    status = "not_ready"
-                elseif svc.blockOf(rt) then
-                    status = svc.blockOf(rt) -- "destroyed", "service_due" eller "equipment_required"
-                else
-                    status = "available"
-                end
+                local status = svc.statusOf(rt, charId)
                 local item = { unit = r.unit, model = r.model, plate = r.plate, category = r.category,
                     space = r.space, status = status, holder = issue and issue.holder_name or nil,
                     fuel = (engine.bestCondition(rt) or {}).fuel,
@@ -362,7 +361,9 @@ function Issue.new(app, g)
                     for k, v in pairs(g.workshop.view(rt)) do item[k] = v end
                 end
                 if g.equipment then
-                    for k, v in pairs(g.equipment.view(rt)) do item[k] = v end
+                    -- Terminalen viser kun, om påkrævet udstyr mangler. Udstyr og materiel håndteres ved bilen.
+                    local _, blockItem = g.equipment.issueBlock(rt)
+                    item.equipmentBlock = blockItem
                 end
                 list[#list + 1] = item
             end

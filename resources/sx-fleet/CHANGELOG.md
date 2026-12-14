@@ -6,7 +6,10 @@
 - Migration 0006: `sx_fleet_equipment`, `sx_fleet_kit` og `equipment_at` i registret. Profilen kopieres til
   køretøjet ved oprettelsen (ældre køretøjer én gang ved start). Katalogændringer ændrer ikke eksisterende køretøjer.
 - Påkrævet udstyr, der mangler eller fejler, gør køretøjet ikke driftsklart. Manglende materiel er en bemærkning.
-- Terminalen: "Udstyr og materiel" med eftermontering, afmontering, fejlmelding, optælling og genopfyldning.
+- ox_target på flådebiler: "Materiel og udstyr" (optælling og fejlmelding) og "Værksted" i værkstedsområder pr.
+  station i `garage.lua` (eftermontering, afmontering, reparation af udstyr, genopfyldning).
+- Portalen: Køretøjer med stamkort og Materiel med katalog og udstyrsprofiler (kun visning).
+- Udleveringsterminalen viser kun, om påkrævet udstyr mangler (ADR-0009).
 
 ## 0.5.0 (pre-alpha) – F4 Værksted og bjærgning
 

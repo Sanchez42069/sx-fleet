@@ -47,6 +47,18 @@ sker automatisk ved korrekt parkering på en ledig Fleet-plads. Aflevering af n�
 nøgleskabet. Beslutningen står i `reference/beslutning-noegleskab-2026-12-14/beslutning.md` og ADR-0008. Den
 implementeres som F5b lige efter F5 og før F6, så resten af planen bygger på den nye arbejdsgang.
 
+Placeringen af funktionerne følger ADR-0009: nøgleskab (kun nøgler og tilgængelighed), ved bilen via ox_target
+(materiel og fejlmelding), værksted via ox_target i et værkstedsområde, administrationsportal (stamkort, katalog og
+udstyrsprofiler). F5 placerer sine egne funktioner sådan. F5b flytter resten:
+
+- Nøgleskabet erstatter udleveringsterminalen helt.
+- Automatisk parkering. Parkering i et værkstedsområde opretter arbejdsordren.
+- Reparation og frigivelse flyttes til værkstedstarget, og bjærgning bliver target på bilen ude i byen.
+- Fejlmelding af bilen flyttes til "Materiel og udstyr" ved bilen.
+- Tilbagekaldelse af glemte nøgler sker i portalen.
+
+Tidspunktet (F5b efter F5 og før F6) er godkendt af projektejeren 14. december 2026.
+
 ## Brugerflade
 
 S14 er den visuelle reference. F0-portalen er kun en skal og redesignes ikke. Politilogoet (organisationens logo,

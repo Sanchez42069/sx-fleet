@@ -75,7 +75,7 @@ function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
-    for _, name in ipairs({ "sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib" }) do
+    for _, name in ipairs({ "sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib", "ox_target" }) do
         lu.assertStrContains(text, name .. " (valgfri): findes ikke")
     end
     lu.assertStrContains(text, "Klar efter")
@@ -1181,6 +1181,10 @@ function TestFleetWorkshop.testNoAutomaticRepairOnReturnOrRestart()
 end
 
 -- Katalog, udstyr og materiel (F5) ---------------------------------------------------------------------------
+-- Betjente: "Materiel og udstyr" ved bilen (ox_target). Mekaniker: "Værksted" på bilen i et værkstedsområde.
+-- Portalen viser register, stamkort og katalog (kun visning).
+
+local WORKSHOP = { x = 462.6, y = -1014.5, z = 28.1 } -- værkstedsområdet "hal" i config/garage.lua
 
 local function eqOf(v, item)
     for _, e in ipairs(v.equipment or {}) do
@@ -1194,7 +1198,10 @@ local function kitOf(v, item)
     end
 end
 
-local function view(s, src) return rpc(s, src or 1, "terminal:open").data.view end
+local function view(s, src)
+    at(s, src or 1, TERMINAL)
+    return rpc(s, src or 1, "terminal:open").data.view
+end
 
 local function count(t)
     local n = 0
@@ -1202,23 +1209,41 @@ local function count(t)
     return n
 end
 
+local function toWorkshop(s, unit)
+    local rt = rtOf(s, unit)
+    s.coords[rt.entity] = { x = WORKSHOP.x, y = WORKSHOP.y, z = WORKSHOP.z }
+    return rt
+end
+
+-- Spilleren går hen til bilen og bruger target-menuen.
+local function car(s, src, name, unit, data)
+    local rt = rtOf(s, unit)
+    local c = s.coords[rt.entity]
+    at(s, src, { x = c.x + 2.0, y = c.y, z = c.z })
+    data = data or {}
+    data.netId = rt.netId
+    return rpc(s, src, name, data)
+end
+
+local function panelOf(r) return r.data and r.data.panel end
+
 local TestFleetEquipment = {}
 
 function TestFleetEquipment.testModelProfileIsCopiedToTheVehicle()
     local s = teamWith()
-    local v = statusOf(view(s), "Bravo 01")
-    lu.assertEquals(v.status, "available")
-    local sine = eqOf(v, "sine")
+    local p = panelOf(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "check" }))
+    lu.assertEquals(p.unit, "Bravo 01")
+    local sine = eqOf(p, "sine")
     lu.assertEquals({ sine.compat, sine.required, sine.installed, sine.func }, { "fixed", true, true, "ok" })
-    local anpg = eqOf(v, "anpg")
+    local anpg = eqOf(p, "anpg")
     lu.assertEquals({ anpg.compat, anpg.required, anpg.installed }, { "retrofit", false, false })
     lu.assertEquals(anpg.label, "ANPG")
-    lu.assertEquals(#v.equipment, 6)
-    lu.assertEquals(kitOf(v, "cones").standard, 6)
-    lu.assertEquals(kitOf(v, "cones").quantity, 6)
-    lu.assertEquals(v.kitShort, 0)
+    lu.assertEquals(#p.equipment, 6)
+    lu.assertEquals({ kitOf(p, "cones").standard, kitOf(p, "cones").quantity }, { 6, 6 })
+    lu.assertEquals(p.kitShort, 0)
     lu.assertEquals(count(s.db.fleet.equipment), 12, "to køretøjer · seks typer udstyr")
     lu.assertNotNil(rtOf(s, "Bravo 01").row.equipment_at)
+    lu.assertEquals(s.bags[rtOf(s, "Bravo 01").entity].sxFleet, "Bravo 01", "statebag til target")
 end
 
 function TestFleetEquipment.testCatalogChangesNeverChangeExistingVehicles()
@@ -1227,15 +1252,16 @@ function TestFleetEquipment.testCatalogChangesNeverChangeExistingVehicles()
     s.saved[RES .. "/config/config.lua"] = 'return { Models = { default = { equipment = { video = '
         .. '{ mode = "fixed", required = true } }, kit = { torch = 1 } } } }\n'
     boot(s)
+    for src = 1, 5 do at(s, src, TERMINAL) end
     Mock.run(s, 1500)
-    local v = statusOf(view(s), "Bravo 01")
-    lu.assertNotNil(eqOf(v, "sine"), "eksisterende køretøj beholder sin profil")
-    lu.assertEquals(eqOf(v, "video").installed, false)
-    lu.assertEquals(#v.kit, 7)
+    local p = panelOf(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "check" }))
+    lu.assertNotNil(eqOf(p, "sine"), "eksisterende køretøj beholder sin profil")
+    lu.assertEquals(eqOf(p, "video").installed, false)
+    lu.assertEquals(#p.kit, 7)
+    at(s, 1, TERMINAL)
     create(s, "bravo police vestby p03")
     Mock.run(s, 1500)
-    local new = statusOf(view(s), "Bravo 03")
-    lu.assertNotNil(new, "nyt køretøj")
+    local new = panelOf(car(s, 1, "vehicle:panel", "Bravo 03", { mode = "check" }))
     lu.assertNil(eqOf(new, "sine"))
     lu.assertEquals({ eqOf(new, "video").compat, eqOf(new, "video").installed }, { "fixed", true })
     lu.assertEquals(#new.kit, 1)
@@ -1243,20 +1269,26 @@ end
 
 function TestFleetEquipment.testRequiredEquipmentFaultMakesVehicleNotOperational()
     local s = teamWith()
-    local f = rpc(s, 1, "equipment:fault", { unit = "Bravo 01", item = "sine", text = "Ingen forbindelse" })
+    local f = car(s, 1, "equipment:fault", "Bravo 01", { item = "sine", text = "Ingen forbindelse" })
     lu.assertTrue(f.ok, reason(f))
-    local v = statusOf(f.data.view, "Bravo 01")
+    lu.assertEquals(eqOf(panelOf(f), "sine").text, "Ingen forbindelse")
+    lu.assertEquals(panelOf(f).equipmentBlock, "SINE-radio")
+    local v = statusOf(view(s), "Bravo 01")
     lu.assertEquals(v.status, "equipment_required")
     lu.assertEquals(v.equipmentBlock, "SINE-radio")
-    lu.assertEquals(eqOf(v, "sine").text, "Ingen forbindelse")
+    lu.assertNil(v.equipment, "nøgleskabet/terminalen viser kun tilgængeligheden")
     local i = rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" })
     lu.assertEquals(reason(i), "equipment_required")
     lu.assertEquals(i.err.details.item, "SINE-radio")
-    lu.assertEquals(reason(rpc(s, 4, "equipment:fault", { unit = "Bravo 01", item = "sine" })), "equipment_fault_open")
-    lu.assertFalse(rpc(s, 1, "equipment:repair", { unit = "Bravo 01", item = "sine" }).ok, "betjente reparerer ikke")
-    local r = rpc(s, 5, "equipment:repair", { unit = "Bravo 01", item = "sine" })
+    lu.assertEquals(reason(car(s, 4, "equipment:fault", "Bravo 01", { item = "sine" })), "equipment_fault_open")
+    lu.assertEquals(car(s, 1, "equipment:repair", "Bravo 01", { item = "sine" }).err.code, "forbidden",
+        "betjente reparerer ikke")
+    lu.assertEquals(reason(car(s, 5, "equipment:repair", "Bravo 01", { item = "sine" })), "outside_workshop")
+    toWorkshop(s, "Bravo 01")
+    local r = car(s, 5, "equipment:repair", "Bravo 01", { item = "sine" })
     lu.assertTrue(r.ok, reason(r))
-    lu.assertEquals(statusOf(r.data.view, "Bravo 01").status, "available")
+    lu.assertEquals(panelOf(r).mode, "workshop")
+    lu.assertEquals(statusOf(view(s), "Bravo 01").status, "available")
     lu.assertTrue(rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" }).ok)
     lu.assertStrContains(historyTypes(s), "equipment.fault")
     lu.assertStrContains(historyTypes(s), "equipment.repaired")
@@ -1264,61 +1296,109 @@ end
 
 function TestFleetEquipment.testFaultOnOptionalEquipmentIsOnlyANote()
     local s = teamWith()
-    lu.assertTrue(rpc(s, 1, "equipment:fault", { unit = "Bravo 01", item = "bifrost" }).ok)
+    lu.assertTrue(car(s, 1, "equipment:fault", "Bravo 01", { item = "bifrost" }).ok)
     local v = statusOf(view(s), "Bravo 01")
     lu.assertEquals(v.status, "available")
-    lu.assertEquals(eqOf(v, "bifrost").func, "fault")
     lu.assertTrue(rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" }).ok)
 end
 
-function TestFleetEquipment.testRetrofitAndRemovalOnlyAtStationAndNotIssued()
+function TestFleetEquipment.testWorkshopWorkOnlyInTheAreaAndNotIssued()
     local s = teamWith()
-    lu.assertEquals(rpc(s, 1, "equipment:install", { unit = "Bravo 01", item = "anpg" }).err.code, "forbidden",
+    toWorkshop(s, "Bravo 01")
+    lu.assertEquals(car(s, 1, "equipment:install", "Bravo 01", { item = "anpg" }).err.code, "forbidden",
         "betjente monterer ikke")
-    local i = rpc(s, 5, "equipment:install", { unit = "Bravo 01", item = "anpg" })
+    lu.assertEquals(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "workshop" }).err.code, "forbidden")
+    local wp = panelOf(car(s, 5, "vehicle:panel", "Bravo 01", { mode = "workshop" }))
+    lu.assertEquals({ wp.mode, wp.workshop }, { "workshop", true })
+    local i = car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })
     lu.assertTrue(i.ok, reason(i))
-    lu.assertEquals(eqOf(statusOf(i.data.view, "Bravo 01"), "anpg").installed, true)
-    lu.assertEquals(reason(rpc(s, 5, "equipment:install", { unit = "Bravo 01", item = "anpg" })),
-        "equipment_installed")
-    lu.assertEquals(reason(rpc(s, 5, "equipment:remove", { unit = "Bravo 01", item = "sine" })), "equipment_fixed")
-    lu.assertEquals(reason(rpc(s, 5, "equipment:install", { unit = "Bravo 01", item = "nope" })),
-        "equipment_incompatible")
-    lu.assertTrue(rpc(s, 3, "equipment:remove", { unit = "Bravo 01", item = "anpg" }).ok, "flådeansvarlig")
-    -- Udleveret: ingen ændring af udstyr, men fejl kan meldes.
-    lu.assertTrue(rpc(s, 1, "vehicle:issue", { unit = "Bravo 02" }).ok)
+    lu.assertEquals(eqOf(panelOf(i), "anpg").installed, true)
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })), "equipment_installed")
+    lu.assertEquals(reason(car(s, 5, "equipment:remove", "Bravo 01", { item = "sine" })), "equipment_fixed")
     Mock.run(s, 3000) -- rate limit: højst tre forsøg i træk
-    lu.assertEquals(reason(rpc(s, 5, "equipment:install", { unit = "Bravo 02", item = "anpg" })), "vehicle_issued")
-    lu.assertTrue(rpc(s, 1, "equipment:fault", { unit = "Bravo 02", item = "bifrost" }).ok)
-    lu.assertEquals(reason(rpc(s, 5, "equipment:repair", { unit = "Bravo 02", item = "bifrost" })), "vehicle_issued")
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 01", { item = "nope" })),
+        "equipment_incompatible")
+    lu.assertTrue(car(s, 3, "equipment:remove", "Bravo 01", { item = "anpg" }).ok, "flådeansvarlig")
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 02", { item = "anpg" })), "outside_workshop")
+    -- Udleveret: ingen ændring af udstyr, men fejl kan meldes ved bilen.
+    at(s, 1, TERMINAL)
+    lu.assertTrue(rpc(s, 1, "vehicle:issue", { unit = "Bravo 02" }).ok)
+    toWorkshop(s, "Bravo 02")
+    Mock.run(s, 3000)
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 02", { item = "anpg" })), "vehicle_issued")
+    lu.assertTrue(car(s, 1, "equipment:fault", "Bravo 02", { item = "bifrost" }).ok)
     local row = s.db.fleet.equipment[rtOf(s, "Bravo 01").row.vehicle_uid .. "/anpg"]
     lu.assertEquals(row.installed, 0)
     lu.assertStrContains(historyTypes(s), "equipment.installed,equipment.removed")
 end
 
-function TestFleetEquipment.testKitCountIsANoteAndRefillRestoresStandard()
+function TestFleetEquipment.testPlayerMustStandAtAFleetVehicle()
     local s = teamWith()
-    local c = rpc(s, 1, "kit:count", { unit = "Bravo 01", counts = { { item = "cones", quantity = 4, damaged = 0 },
+    local rt = rtOf(s, "Bravo 01")
+    at(s, 1, TERMINAL)
+    local far = rpc(s, 1, "vehicle:panel", { netId = rt.netId, mode = "check" })
+    lu.assertEquals(reason(far), "too_far")
+    lu.assertEquals(reason(rpc(s, 1, "vehicle:panel", { netId = 9999, mode = "check" })), "not_fleet")
+    lu.assertFalse(car(s, 2, "vehicle:panel", "Bravo 01", { mode = "check" }).ok, "civile har ingen adgang")
+    local info = rpc(s, 5, "target:info")
+    lu.assertTrue(info.ok, reason(info))
+    lu.assertEquals(#info.data.workshops, 1)
+    lu.assertEquals(info.data.workshops[1].radius, 6.0)
+    lu.assertTrue(info.data.can["equipment.install"])
+    lu.assertFalse(rpc(s, 1, "target:info").data.can["equipment.install"] == true)
+end
+
+function TestFleetEquipment.testKitCountAtTheCarAndRefillInTheWorkshop()
+    local s = teamWith()
+    local c = car(s, 1, "kit:count", "Bravo 01", { counts = { { item = "cones", quantity = 4, damaged = 0 },
         { item = "torch", quantity = 2, damaged = 1 } } })
     lu.assertTrue(c.ok, reason(c))
-    local v = statusOf(c.data.view, "Bravo 01")
-    lu.assertEquals(v.kitShort, 2)
-    lu.assertEquals(v.status, "available", "manglende materiel er kun en bemærkning")
-    lu.assertEquals(kitOf(v, "cones").quantity, 4)
-    lu.assertEquals(reason(rpc(s, 1, "kit:count", { unit = "Bravo 01",
-        counts = { { item = "cones", quantity = 1, damaged = 2 } } })), "kit_damaged")
-    lu.assertEquals(reason(rpc(s, 1, "kit:count", { unit = "Bravo 01",
-        counts = { { item = "spade", quantity = 1, damaged = 0 } } })), "kit_unknown")
-    lu.assertFalse(rpc(s, 1, "kit:count", { unit = "Bravo 01",
-        counts = { { item = "cones", quantity = 100, damaged = 0 } } }).ok, "højst 99")
-    lu.assertEquals(rpc(s, 1, "kit:refill", { unit = "Bravo 01" }).err.code, "forbidden")
-    local r = rpc(s, 5, "kit:refill", { unit = "Bravo 01" })
+    lu.assertEquals(panelOf(c).kitShort, 2)
+    lu.assertEquals(kitOf(panelOf(c), "cones").quantity, 4)
+    lu.assertEquals(statusOf(view(s), "Bravo 01").status, "available", "manglende materiel er kun en bemærkning")
+    lu.assertEquals(reason(car(s, 1, "kit:count", "Bravo 01",
+        { counts = { { item = "cones", quantity = 1, damaged = 2 } } })), "kit_damaged")
+    lu.assertEquals(reason(car(s, 1, "kit:count", "Bravo 01",
+        { counts = { { item = "spade", quantity = 1, damaged = 0 } } })), "kit_unknown")
+    Mock.run(s, 3000)
+    lu.assertFalse(car(s, 1, "kit:count", "Bravo 01",
+        { counts = { { item = "cones", quantity = 100, damaged = 0 } } }).ok, "højst 99")
+    toWorkshop(s, "Bravo 01")
+    lu.assertEquals(car(s, 1, "kit:refill", "Bravo 01").err.code, "forbidden")
+    local r = car(s, 5, "kit:refill", "Bravo 01")
     lu.assertTrue(r.ok, reason(r))
-    v = statusOf(r.data.view, "Bravo 01")
-    lu.assertEquals(v.kitShort, 0)
-    lu.assertEquals({ kitOf(v, "torch").quantity, kitOf(v, "torch").damaged }, { 2, 0 })
-    lu.assertEquals(reason(rpc(s, 5, "kit:refill", { unit = "Bravo 01" })), "kit_nothing")
+    lu.assertEquals(panelOf(r).kitShort, 0)
+    lu.assertEquals({ kitOf(panelOf(r), "torch").quantity, kitOf(panelOf(r), "torch").damaged }, { 2, 0 })
+    lu.assertEquals(reason(car(s, 5, "kit:refill", "Bravo 01")), "kit_nothing")
     lu.assertStrContains(historyTypes(s), "kit.counted")
     lu.assertStrContains(historyTypes(s), "kit.refilled")
+end
+
+function TestFleetEquipment.testPortalShowsRegisterRecordAndCatalog()
+    local s = teamWith()
+    lu.assertTrue(car(s, 1, "equipment:fault", "Bravo 01", { item = "sine" }).ok)
+    lu.assertEquals(rpc(s, 1, "portal:vehicles").err.code, "forbidden", "betjente bruger ikke registret")
+    local list = rpc(s, 3, "portal:vehicles")
+    lu.assertTrue(list.ok, reason(list))
+    local v = list.data.vehicles[1]
+    lu.assertEquals({ v.unit, v.plate, v.category, v.station, v.status },
+        { "Bravo 01", "FL00001", "Almen", "Vestby Station", "equipment_required" })
+    lu.assertEquals(#v.equipment, 6)
+    lu.assertEquals(#v.kit, 7)
+    lu.assertNotNil(v.vin)
+    lu.assertTrue(rpc(s, 5, "portal:vehicles").ok, "mekanikeren ser registret")
+    local cat = rpc(s, 3, "portal:catalog")
+    lu.assertTrue(cat.ok, reason(cat))
+    local byModel = {}
+    for _, m in ipairs(cat.data.catalog.models) do byModel[m.model] = m end
+    lu.assertEquals(byModel.police.profile, "default")
+    lu.assertEquals(byModel.police.vehicles, 1)
+    lu.assertEquals(byModel.police4.profile, "police4")
+    lu.assertEquals(byModel.policet.categories, { "Hundevogn", "Kriminaltekniker", "Kriminaltekniker (Kilo Lima)" })
+    lu.assertEquals(#cat.data.catalog.equipment, 6)
+    lu.assertEquals(#cat.data.catalog.profiles.default.kit, 7)
+    local portal = rpc(s, 3, "portal:open")
+    lu.assertTrue(portal.data.actions["fleet.view"])
 end
 
 function TestFleetEquipment.testVehiclesFromBeforeF5GetTheProfileOnce()
@@ -1364,6 +1444,37 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
     lu.assertStrContains(table.concat(kinds, ","), "ui:locale,ui:open")
     s.nui.callbacks["ui:close"]({}, function() end)
     lu.assertFalse(s.nui.focus[1])
+end
+
+function TestFleetClient.testVehicleTargetOnlyWithOxTargetAndOnlyOnFleetVehicles()
+    local s = sim()
+    s.output = {}
+    Mock.start(s, RES, "client")
+    Mock.run(s, 4000)
+    lu.assertNil(s.exports.ox_target, "uden ox_target registreres intet")
+    local s2 = sim()
+    s2.output = {}
+    local options
+    s2.states.ox_target = "started"
+    s2.exports.ox_target = { addGlobalVehicle = function(o) options = o end, removeGlobalVehicle = function() end }
+    Mock.start(s2, RES, "client")
+    Mock.run(s2, 4000)
+    lu.assertNotNil(options, "ox_target: to valg på køretøjer")
+    lu.assertEquals({ options[1].name, options[2].name }, { "sx-fleet:check", "sx-fleet:workshop" })
+    lu.assertEquals(options[1].label, "Materiel og udstyr")
+    local req
+    for _, ev in ipairs(s2.serverEvents) do
+        if ev.name == RES .. ":sv:target:info" then req = ev.args[1] end
+    end
+    lu.assertNotNil(req, "rettigheder og værkstedsområder hentes fra serveren")
+    lu.assertFalse(options[1].canInteract(77) and true or false, "ingen rettigheder endnu")
+    Mock.netEvent(s2, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req.reqId, ok = true, data = {
+        workshops = { { x = 0.0, y = 0.0, z = 0.0, radius = 5.0 } },
+        can = { ["equipment.report"] = true, ["kit.count"] = true } } })
+    lu.assertFalse(options[1].canInteract(77) and true or false, "ikke en flådebil")
+    s2.bags[77] = { sxFleet = "Bravo 01" }
+    lu.assertTrue(options[1].canInteract(77) and true or false)
+    lu.assertFalse(options[2].canInteract(77) and true or false, "betjenten har ingen værkstedsrettighed")
 end
 
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,

@@ -4,7 +4,7 @@
 local Schema = require("packages.bridge.core.config_schema")
 
 -- Valgfrie integrationer. Kun navne: selve integrationerne bygges i F13 (ingen eksisterende SX-resource ændres).
-local optional = { "sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib" }
+local optional = { "sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib", "ox_target" }
 
 local schema = Schema.base({ locale = "da", optional = optional })
 local fields = schema.fields
@@ -69,6 +69,12 @@ fields.Register = { type = "table", default = {}, fields = {
 fields.Issue = { type = "table", default = {}, fields = {
     TerminalDistance = { type = "number", default = 2.5 },
     ReturnDistance = { type = "number", default = 60.0 },
+} }
+
+-- Interaktion med køretøjet via ox_target (F5): materiel og udstyr ved bilen, værkstedet i værkstedsområdet.
+-- Distance i meter. Uden ox_target er interaktionen ikke tilgængelig (resten af Fleet virker).
+fields.Target = { type = "table", default = {}, fields = {
+    Distance = { type = "number", min = 1.0, max = 6.0, default = 3.0 },
 } }
 
 -- Virtuelle nøgler og lås (F2). PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede
@@ -181,6 +187,7 @@ return {
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
         "server.modules.issue.net", "server.modules.admin.commands" },
-    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.terminal" },
+    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.terminal",
+        "client.modules.target" },
     schema = schema,
 }

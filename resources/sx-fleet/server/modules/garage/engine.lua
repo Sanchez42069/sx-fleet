@@ -146,6 +146,8 @@ function Engine.new(o)
         rt.state = "loaded"
         byEntity[entity] = rt
         byToken[rt.token] = rt
+        -- Offentlig markering til klienternes target (vognnummeret er synligt i spillet i forvejen).
+        if n.Entity then pcall(function() n.Entity(entity).state:set("sxFleet", rt.row.unit, true) end) end
     end
 
     local function setClarify(rt, reason, entity)

@@ -18,6 +18,9 @@ const IC = {
     '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3.5 17.5l3 3 5.8-5.8a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/>',
+  materiel: '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/><path d="M12 12v8"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  left: '<path d="M15 6l-6 6 6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const ic = (k) => `<svg class="i" viewBox="0 0 24 24">${IC[k]}</svg>`;
@@ -25,7 +28,17 @@ const ic = (k) => `<svg class="i" viewBox="0 0 24 24">${IC[k]}</svg>`;
 const NEUTRAL =
   '<svg viewBox="0 0 46 52" aria-hidden="true"><rect x="3" y="5" width="40" height="40" rx="10" fill="#14284b"/><path d="M13 20h20M13 26h14M13 32h20" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
 
-const state = { actions: {}, org: {}, page: "overview", theme: "light" };
+const state = {
+  actions: {},
+  org: {},
+  page: "overview",
+  theme: "light",
+  vehicles: null,
+  veh: null,
+  catalog: null,
+  mview: "catalog",
+  cm: null,
+};
 
 function loadTheme() {
   try {
@@ -54,7 +67,10 @@ function render() {
   );
   $("orgName").textContent = org.name || t("nui.portal.title");
   $("orgUnit").textContent = org.unit || "";
-  const pages = ["overview", "vehicles", "workshop", "settings"];
+  const view = state.actions["fleet.view"] === true;
+  const pages = ["overview"]
+    .concat(view ? ["vehicles", "materiel"] : [])
+    .concat(["workshop", "settings"]);
   patchHTML(
     $("nav"),
     pages
@@ -76,6 +92,8 @@ function render() {
   patchHTML($("close"), `${ic("close")}<span>${esc(t("nui.portal.close"))}</span>`);
   $("pT").textContent = t(`nui.nav.${state.page}`);
   $("pS").textContent = state.org.name || t("nui.portal.title");
+  if (state.page === "vehicles") return patchHTML($("pB"), pgVehicles());
+  if (state.page === "materiel") return patchHTML($("pB"), pgMateriel());
   const rows = Object.keys(state.actions)
     .sort()
     .map((a) => {
@@ -92,8 +110,333 @@ function render() {
   );
 }
 
+// Portalens sider (F5, kun visning) ---------------------------------------------------------------------
+
+const DOT = {
+  available: "ok",
+  mine: "iss",
+  issued: "iss",
+  workshop: "warn",
+  not_ready: "warn",
+  service_due: "warn",
+  equipment_required: "warn",
+  destroyed: "bad",
+  clarify: "bad",
+};
+
+function statusDot(v) {
+  const text =
+    v.status === "issued"
+      ? t("nui.term.status.issued", { name: v.holder || "" })
+      : t(`nui.term.status.${v.status}`);
+  return `<span class="dot ${DOT[v.status] || "neu"}">${esc(text)}</span>`;
+}
+
+const kv = (rows) =>
+  `<dl class="kv">${rows.map(([k, val]) => `<dt>${esc(t(k))}</dt><dd>${val}</dd>`).join("")}</dl>`;
+const head = (cols) =>
+  `<thead><tr>${cols.map(([k, cls]) => `<th${cls ? ` class="${cls}"` : ""}>${k ? esc(t(k)) : ""}</th>`).join("")}</tr></thead>`;
+const empty = (key) => `<div class="empty"><span>${esc(t(key))}</span></div>`;
+const num = (x) => esc(Number(x || 0).toLocaleString(t.lang(), { maximumFractionDigits: 1 }));
+
+function compatKey(e) {
+  if (e.compat === "fixed") return "fixed";
+  return e.installed ? "retrofit" : "available";
+}
+
+function funcDot(e) {
+  const f = !e.installed ? "none" : e.func;
+  const cls = f === "ok" ? "ok" : f === "fault" ? "bad" : "neu";
+  return (
+    `<span class="dot ${cls}">${esc(t(`nui.term.eq.func.${f}`))}</span>` +
+    (f === "fault" && e.text ? `<small class="fdesc">${esc(e.text)}</small>` : "")
+  );
+}
+
+function equipmentTable(list) {
+  if (!list.length) return empty("nui.term.eq.none");
+  return (
+    `<div class="scroll"><table class="plain">${head([["nui.term.eq.item"], ["nui.term.eq.compat"], ["nui.term.eq.func"]])}<tbody>` +
+    list
+      .map(
+        (e) =>
+          `<tr><td>${esc(e.label)}${e.required ? `<small class="fdesc">${esc(t("nui.term.eq.req_yes"))}</small>` : ""}</td>` +
+          `<td>${esc(t(`nui.term.eq.compat.${compatKey(e)}`))}</td><td>${funcDot(e)}</td></tr>`,
+      )
+      .join("") +
+    `</tbody></table></div>`
+  );
+}
+
+function kitTable(list) {
+  if (!list.length) return empty("nui.term.kit.none");
+  return (
+    `<div class="scroll"><table class="plain">${head([["nui.term.kit.item"], ["nui.term.kit.quantity", "r"], ["nui.term.kit.damaged", "r"], ["nui.term.kit.standard", "r"]])}<tbody>` +
+    list
+      .map(
+        (k) =>
+          `<tr><td>${esc(k.label)}</td><td class="r num">${num(k.quantity)}</td>` +
+          `<td class="r num">${num(k.damaged)}</td><td class="r num">${num(k.standard)}</td></tr>`,
+      )
+      .join("") +
+    `</tbody></table></div>`
+  );
+}
+
+async function load(name, key) {
+  const reply = await bus.send(name);
+  state[key] = reply.ok ? reply.data?.[key] || [] : [];
+  render();
+}
+
+function pgVehicles() {
+  if (!state.vehicles) {
+    load("portal:vehicles", "vehicles");
+    return empty("nui.p.loading");
+  }
+  const v = state.veh && state.vehicles.find((x) => x.unit === state.veh);
+  if (v) return pgRecord(v);
+  if (!state.vehicles.length)
+    return `<section class="card">${empty("nui.p.no_vehicles")}</section>`;
+  return (
+    `<section class="card"><div class="scroll"><table>${head([["nui.term.unit"], ["nui.p.model"], ["nui.p.category"], ["nui.term.plate"], ["nui.p.station"], ["nui.term.status"], [""]])}<tbody>` +
+    state.vehicles
+      .map(
+        (x) =>
+          `<tr data-veh="${esc(x.unit)}" tabindex="0"><td class="vn">${esc(x.unit)}</td><td>${esc(x.model)}</td>` +
+          `<td>${esc(x.category)}</td><td class="num">${esc(x.plate)}</td><td>${esc(x.station || "–")}</td>` +
+          `<td>${statusDot(x)}</td><td class="go">${ic("chev")}</td></tr>`,
+      )
+      .join("") +
+    `</tbody></table></div></section>`
+  );
+}
+
+function pgRecord(v) {
+  const base = kv([
+    ["nui.term.unit", esc(v.unit)],
+    ["nui.p.vin", `<span class="mono">${esc(v.vin)}</span>`],
+    ["nui.term.plate", `<span class="num">${esc(v.plate)}</span>`],
+    ["nui.p.category", esc(v.category)],
+    ["nui.p.model", esc(v.model)],
+    ["nui.p.station", esc(v.station || "–") + (v.space ? " · " + esc(v.space) : "")],
+    ["nui.p.km", `<span class="num">${num(v.odometerKm)} km</span>`],
+    [
+      "nui.p.fuel",
+      typeof v.fuel === "number" ? `<span class="num">${num(Math.round(v.fuel))} %</span>` : "–",
+    ],
+  ]);
+  const kitFoot =
+    v.kitShort > 0
+      ? t("nui.term.note.kit_short", { n: v.kitShort })
+      : (v.kit || []).length
+        ? t("nui.p.kit_ok")
+        : "";
+  return (
+    `<button type="button" class="back" data-back="vehicles">${ic("left")} ${esc(t("nui.nav.vehicles"))}</button>` +
+    `<section class="card"><div class="vhead"><div><h2>${esc(v.unit)}</h2><p>${esc(v.model)} · ${esc(v.plate)}</p></div>${statusDot(v)}</div></section>` +
+    `<div class="cols"><section class="card"><div class="chead"><h2>${esc(t("nui.p.base"))}</h2></div>${base}</section>` +
+    `<div class="stack2"><section class="card"><div class="chead"><h2>${esc(t("nui.term.eq.item"))}</h2></div>${equipmentTable(v.equipment || [])}</section>` +
+    `<section class="card"><div class="chead"><h2>${esc(t("nui.term.kit.item"))}</h2></div>${kitTable(v.kit || [])}` +
+    (kitFoot ? `<div class="tfoot">${esc(kitFoot)}</div>` : "") +
+    `</section></div></div>`
+  );
+}
+
+function pgMateriel() {
+  if (!state.catalog) {
+    load("portal:catalog", "catalog");
+    return empty("nui.p.loading");
+  }
+  const c = state.catalog;
+  const views = [
+    ["catalog", "nui.p.mv_catalog"],
+    ["equip", "nui.p.mv_equip"],
+    ["kit", "nui.p.mv_kit"],
+  ];
+  const bar =
+    `<div class="wtabs"><div class="seg lg" role="tablist">` +
+    views
+      .map(
+        ([k, l]) =>
+          `<button type="button" role="tab" data-mview="${k}" aria-pressed="${state.mview === k}">${esc(t(l))}</button>`,
+      )
+      .join("") +
+    `</div></div>`;
+  const foot = `<div class="tfoot">${esc(t("nui.p.cat_hint"))}</div>`;
+  if (state.mview === "equip" || state.mview === "kit") {
+    const list = state.mview === "equip" ? c.equipment || [] : c.kit || [];
+    return (
+      bar +
+      `<section class="card"><div class="scroll"><table class="plain">${head([[state.mview === "equip" ? "nui.term.eq.item" : "nui.term.kit.item"], ["nui.p.id"]])}<tbody>` +
+      list
+        .map((x) => `<tr><td>${esc(x.label)}</td><td class="mono">${esc(x.id)}</td></tr>`)
+        .join("") +
+      `</tbody></table></div>${foot}</section>`
+    );
+  }
+  const m = state.cm && (c.models || []).find((x) => x.model === state.cm);
+  if (m) return pgProfile(c, m);
+  return (
+    bar +
+    `<section class="card"><div class="scroll"><table>${head([["nui.p.model"], ["nui.p.category"], ["nui.p.profile"], ["nui.p.count", "r"], [""]])}<tbody>` +
+    (c.models || [])
+      .map(
+        (x) =>
+          `<tr data-cm="${esc(x.model)}" tabindex="0"><td class="mono"><b>${esc(x.model)}</b></td>` +
+          `<td>${esc((x.categories || []).join(", ") || "–")}</td>` +
+          `<td>${esc(t(x.profile === "default" ? "nui.p.profile_default" : "nui.p.profile_own"))}</td>` +
+          `<td class="r num">${num(x.vehicles)}</td><td class="go">${ic("chev")}</td></tr>`,
+      )
+      .join("") +
+    `</tbody></table></div>${foot}</section>`
+  );
+}
+
+function pgProfile(c, m) {
+  const p = (c.profiles || {})[m.profile] || { equipment: [], kit: [] };
+  const label = (list, id) => (list.find((x) => x.id === id) || { label: id }).label;
+  const fit = {};
+  for (const e of p.equipment) fit[e.id] = e;
+  const eqRows = (c.equipment || [])
+    .map((e) => {
+      const f = fit[e.id];
+      const compat = !f
+        ? "nui.p.compat.none"
+        : f.mode === "fixed"
+          ? "nui.term.eq.compat.fixed"
+          : "nui.term.eq.compat.available";
+      return (
+        `<tr${f ? "" : ' class="off"'}><td>${esc(e.label)}</td><td>${esc(t(compat))}</td>` +
+        `<td>${f && f.required ? esc(t("nui.term.eq.req_yes")) : "–"}</td></tr>`
+      );
+    })
+    .join("");
+  const kitRows = p.kit
+    .slice()
+    .sort((a, b) => label(c.kit || [], a.id).localeCompare(label(c.kit || [], b.id)))
+    .map(
+      (k) =>
+        `<tr><td>${esc(label(c.kit || [], k.id))}</td><td class="r num">${num(k.quantity)}</td></tr>`,
+    )
+    .join("");
+  return (
+    `<button type="button" class="back" data-back="materiel">${ic("left")} ${esc(t("nui.p.mv_catalog"))}</button>` +
+    `<section class="card"><div class="vhead"><div><h2 class="mono">${esc(m.model)}</h2>` +
+    `<p>${esc((m.categories || []).join(", ") || "–")} · ${esc(t(m.profile === "default" ? "nui.p.profile_default" : "nui.p.profile_own"))}</p></div></div></section>` +
+    `<div class="cols"><section class="card"><div class="chead"><h2>${esc(t("nui.p.sec_eq"))}</h2></div>` +
+    `<div class="scroll"><table class="plain">${head([["nui.term.eq.item"], ["nui.term.eq.compat"], ["nui.term.eq.required"]])}<tbody>${eqRows}</tbody></table></div></section>` +
+    `<section class="card"><div class="chead"><h2>${esc(t("nui.p.sec_kit"))}</h2></div>` +
+    (kitRows
+      ? `<div class="scroll"><table class="plain">${head([["nui.term.kit.item"], ["nui.p.std_qty", "r"]])}<tbody>${kitRows}</tbody></table></div>`
+      : empty("nui.term.kit.none")) +
+    `${`<div class="tfoot">${esc(t("nui.p.cat_hint"))}</div>`}</section></div>`
+  );
+}
+
+// Køretøjsinteraktion og værksted via ox_target (F5) ------------------------------------------------------
+
+const veh = { panel: null, error: "", busy: false };
+
+function renderVeh() {
+  const p = veh.panel;
+  if (!p) return;
+  const can = p.can || {};
+  const workshop = p.mode === "workshop";
+  const dis = veh.busy ? "disabled" : "";
+  const b = (action, label, item = "", cls = "btn sec sm") =>
+    `<button type="button" class="${cls}" data-veh-act="${action}" data-item="${esc(item)}" ${dis}>${esc(t(label))}</button>`;
+  patchHTML($("vlogo"), NEUTRAL);
+  $("vOrg").textContent = state.org.name || t("nui.portal.title");
+  $("vName").textContent = t(workshop ? "nui.target.workshop" : "nui.target.check");
+  $("vLoc").textContent = `${p.unit} · ${p.model}`;
+  const eqRows = (p.equipment || [])
+    .map((e) => {
+      const acts = [];
+      if (workshop) {
+        if (e.compat === "retrofit" && can["equipment.install"])
+          acts.push(
+            b(
+              e.installed ? "eq_remove" : "eq_install",
+              `nui.term.eq.${e.installed ? "remove" : "install"}`,
+              e.item,
+            ),
+          );
+        if (e.func === "fault" && can["equipment.install"])
+          acts.push(b("eq_repair", "nui.term.eq.ok", e.item));
+      } else if (e.installed && e.func === "ok" && can["equipment.report"]) {
+        acts.push(b("eq_fault", "nui.term.eq.fault", e.item));
+      }
+      return (
+        `<tr><td>${esc(e.label)}${e.required ? `<small class="fdesc">${esc(t("nui.term.eq.req_yes"))}</small>` : ""}</td>` +
+        `<td>${esc(t(`nui.term.eq.compat.${compatKey(e)}`))}</td><td>${funcDot(e)}</td>` +
+        `<td class="r">${acts.join("")}</td></tr>`
+      );
+    })
+    .join("");
+  const counting = !workshop && can["kit.count"];
+  const field = (k, f) =>
+    counting
+      ? `<input class="knum" type="number" min="0" max="99" step="1" data-kit="${esc(k.item)}" data-f="${f}" value="${esc(k[f])}" aria-label="${esc(k.label)}">`
+      : num(k[f]);
+  const kitRows = (p.kit || [])
+    .map(
+      (k) =>
+        `<tr><td>${esc(k.label)}</td><td class="r num">${field(k, "quantity")}</td>` +
+        `<td class="r num">${field(k, "damaged")}</td><td class="r num">${num(k.standard)}</td></tr>`,
+    )
+    .join("");
+  const needsRefill = (p.kit || []).some((k) => k.quantity !== k.standard || k.damaged > 0);
+  const acts = [];
+  if (counting && kitRows) acts.push(b("kit_count", "nui.term.kit.count", "", "btn"));
+  if (workshop && can["kit.refill"] && needsRefill)
+    acts.push(b("kit_refill", "nui.term.kit.refill", "", "btn"));
+  acts.push(
+    `<button type="button" class="btn sec" data-veh-act="close">${esc(t("nui.portal.close"))}</button>`,
+  );
+  patchHTML(
+    $("vB"),
+    (veh.error ? `<p class="terr" role="alert">${esc(veh.error)}</p>` : "") +
+      (workshop && p.issued ? `<p class="hint">${esc(t("nui.veh.issued"))}</p>` : "") +
+      (eqRows
+        ? `<div class="scroll"><table class="plain">${head([["nui.term.eq.item"], ["nui.term.eq.compat"], ["nui.term.eq.func"], [""]])}<tbody>${eqRows}</tbody></table></div>`
+        : empty("nui.term.eq.none")) +
+      (kitRows
+        ? `<div class="scroll"><table class="plain">${head([["nui.term.kit.item"], ["nui.term.kit.quantity", "r"], ["nui.term.kit.damaged", "r"], ["nui.term.kit.standard", "r"]])}<tbody>${kitRows}</tbody></table></div>`
+        : empty("nui.term.kit.none")) +
+      `<div class="acts">${acts.join("")}</div>`,
+  );
+}
+
+async function vehAction(el) {
+  const action = el.dataset.vehAct;
+  if (action === "close") {
+    $("vframe").hidden = true;
+    bus.send("veh:close");
+    return;
+  }
+  const data = { action };
+  if (el.dataset.item) data.item = el.dataset.item;
+  if (action === "kit_count") {
+    const rows = {};
+    for (const input of document.querySelectorAll("#vB input[data-kit]")) {
+      const r = (rows[input.dataset.kit] ||= { item: input.dataset.kit });
+      r[input.dataset.f] = Number(input.value);
+    }
+    data.counts = Object.values(rows);
+  }
+  veh.busy = true;
+  veh.error = "";
+  renderVeh();
+  const reply = await bus.send("veh:action", data);
+  veh.busy = false;
+  if (reply.ok && reply.data?.panel) veh.panel = reply.data.panel;
+  else veh.error = reply.err?.text || t("nui.term.err.generic", { code: reply.err?.code || "?" });
+  renderVeh();
+}
+
 // Udleveringsterminalen (F2) ---------------------------------------------------------------------------
-const term = { view: null, org: {}, error: "", busy: false, open: null };
+const term = { view: null, org: {}, error: "", busy: false };
 
 function statusText(v) {
   const parts = [
@@ -112,10 +455,6 @@ function statusText(v) {
   if (v.physical === "damaged") parts.push(t("nui.term.physical.damaged"));
   for (const f of v.faults || []) parts.push(t(`nui.term.fault.${f.kind}`) + ": " + f.text);
   if (v.equipmentBlock) parts.push(t("nui.term.note.eq_required", { item: v.equipmentBlock }));
-  for (const e of v.equipment || [])
-    if (e.func === "fault" && !e.required)
-      parts.push(t("nui.term.note.eq_fault", { item: e.label }) + (e.text ? ": " + e.text : ""));
-  if (v.kitShort > 0) parts.push(t("nui.term.note.kit_short", { n: v.kitShort }));
   return parts.join(" · ");
 }
 
@@ -157,10 +496,6 @@ function termActions(v, view) {
     out.push(b("clear", "nui.term.clear", "", "btn sec"));
   if (typeof v.serviceKm === "number" && v.serviceKm <= 0 && can["vehicle.service"])
     out.push(b("service", "nui.term.service", "", "btn sec"));
-  if ((v.equipment || []).length || (v.kit || []).length)
-    out.push(
-      b("eq_toggle", "nui.term.equipment", `aria-expanded="${term.open === v.unit}"`, "btn sec"),
-    );
   if (can["access.mechanic"])
     out.push(b("grant", "nui.term.mechanic", 'data-kind="mechanic"', "btn sec"));
   if (can["access.tow"]) out.push(b("grant", "nui.term.tow", 'data-kind="tow"', "btn sec"));
@@ -182,69 +517,6 @@ function returnRow(v, view) {
   );
 }
 
-// Udstyr og materiel (F5) vises på en egen linje under køretøjet, når det er foldet ud.
-function equipmentRow(v, view) {
-  if (term.open !== v.unit) return "";
-  const can = view.can || {};
-  const dis = term.busy ? "disabled" : "";
-  const b = (action, label, item = "", cls = "btn sec") =>
-    `<button type="button" class="${cls}" data-term="${action}" data-unit="${esc(v.unit)}" data-item="${esc(item)}" ${dis}>${esc(t(label))}</button>`;
-  const eqRows = (v.equipment || [])
-    .map((e) => {
-      const compat = e.compat === "fixed" ? "fixed" : e.installed ? "retrofit" : "available";
-      const func = !e.installed ? "none" : e.func;
-      const acts = [];
-      if (e.compat === "retrofit" && can["equipment.install"])
-        acts.push(
-          b(
-            e.installed ? "eq_remove" : "eq_install",
-            `nui.term.eq.${e.installed ? "remove" : "install"}`,
-            e.item,
-          ),
-        );
-      if (e.installed && e.func === "ok" && can["equipment.report"])
-        acts.push(b("eq_fault", "nui.term.eq.fault", e.item));
-      if (e.func === "fault" && can["equipment.install"])
-        acts.push(b("eq_repair", "nui.term.eq.ok", e.item));
-      return (
-        `<tr><td>${esc(e.label)}</td><td>${esc(t(`nui.term.eq.compat.${compat}`))}</td>` +
-        `<td><span class="allow${func === "ok" ? " yes" : func === "fault" ? " bad" : ""}">${esc(t(`nui.term.eq.func.${func}`))}</span>` +
-        `${func === "fault" && e.text ? `<small class="fdesc">${esc(e.text)}</small>` : ""}</td>` +
-        `<td>${e.required ? esc(t("nui.term.eq.req_yes")) : "–"}</td><td><div class="tact">${acts.join("")}</div></td></tr>`
-      );
-    })
-    .join("");
-  const counting = can["kit.count"];
-  const num = (k, f, value) =>
-    counting
-      ? `<input class="knum" type="number" min="0" max="99" step="1" data-kit="${esc(k.item)}" data-f="${f}" value="${esc(value)}" aria-label="${esc(k.label)}">`
-      : esc(value);
-  const kitRows = (v.kit || [])
-    .map(
-      (k) =>
-        `<tr><td>${esc(k.label)}</td><td class="num">${num(k, "quantity", k.quantity)}</td>` +
-        `<td class="num">${num(k, "damaged", k.damaged)}</td><td class="num">${esc(k.standard)}</td></tr>`,
-    )
-    .join("");
-  const needsRefill = (v.kit || []).some((k) => k.quantity !== k.standard || k.damaged > 0);
-  const kitActs = [];
-  if (counting && kitRows) kitActs.push(b("kit_count", "nui.term.kit.count", "", "btn"));
-  if (can["kit.refill"] && needsRefill) kitActs.push(b("kit_refill", "nui.term.kit.refill"));
-  const head = (cols) =>
-    `<thead><tr>${cols.map((c) => `<th>${esc(t(c))}</th>`).join("")}</tr></thead>`;
-  return (
-    `<tr class="tsub teq"><td colspan="5"><div class="teqg">` +
-    (eqRows
-      ? `<table>${head(["nui.term.eq.item", "nui.term.eq.compat", "nui.term.eq.func", "nui.term.eq.required"]).replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${eqRows}</tbody></table>`
-      : `<p class="hint">${esc(t("nui.term.eq.none"))}</p>`) +
-    (kitRows
-      ? `<table>${head(["nui.term.kit.item", "nui.term.kit.quantity", "nui.term.kit.damaged", "nui.term.kit.standard"])}<tbody>${kitRows}</tbody></table>`
-      : `<p class="hint">${esc(t("nui.term.kit.none"))}</p>`) +
-    (kitActs.length ? `<div class="tact">${kitActs.join("")}</div>` : "") +
-    `</div></td></tr>`
-  );
-}
-
 function renderTerm() {
   const view = term.view;
   if (!view) return;
@@ -259,8 +531,7 @@ function renderTerm() {
         `<td class="num">${esc(v.plate)}</td><td class="tst">${esc(statusText(v))}</td>` +
         `<td class="num">${typeof v.fuel === "number" ? esc(Math.round(v.fuel)) + " %" : "–"} · ${esc(Number(v.odometerKm || 0).toLocaleString(t.lang(), { maximumFractionDigits: 1 }))} km${esc(serviceText(v))}</td>` +
         `<td><div class="tact">${termActions(v, view)}</div></td></tr>` +
-        returnRow(v, view) +
-        equipmentRow(v, view),
+        returnRow(v, view),
     )
     .join("");
   patchHTML(
@@ -281,22 +552,8 @@ async function termAction(el) {
     bus.send("term:close");
     return;
   }
-  if (action === "eq_toggle") {
-    term.open = term.open === el.dataset.unit ? null : el.dataset.unit;
-    renderTerm();
-    return;
-  }
   const data = { action, unit: el.dataset.unit };
   if (action === "grant") data.kind = el.dataset.kind;
-  if (el.dataset.item) data.item = el.dataset.item;
-  if (action === "kit_count") {
-    const rows = {};
-    for (const input of document.querySelectorAll("input[data-kit]")) {
-      const r = (rows[input.dataset.kit] ||= { item: input.dataset.kit });
-      r[input.dataset.f] = Number(input.value);
-    }
-    data.counts = Object.values(rows);
-  }
   if (action === "return" && $("fKind")?.value) {
     data.faultKind = $("fKind").value;
     data.faultText = ($("fText")?.value || "").trim();
@@ -325,6 +582,10 @@ bus
     state.actions = d.actions && typeof d.actions === "object" ? d.actions : {};
     state.org = d.org && typeof d.org === "object" ? d.org : {};
     state.page = "overview";
+    state.vehicles = null;
+    state.catalog = null;
+    state.veh = null;
+    state.cm = null;
     render();
     $("frame").hidden = false;
   })
@@ -341,17 +602,50 @@ bus
   })
   .on("term:close", () => {
     $("tframe").hidden = true;
+  })
+  .on("veh:open", (d) => {
+    veh.panel = d.panel;
+    veh.error = "";
+    veh.busy = false;
+    renderVeh();
+    $("vframe").hidden = false;
+  })
+  .on("veh:close", () => {
+    $("vframe").hidden = true;
   });
 
 document.addEventListener("click", (e) => {
+  const row =
+    typeof e.target?.closest === "function" ? e.target.closest("tr[data-veh],tr[data-cm]") : null;
+  if (row) {
+    if (row.dataset.veh) state.veh = row.dataset.veh;
+    else state.cm = row.dataset.cm;
+    render();
+    return;
+  }
   const el = typeof e.target?.closest === "function" ? e.target.closest("button") : null;
   if (!el) return;
   if (el.dataset.term) {
     termAction(el);
     return;
   }
-  if (el.dataset.page) {
+  if (el.dataset.vehAct) {
+    vehAction(el);
+    return;
+  }
+  if (el.dataset.back) {
+    state.veh = null;
+    state.cm = null;
+    render();
+  } else if (el.dataset.mview) {
+    state.mview = el.dataset.mview;
+    state.cm = null;
+    render();
+  } else if (el.dataset.page) {
     state.page = el.dataset.page;
+    state.veh = null;
+    state.cm = null;
+    if (el.dataset.page === "vehicles") state.vehicles = null; // frisk liste ved hvert besøg
     render();
   } else if (el.dataset.theme) {
     state.theme = el.dataset.theme;
@@ -363,6 +657,10 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("frame").hidden) close();
+  if (e.key === "Escape" && !$("vframe").hidden) {
+    $("vframe").hidden = true;
+    bus.send("veh:close");
+  }
   if (e.key === "Escape" && !$("tframe").hidden) {
     $("tframe").hidden = true;
     bus.send("term:close");

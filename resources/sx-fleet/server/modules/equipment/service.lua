@@ -5,8 +5,8 @@
 --   * Udstyr er fastmonteret eller kan eftermonteres. Ikke kompatibelt udstyr har ingen række. Kun påkrævet
 --     udstyr, der mangler eller fejler, gør køretøjet ikke driftsklart (spærrer udlevering).
 --   * Manglende eller beskadiget løst materiel er kun en bemærkning.
---   * Udstyr og materiel ændres (eftermontering, afmontering, reparation, genopfyldning) kun, når køretøjet står på
---     stationen eller værkstedet og ikke er udleveret. Fejl på udstyr og optælling kan altid meldes.
+--   * Udstyr og materiel ændres (eftermontering, afmontering, reparation, genopfyldning) kun på værkstedet, når
+--     køretøjet ikke er udleveret (net.lua kontrollerer værkstedsområdet). Fejl og optælling meldes ved bilen.
 -- Alle ændringer skrives i én transaktion med historikken.
 
 local Result = require("packages.bridge.core.server.result")

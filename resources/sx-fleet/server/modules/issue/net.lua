@@ -45,6 +45,7 @@ function Net.start(app)
     elseif eq.data > 0 then
         app.log:info(app:t("equipment.initialized", { count = eq.data }))
     end
+    if n.GetResourceState("ox_target") ~= "started" then app.log:info(app:t("target.missing")) end
     local count = 0
     for _ in pairs(svc.active) do count = count + 1 end
     app.log:info(app:t("issue.started", { active = count, patrols = svc.patrols.source() }))
@@ -149,24 +150,98 @@ function Net.start(app)
     workshopAction("release", function(req, rt) return g.workshop.release(req.src, svc.actor(req.src), rt) end)
     workshopAction("tow", function(req, rt) return g.workshop.tow(svc.actor(req.src), rt) end)
 
-    -- Udstyr og materiel (F5).
-    local function equipmentAction(name, fn)
+    -- Køretøjsinteraktion og værksted via ox_target (F5) -----------------------------------------------------
+    -- Spilleren skal stå ved bilen. Værkstedshandlingerne kræver desuden, at bilen står i et værkstedsområde.
+    local TARGET_CAN = { "equipment.report", "kit.count", "equipment.install", "kit.refill" }
+
+    local function coordsOf(entity)
+        local c = n.GetEntityCoords(entity)
+        return tonumber(c.x) or 0, tonumber(c.y) or 0, tonumber(c.z) or 0
+    end
+
+    local function atVehicle(src, data)
+        local entity = n.NetworkGetEntityFromNetworkId(data.netId)
+        local rt = entity and entity ~= 0 and g.engine.byEntity(entity) or nil
+        if not rt then return Result.fail("not_found", { details = { reason = "not_fleet" } }) end
+        local ped = n.GetPlayerPed(src)
+        if not ped or ped == 0 then return Result.fail("forbidden", { details = { reason = "too_far" } }) end
+        local vx, vy, vz = coordsOf(entity)
+        local px, py, pz = coordsOf(ped)
+        local dx, dy, dz = vx - px, vy - py, vz - pz
+        local reach = app.config.Target.Distance + 2.0 -- bilens længde: spilleren står ved en ende af den
+        if dx * dx + dy * dy + dz * dz > reach * reach then
+            return Result.fail("forbidden", { details = { reason = "too_far" } })
+        end
+        return Result.ok({ rt = rt, uid = rt.row.vehicle_uid, workshop = g.stations.workshopAt(vx, vy, vz) })
+    end
+    local function vehicleKey(ctx) return "vehicle:" .. ctx.uid end
+
+    local function panel(src, rt, mode, workshop, done)
+        local can = app.access.Summary(src, TARGET_CAN, {})
+        local r = rt.row
+        local p = { unit = r.unit, model = r.model, plate = r.plate, mode = mode, workshop = workshop ~= nil,
+            issued = svc.active[r.vehicle_uid] ~= nil, can = can.ok and can.data or {} }
+        for k, v in pairs(g.equipment.view(rt)) do p[k] = v end
+        return Result.ok({ panel = p, done = done })
+    end
+
+    local function needWorkshop(ctx)
+        if not ctx.workshop then
+            return Result.fail("invalid_argument", { details = { reason = "outside_workshop" } })
+        end
+    end
+
+    rpc.handle(res .. ":sv:target:info", {
+        context = function() return Result.ok({}) end,
+        key = function() return "target" end,
+        run = function(req)
+            local zones = {}
+            for _, st in pairs(g.stations.all()) do
+                for _, w in ipairs(st.workshops or {}) do
+                    zones[#zones + 1] = { x = w.x, y = w.y, z = w.z, radius = w.radius }
+                end
+            end
+            local can = app.access.Summary(req.src, TARGET_CAN, {})
+            return Result.ok({ workshops = zones, can = can.ok and can.data or {} })
+        end,
+    })
+
+    rpc.handle(res .. ":sv:vehicle:panel", {
+        context = atVehicle, key = vehicleKey,
+        permission = function(data) return data.mode == "workshop" and "equipment.install" or "equipment.report" end,
+        run = function(req)
+            if not g.equipment then return Result.fail("unavailable") end
+            if req.data.mode == "workshop" then
+                local bad = needWorkshop(req.ctx)
+                if bad then return bad end
+            end
+            return panel(req.src, req.ctx.rt, req.data.mode, req.ctx.workshop)
+        end,
+    })
+
+    local function vehicleAction(name, workshopOnly, fn)
         rpc.handle(res .. ":sv:" .. name, {
-            context = function(src) return atTerminal(src) end, key = stationKey,
+            context = atVehicle, key = vehicleKey,
             run = function(req)
                 if not g.equipment then return Result.fail("unavailable") end
-                return onStation(req, function(rt) return fn(req, svc.actor(req.src), rt) end)
+                if workshopOnly then
+                    local bad = needWorkshop(req.ctx)
+                    if bad then return bad end
+                end
+                local r = fn(req, svc.actor(req.src), req.ctx.rt)
+                if not r.ok then return r end
+                return panel(req.src, req.ctx.rt, workshopOnly and "workshop" or "check", req.ctx.workshop, r.data)
             end,
         })
     end
-    equipmentAction("equipment:install", function(req, a, rt) return g.equipment.install(a, rt, req.data.item) end)
-    equipmentAction("equipment:remove", function(req, a, rt) return g.equipment.remove(a, rt, req.data.item) end)
-    equipmentAction("equipment:fault", function(req, a, rt)
+    vehicleAction("equipment:install", true, function(req, a, rt) return g.equipment.install(a, rt, req.data.item) end)
+    vehicleAction("equipment:remove", true, function(req, a, rt) return g.equipment.remove(a, rt, req.data.item) end)
+    vehicleAction("equipment:repair", true, function(req, a, rt) return g.equipment.repair(a, rt, req.data.item) end)
+    vehicleAction("kit:refill", true, function(_, a, rt) return g.equipment.refill(a, rt) end)
+    vehicleAction("equipment:fault", false, function(req, a, rt)
         return g.equipment.report(a, rt, req.data.item, req.data.text)
     end)
-    equipmentAction("equipment:repair", function(req, a, rt) return g.equipment.repair(a, rt, req.data.item) end)
-    equipmentAction("kit:count", function(req, a, rt) return g.equipment.count(a, rt, req.data.counts) end)
-    equipmentAction("kit:refill", function(_, a, rt) return g.equipment.refill(a, rt) end)
+    vehicleAction("kit:count", false, function(req, a, rt) return g.equipment.count(a, rt, req.data.counts) end)
 
     rpc.handle(res .. ":sv:access:grant", {
         context = function(src) return atTerminal(src) end, key = stationKey,

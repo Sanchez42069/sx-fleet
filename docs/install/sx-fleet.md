@@ -123,14 +123,16 @@ Egne add-on-biler får deres profil i `Models` i kundens config.
 Profilen kopieres til køretøjet, når det oprettes. Senere ændringer i kataloget ændrer aldrig eksisterende
 køretøjer. Køretøjer fra før F5 får deres models profil én gang ved første start (logges).
 
-- **Udstyr og materiel** i terminalen folder køretøjets udstyr og materiel ud.
-- **Meld fejl** (betjente og mekanikere, også på et udleveret køretøj). Fejl på påkrævet udstyr gør køretøjet
-  "Ikke driftsklar", og det kan ikke udleveres. Andet udstyr giver kun en bemærkning.
-- **Eftermontér / Afmontér / Meld fungerer** (mekaniker, flådeansvarlig): kun når køretøjet står på stationen eller
-  værkstedet og ikke er udleveret. Fastmonteret udstyr kan ikke fjernes.
-- **Registrér optælling** (betjente og mekanikere): antal og beskadigede pr. type. Manglende materiel er en
-  bemærkning. **Genopfyld** (mekaniker, flådeansvarlig) sætter antallet til standarden. Prisen bogføres med
-  økonomien (F6).
+Interaktionen ved bilen kræver **ox_target**. Uden ox_target virker resten af Fleet, men valgene ved bilen findes ikke.
+
+- **Materiel og udstyr** (ox_target på en flådebil, betjente og mekanikere): registrér optælling af materiel og
+  meld fejl på udstyr, også på et udleveret køretøj. Fejl på påkrævet udstyr gør køretøjet "Ikke driftsklar", og
+  det kan ikke udleveres. Manglende materiel er en bemærkning.
+- **Værksted** (ox_target på en flådebil i et værkstedsområde, mekaniker og flådeansvarlig): eftermontér, afmontér,
+  meld udstyr fungerende og genopfyld materiel. Kun når køretøjet ikke er udleveret. Fastmonteret udstyr kan ikke
+  fjernes. Værkstedsområderne står pr. station i `config/garage.lua` (`workshops = { { id, x, y, z, radius } }`).
+- **Portalen** (`/fleet`, flådeansvarlig, ledelse, mekaniker, admin): *Køretøjer* med stamkort (stamdata, udstyr,
+  materiel) og *Materiel* med katalog og udstyrsprofiler. Kun visning. Redigering kommer i F11.
 
 ## Portalen
 
