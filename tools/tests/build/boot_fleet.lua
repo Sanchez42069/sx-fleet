@@ -8,6 +8,8 @@ local DIST = assert(os.getenv("SX_DIST"), "SX_DIST mangler (køres af boot.test.
 local Mock = dofile(REPO .. "/test-server/resources/[sx-test]/tests/fivem_mock.lua")
 local FakeSql = require("packages.test-kit.fakeoxmysql")
 local FakeEsx = require("packages.test-kit.fakeesx")
+local FleetDb = dofile(REPO .. "/tools/tests/build/fleet_fakedb.lua")
+local RepoSql = dofile(REPO .. "/resources/sx-fleet/server/modules/registry/repo.lua")
 
 local RES = "sx-fleet"
 
@@ -18,6 +20,7 @@ local function sim(opts)
     s.states.oxmysql = "started"
     s.states.es_extended = opts.esx or "started"
     s.db = FakeSql.new(function() return s.now end)
+    FleetDb.attach(s.db, RepoSql.SQL)
     s.exports.oxmysql = s.db:exports()
     return s
 end
@@ -68,7 +71,7 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.1.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.2.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
@@ -133,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 1 af 1")
+    lu.assertStrContains(text, "Database: version 2 af 2")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 1).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 2).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -219,6 +222,331 @@ function TestFleetAccess.testMalformedRequestsGetNoEffect()
     lu.assertEquals(ev[1].args[1].err.code, "invalid_payload")
 end
 
+-- Garagemotoren (F1) ----------------------------------------------------------------------------------------
+-- Simulatorens verden udvides her (den delte fivem_mock.lua ændres ikke): oprettelse og sletning af
+-- køretøjer på serveren, plader, låse og forsinkede entityRemoved-events.
+
+local SPACES = { p01 = { x = 438.4, y = -1018.3, z = 27.7 }, p02 = { x = 441.0, y = -1024.2, z = 28.3 } }
+local CENTER = { x = 445.95, y = -1020.25, z = 28.0 }
+
+local function world(opts)
+    opts = opts or {}
+    local s = withEsx()
+    s.coords = s.coords or {}
+    s.nextEntity, s.nextNet = 1000, 500
+    s.created, s.deleted, s.removedQueue = {}, {}, {}
+    local G = s.G
+    function G.CreateVehicleServerSetter(hash, vtype, x, y, z, h)
+        local e = s.nextEntity
+        s.nextEntity = s.nextEntity + 1
+        s.nextNet = s.nextNet + 1
+        s.vehicles[e] = { model = hash, netId = s.nextNet, seats = {}, type = vtype, heading = h }
+        s.coords[e] = { x = x, y = y, z = z }
+        s.created[#s.created + 1] = e
+        return e
+    end
+    function G.DeleteEntity(e)
+        s.vehicles[e], s.coords[e] = nil, nil
+        s.deleted[#s.deleted + 1] = e
+        s.removedQueue[#s.removedQueue + 1] = e -- FXServer sender entityRemoved lidt senere
+    end
+    function G.SetVehicleNumberPlateText(e, p) if s.vehicles[e] then s.vehicles[e].plate = p end end
+    function G.SetVehicleDoorsLocked(e, l) if s.vehicles[e] then s.vehicles[e].locked = l end end
+    if opts.garage then s.saved[RES .. "/config/garage.lua"] = opts.garage end
+    return s
+end
+
+local function flushRemoved(s)
+    local list = s.removedQueue
+    s.removedQueue = {}
+    for _, e in ipairs(list) do Mock.emit(s, "entityRemoved", e) end
+end
+
+local function at(s, src, c) -- spilleren står ved c (nil = langt væk)
+    s.players[src] = s.players[src] or ("Spiller" .. src)
+    s.peds[src] = 100 + src
+    s.coords[100 + src] = c or { x = 3000.0, y = 3000.0, z = 0.0 }
+end
+
+local function engine(s)
+    return s.env[RES].SxModules.require("server.modules.garage.init").current.engine
+end
+
+local function create(s, args)
+    return console(s, "sx-fleet:vehicle create " .. args)
+end
+
+local function fleetVehicles(s)
+    local out = {}
+    for e, v in pairs(s.vehicles) do
+        if v.type then out[#out + 1] = e end
+    end
+    table.sort(out)
+    return out
+end
+
+local function events(s, name, target)
+    local out = {}
+    for _, ev in ipairs(Mock.takeClientEvents(s, target)) do
+        if ev.name == RES .. ":cl:" .. name then out[#out + 1] = ev.args[1] end
+    end
+    return out
+end
+
+local function historyTypes(s)
+    local out = {}
+    for _, h in ipairs(s.db.fleet.history) do out[#out + 1] = h.event_type end
+    return table.concat(out, ",")
+end
+
+local DAMAGED = { engine = 712.5, body = 650.0, tank = 1000.0, fuel = 41.0, dirt = 6.0, tyres = { 1 }, doors = {},
+    windows = { 0, 2 } }
+
+-- Én betjent (spiller 1) langt væk, ét køretøj Bravo 01 på p01.
+local function oneVehicle(opts)
+    local s = world(opts)
+    at(s, 1, nil)
+    at(s, 2, nil)
+    boot(s)
+    local text = create(s, "bravo police vestby p01")
+    lu.assertStrContains(text, "Oprettet: Bravo 01 · FL00001 · police (bravo) · vestby/p01 · stelnr. SXQ")
+    return s
+end
+
+local TestFleetGarage = {}
+
+function TestFleetGarage.testIdentitiesSeriesAndValidation()
+    local s = oneVehicle()
+    local rows = {}
+    for _, r in pairs(s.db.fleet.register) do rows[#rows + 1] = r end
+    lu.assertEquals(#rows, 1)
+    lu.assertStrMatches(rows[1].vin, "SXQ%d%d%d%d0000000001")
+    lu.assertEquals(#rows[1].vehicle_uid, 26)
+    lu.assertStrContains(create(s, "bravo police2 vestby p02"), "Oprettet: Bravo 02 · FL00002")
+    lu.assertStrContains(create(s, "rp riot vestby p03"), "Oprettet: 01 · FL00003")
+    lu.assertStrContains(create(s, "bravo police vestby p01"), "space_taken")
+    lu.assertStrContains(create(s, "bravo adder vestby p04"), "model_not_allowed")
+    lu.assertStrContains(create(s, "zulu police vestby p04"), "unknown_category")
+    lu.assertStrContains(create(s, "bravo police vestby p99"), "unknown_space")
+    lu.assertStrContains(create(s, "bravo police vestby p04 FL00001"), "plate_in_use")
+    lu.assertStrContains(historyTypes(s), "vehicle.created,vehicle.created,vehicle.created")
+    lu.assertEquals(#fleetVehicles(s), 0, "ingen spillere i nærheden: intet oprettes i verden")
+end
+
+function TestFleetGarage.testDynamicLoadApplyAndSaveBeforeRemoval()
+    local s = oneVehicle()
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local list = fleetVehicles(s)
+    lu.assertEquals(#list, 1, "ét køretøj på pladsen")
+    local ent = list[1]
+    local v = s.vehicles[ent]
+    lu.assertEquals(v.model, Mock.joaat("police"))
+    lu.assertEquals(v.plate, "FL00001")
+    lu.assertEquals(v.locked, 2, "parkerede køretøjer er låst")
+    lu.assertEquals(s.coords[ent].x, SPACES.p01.x)
+    local apply = events(s, "garage:apply", 1)
+    lu.assertEquals(#apply, 1)
+    lu.assertNil(apply[1].condition, "nyt køretøj: ingen gemt stand, intet repareres")
+    local token = apply[1].token
+    Mock.netEvent(s, RES .. ":sv:garage:applied", 1, { netId = v.netId, token = token })
+    Mock.netEvent(s, RES .. ":sv:garage:sample", 1, { netId = v.netId, token = token, condition = DAMAGED })
+    -- Spilleren går. Efter UnloadDelay bedes ejeren om en måling, standen gemmes, og køretøjet fjernes.
+    at(s, 1, nil)
+    Mock.run(s, 31000)
+    local req = events(s, "garage:sample", 1)
+    lu.assertEquals(#req, 1, "ejeren bedes om en frisk måling før fjernelse")
+    lu.assertNotNil(s.vehicles[ent], "venter på målingen")
+    Mock.netEvent(s, RES .. ":sv:garage:sample", 1, { netId = v.netId, token = token, condition = DAMAGED })
+    lu.assertNil(s.vehicles[ent], "fjernet efter målingen")
+    local row = select(2, next(s.db.fleet.register))
+    lu.assertStrContains(row.vehicle_condition, "650")
+    lu.assertStrContains(historyTypes(s), "garage.unloaded")
+    flushRemoved(s)
+    Mock.run(s, 1000)
+    lu.assertNil(historyTypes(s):find("technical_loss", 1, true), "egen sletning er ikke et tab")
+    -- Spilleren kommer tilbage: samme stand sættes igen (intet repareret).
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local again = events(s, "garage:apply", 1)
+    lu.assertEquals(#again, 1)
+    lu.assertEquals(again[1].condition.body, 650)
+    lu.assertEquals(again[1].condition.fuel, 41)
+    lu.assertNotEquals(again[1].token, token, "ny binding, nyt token")
+end
+
+function TestFleetGarage.testNoOwnerMeansLastSavedConditionIsKept()
+    local s = oneVehicle()
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local ent = fleetVehicles(s)[1]
+    s.vehicles[ent].owner = false
+    at(s, 1, nil)
+    Mock.run(s, 32000)
+    lu.assertNil(s.vehicles[ent], "fjernet uden måling")
+    local row = select(2, next(s.db.fleet.register))
+    lu.assertNil(row.vehicle_condition, "ingen måling: intet ændret, intet repareret")
+end
+
+function TestFleetGarage.testNeverMoreThanOneEntityPerVehicle()
+    local s = oneVehicle()
+    create(s, "bravo police2 vestby p02")
+    at(s, 1, CENTER)
+    at(s, 2, CENTER)
+    for _ = 1, 20 do Mock.run(s, 500) end
+    lu.assertEquals(#fleetVehicles(s), 2)
+    lu.assertEquals(#s.created, 2, "ingen ekstra oprettelser under gentagne omgange")
+end
+
+function TestFleetGarage.testDelayedEntityRemovedDoesNotHitNewVehicle()
+    local s = oneVehicle()
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local old = fleetVehicles(s)[1]
+    s.vehicles[old].owner = false
+    at(s, 1, nil)
+    Mock.run(s, 32000)
+    lu.assertNil(s.vehicles[old])
+    -- FXServer genbruger entity-nummeret, før det gamle entityRemoved er kommet.
+    s.nextEntity = old
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    lu.assertNotNil(s.vehicles[old], "nyt køretøj med samme entity-nummer")
+    flushRemoved(s) -- det forsinkede event for den gamle entity
+    Mock.run(s, 2000)
+    lu.assertNotNil(s.vehicles[old], "den nye binding er urørt")
+    lu.assertEquals(engine(s).stats().losses, 0)
+    lu.assertEquals(engine(s).stats().loaded, 1)
+end
+
+function TestFleetGarage.testClientMessagesNeedOwnerTokenAndMatchingEntity()
+    local s = oneVehicle()
+    create(s, "bravo police2 vestby p02")
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local apply = events(s, "garage:apply", 1)
+    lu.assertEquals(#apply, 2)
+    local a, b = apply[1], apply[2]
+    local e = engine(s)
+    lu.assertFalse(e.onApplied(2, a.netId, a.token), "kun ejeren")
+    lu.assertFalse(e.onApplied(1, a.netId, "forkert"), "kun med token")
+    lu.assertFalse(e.onApplied(1, b.netId, a.token), "et andet køretøjs netId med gyldigt token afvises")
+    lu.assertTrue(e.onApplied(1, a.netId, a.token))
+    lu.assertFalse(e.onSample(1, a.netId, a.token, { engine = 9999 }), "ugyldig måling")
+    lu.assertFalse(e.onSample(1, a.netId, a.token, { engine = 1, body = 1, tank = 1, fuel = 1, dirt = 1,
+        tyres = {}, doors = {}, windows = {}, teleport = true }), "ukendte felter afvises")
+end
+
+function TestFleetGarage.testUnplannedRemovalIsTechnicalLossThenClarify()
+    local s = oneVehicle()
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    for i = 1, 3 do
+        local ent = fleetVehicles(s)[1]
+        lu.assertNotNil(ent, "runde " .. i)
+        s.vehicles[ent], s.coords[ent] = nil, nil -- et andet script sletter køretøjet
+        Mock.emit(s, "entityRemoved", ent)
+        Mock.run(s, 11000)
+    end
+    lu.assertEquals(engine(s).stats().losses, 3)
+    lu.assertEquals(engine(s).stats().clarify, 1, "gentagne tab: afklaring i stedet for nye køretøjer")
+    local before = #s.created
+    Mock.run(s, 30000)
+    lu.assertEquals(#s.created, before, "intet oprettes under afklaring")
+    lu.assertStrContains(historyTypes(s), "garage.technical_loss")
+    lu.assertStrContains(console(s, "sx-fleet:vehicle clarify Bravo 01 release"), "Bravo 01 er afklaret (release)")
+    Mock.run(s, 1500)
+    lu.assertEquals(#s.created, before + 1)
+end
+
+function TestFleetGarage.testExistingTwinGivesClarificationNotDuplicate()
+    local s = world()
+    at(s, 1, nil)
+    boot(s)
+    create(s, "bravo police vestby p01")
+    Mock.stop(s, RES)
+    -- En efterladt entity med samme model og plade (fx efter et nedbrud) står stadig på pladsen.
+    Mock.vehicle(s, 777, "police", 77, {}, "FL00001")
+    s.coords[777] = { x = SPACES.p01.x, y = SPACES.p01.y, z = SPACES.p01.z }
+    local text = boot(s)
+    lu.assertStrContains(text, "kræver afklaring (existing_entity)")
+    at(s, 1, CENTER)
+    Mock.run(s, 3000)
+    lu.assertEquals(#s.created, 0, "ingen dublet")
+    lu.assertStrContains(console(s, "sx-fleet:vehicle clarify FL00001 adopt"), "afklaret (adopt)")
+    Mock.run(s, 1500)
+    lu.assertEquals(#s.created, 0, "den fundne entity er overtaget")
+    lu.assertEquals(engine(s).stats().loaded, 1)
+end
+
+function TestFleetGarage.testOccupiedAndIssuedVehiclesAreNeverRemoved()
+    local s = oneVehicle()
+    create(s, "bravo police2 vestby p02")
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local byUnit = {}
+    for _, rt in pairs(engine(s).vehicles) do byUnit[rt.row.unit] = rt end
+    local occupiedEnt, issuedEnt = byUnit["Bravo 01"].entity, byUnit["Bravo 02"].entity
+    s.vehicles[occupiedEnt].seats[-1] = 102 -- spiller 2 sidder i Bravo 01
+    byUnit["Bravo 02"].row.issue_state = "issued"
+    s.vehicles[occupiedEnt].owner, s.vehicles[issuedEnt].owner = false, false
+    at(s, 1, nil)
+    Mock.run(s, 40000)
+    lu.assertNotNil(s.vehicles[occupiedEnt], "personer i køretøjet")
+    lu.assertNotNil(s.vehicles[issuedEnt], "udleveret")
+end
+
+function TestFleetGarage.testRestartOfSxFleetRebindsWithoutNewEntities()
+    local s = oneVehicle()
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local ent = fleetVehicles(s)[1]
+    Mock.stop(s, RES)
+    local text = boot(s)
+    lu.assertStrContains(text, "(1 genkendt efter genstart, 0 til afklaring)")
+    Mock.run(s, 3000)
+    lu.assertEquals(#s.created, 1, "ingen ny entity")
+    lu.assertNotNil(s.vehicles[ent])
+end
+
+function TestFleetGarage.testClassicModelKeepsParkedVehiclesInTheDatabase()
+    local s = oneVehicle({ garage = 'return { Model = "classic", Stations = { vestby = { label = "Vestby", '
+        .. 'spaces = { { id = "p01", coords = { x = 438.4, y = -1018.3, z = 27.7, h = 90.0 } } } } } }' })
+    at(s, 1, CENTER)
+    Mock.run(s, 5000)
+    lu.assertEquals(#s.created, 0)
+end
+
+function TestFleetGarage.testPermanentModelNeedsExperimentalFlag()
+    local s = world({ garage = 'return { Model = "permanent", Stations = {} }' })
+    local text = boot(s)
+    lu.assertStrContains(text, "kræver Experimental.Permanent = true")
+    lu.assertStrContains(text, "Garagemotoren er ikke startet")
+    lu.assertStrContains(text, "Status: klar", "resten af sx-fleet kører")
+end
+
+function TestFleetGarage.testSpawnsAreSpreadOverTicks()
+    local s = world()
+    at(s, 1, nil)
+    boot(s)
+    for i = 1, 4 do create(s, ("bravo police vestby p0%d"):format(i)) end
+    at(s, 1, CENTER)
+    Mock.run(s, 500)
+    lu.assertTrue(#s.created <= 2, "højst SpawnsPerTick pr. omgang")
+    Mock.run(s, 2000)
+    lu.assertEquals(#s.created, 4)
+end
+
+function TestFleetGarage.testAdminCommandNeedsAce()
+    local s = oneVehicle()
+    lu.assertStrContains(table.concat({ console(s, "sx-fleet:vehicle list", 1) }), "")
+    local ev = events(s, "admin:print", 1)
+    lu.assertEquals(ev[1], "Du har ikke adgang til køretøjsadministration.")
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    console(s, "sx-fleet:vehicle list", 1)
+    lu.assertStrContains(events(s, "admin:print", 1)[1], "Bravo 01 · FL00001")
+end
+
 local TestFleetClient = {}
 
 function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
@@ -250,4 +578,5 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
 end
 
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,
-    TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient }
+    TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient,
+    TestFleetGarage = TestFleetGarage }

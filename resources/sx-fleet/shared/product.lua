@@ -33,6 +33,38 @@ fields.Api = { type = "table", default = {}, fields = {
     Allowed = { type = "array", of = { type = "string", min = 1, max = 64 }, default = {} },
 } }
 
+-- Køretøjskategorier (spec v1.0 afsnit 3). Hver kategori har sin egen vognnummerserie med egen tæller.
+-- series er seriens navn (tom = kun tal, fx Reaktionspatruljen). Mindst `digits` cifre, fortsætter over 99.
+-- models er de modeller, der må oprettes i kategorien. type er GTA's køretøjstype ved oprettelse på serveren.
+local category = { type = "table", fields = {
+    label = { type = "string", min = 1, max = 48 },
+    series = { type = "string", min = 0, max = 16, default = "" },
+    digits = { type = "integer", min = 1, max = 4, default = 2 },
+    models = { type = "array", of = { type = "string", min = 1, max = 32 }, default = {} },
+    type = { type = "enum", values = { "automobile", "bike", "heli", "boat", "trailer" }, default = "automobile" },
+} }
+local function cat(label, series, models, vtype)
+    return { label = label, series = series, digits = 2, models = models, type = vtype or "automobile" }
+end
+fields.Categories = { type = "map", of = category, default = {
+    lima = cat("Indsatsleder", "Lima", { "police3" }),
+    foxtrot = cat("Foxtrot", "Foxtrot", { "fbi2" }),
+    bravo = cat("Almen", "Bravo", { "police", "police2" }),
+    hotel = cat("Hundevogn", "Hotel", { "policet" }),
+    mikekilo = cat("Civil", "Mike Kilo", { "police4", "fbi" }),
+    mike = cat("Motorcykel", "Mike", { "policeb" }, "bike"),
+    rp = cat("Reaktionspatruljen", "", { "riot" }),
+    kilo = cat("Kriminaltekniker", "Kilo", { "policet" }),
+    kilolima = cat("Kriminaltekniker (Kilo Lima)", "Kilo Lima", { "policet" }),
+} }
+
+-- Registret. Stelnummer: præfiks + oprettelsesår + 10-cifret globalt løbenummer (SXQ20260000000001).
+-- Automatiske plader: {n} erstattes af et løbenummer med det angivne antal cifre, fx "FL{n:5}" → FL00001.
+fields.Register = { type = "table", default = {}, fields = {
+    VinPrefix = { type = "string", min = 3, max = 3, default = "SXQ" },
+    PlateFormat = { type = "string", min = 3, max = 16, default = "FL{n:5}" },
+} }
+
 -- Brugerfladen (portalen). Kommandoen kan bindes til en tast i FiveMs tastindstillinger.
 fields.UI = { type = "table", default = {}, fields = {
     Command = { type = "string", min = 1, max = 32, default = "fleet" },
@@ -62,7 +94,8 @@ return {
     -- F0 erklærer ingen partnere og ingen kapabiliteter. Integrationerne kommer i F13.
     capabilities = {},
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
-    serverModules = { "server.modules.dbguard", "server.modules.portal" },
-    clientModules = { "client.modules.nui" },
+    serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
+        "server.modules.admin.commands" },
+    clientModules = { "client.modules.nui", "client.modules.entities" },
     schema = schema,
 }

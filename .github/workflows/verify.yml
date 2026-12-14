@@ -186,3 +186,12 @@ jobs:
           DB_PASSWORD: sxtest
           LUA: lua
         run: tools/db/verify-adapter.sh
+
+      - name: sx-fleets SQL mod databasen (F1)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASSWORD: sxtest
+          LUA: lua
+        run: tools/db/verify-fleet.sh

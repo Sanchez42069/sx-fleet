@@ -4,4 +4,7 @@ local require = SxModules.require
 local Startup = require("packages.bridge.core.startup")
 local Product = require("shared.product")
 
+-- Alle FiveM-natives (bridgens standardliste dækker kun sx-polices behov). Slås op ved brug.
+Product.natives = setmetatable({}, { __index = function(_, name) return _ENV[name] end })
+
 Startup.client(Product)

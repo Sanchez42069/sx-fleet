@@ -4,5 +4,6 @@ return {
     prefix = "sx_fleet_",
     migrations = {
         { version = 1, name = "init", file = "0001_init.sql" },
+        { version = 2, name = "register", file = "0002_register.sql" },
     },
 }
