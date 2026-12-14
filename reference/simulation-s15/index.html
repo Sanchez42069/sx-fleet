@@ -141,11 +141,12 @@ const players=["Ida Holm","Ane Lind","Kim Lund (flådeansvarlig)"];
 const short=p=>p.split(" (")[0];
 let me=0;
 // key: null = i skabet, ellers spillerens navn. car: parked (plads), drive, away, workshop.
-// Nummerplader genereres tilfældigt og unikt (beslutning 14. december 2026): to bogstaver og fem cifre.
-const usedPlates=new Set();
+// Nummerplader genereres tilfældigt og unikt i dansk format (beslutning 14. december 2026): to bogstaver A–Z uden
+// I og Q, og fem cifre 10000–99999, skrevet sammen uden mellemrum: AB12345. Stødende kombinationer sorteres fra.
+const usedPlates=new Set(),BLOCK=new Set(["SS","KZ","NS"]);
 function randomPlate(){
- const L="ABCDEFGHJKLMNPRSTUVXYZ";let p;
- do{p=L[Math.floor(Math.random()*L.length)]+L[Math.floor(Math.random()*L.length)]+String(Math.floor(Math.random()*100000)).padStart(5,"0")}while(usedPlates.has(p));
+ const L="ABCDEFGHJKLMNOPRSTUVWXYZ",r=n=>Math.floor(Math.random()*n);let p;
+ do{const a=L[r(L.length)]+L[r(L.length)];if(BLOCK.has(a))continue;const n=String(10000+r(90000));p=a+n}while(!p||usedPlates.has(p));
  usedPlates.add(p);return p;
 }
 // Modelnavnet er spillets visningsnavn for FiveM-modellen (fiktive data).

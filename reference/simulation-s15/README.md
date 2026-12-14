@@ -8,7 +8,7 @@ Visuel og funktionel reference for nøgleskabet i F5b. Låst: ændres ikke. Nye 
 - Nøgler kan hænges på enhver tom krog og trækkes mellem krogene (bytter plads med en optaget krog).
 - Skiltet over krogen viser vognnummeret på den nøgle, der hænger der.
 - Hold musen over en nøgle: bilmodel, nummerplade og parkeringsplads (ved siden af nøglen).
-- Nummerpladerne i simulationen er tilfældigt genererede (se docs/noter.md).
+- Nummerpladerne i simulationen er tilfældigt genererede i formatet AB12345 (se docs/noter.md).
 - Nøglelyd ved tag, aflever og flyt. Lyden i simulationen er "Objects, Keys, Car Key, Short Single Movement" fra
   Epidemic Sound. Licensen skal afklares, før lydfilen leveres i produktet.
 - Testpanelet, flådeoversigten og hændelserne er udviklerværktøj og ikke en del af skabet.
