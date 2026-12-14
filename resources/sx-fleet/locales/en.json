@@ -8,7 +8,7 @@
   "startup.onesync_missing": "OneSync is disabled. {product} requires OneSync. Add \"set onesync on\" to server.cfg and restart the server.",
   "startup.version_missing": "version.json is missing. This folder is not a built package. Install {product} from the distribution package, not from the source code.",
   "startup.version_invalid": "version.json is invalid or does not belong to {product}. Reinstall the whole package.",
-  "startup.manifest_mismatch": "fxmanifest.lua ({key} = {manifest}) does not match version.json ({file}). The package may be only partly updated. Reinstall the whole package.",
+  "startup.manifest_mismatch": "fxmanifest.lua ({key} = {manifest}) does not match version.json ({file}). FXServer is probably using the old manifest: run `refresh` and then `restart sx-fleet`. If that does not help, the package is only partly updated: install the whole package again.",
   "startup.renamed": "The resource is named {resource}, but the product is {product}. Other products look for {product}. Rename the folder to {product}.",
   "startup.locale_problem": "The language {lang} is missing or invalid in locales/. Using {reference}.",
   "startup.stop_handler_failed": "Error during cleanup on stop: {error}",
