@@ -71,11 +71,11 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.5.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.6.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
-    for _, name in ipairs({ "sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib" }) do
+    for _, name in ipairs({ "sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib", "ox_target" }) do
         lu.assertStrContains(text, name .. " (valgfri): findes ikke")
     end
     lu.assertStrContains(text, "Klar efter")
@@ -136,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 5 af 5")
+    lu.assertStrContains(text, "Database: version 6 af 6")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 5).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 6).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -1180,6 +1180,192 @@ function TestFleetWorkshop.testNoAutomaticRepairOnReturnOrRestart()
     lu.assertFalse(found.fix)
 end
 
+-- Katalog, udstyr og materiel (F5) ---------------------------------------------------------------------------
+-- Betjente: "Materiel og udstyr" ved bilen (ox_target). Mekaniker: "Værksted" på bilen i et værkstedsområde.
+-- Portalen viser register, stamkort og katalog (kun visning).
+
+local WORKSHOP = { x = 462.6, y = -1014.5, z = 28.1 } -- værkstedsområdet "hal" i config/garage.lua
+
+local function eqOf(v, item)
+    for _, e in ipairs(v.equipment or {}) do
+        if e.item == item then return e end
+    end
+end
+
+local function kitOf(v, item)
+    for _, k in ipairs(v.kit or {}) do
+        if k.item == item then return k end
+    end
+end
+
+local function view(s, src)
+    at(s, src or 1, TERMINAL)
+    return rpc(s, src or 1, "terminal:open").data.view
+end
+
+local function count(t)
+    local n = 0
+    for _ in pairs(t) do n = n + 1 end
+    return n
+end
+
+local function toWorkshop(s, unit)
+    local rt = rtOf(s, unit)
+    s.coords[rt.entity] = { x = WORKSHOP.x, y = WORKSHOP.y, z = WORKSHOP.z }
+    return rt
+end
+
+-- Spilleren går hen til bilen og bruger target-menuen.
+local function car(s, src, name, unit, data)
+    local rt = rtOf(s, unit)
+    local c = s.coords[rt.entity]
+    at(s, src, { x = c.x + 2.0, y = c.y, z = c.z })
+    data = data or {}
+    data.netId = rt.netId
+    return rpc(s, src, name, data)
+end
+
+local function panelOf(r) return r.data and r.data.panel end
+
+local EQ_ON = 'return { Modules = { Equipment = true } }\n'
+
+local TestFleetEquipment = {}
+
+function TestFleetEquipment.testEquipmentIsOffByDefault()
+    local s = teamWith()
+    lu.assertEquals(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "check" }).err.code, "unavailable")
+    local info = rpc(s, 5, "target:info")
+    lu.assertFalse(info.data.enabled)
+    lu.assertEquals(rpc(s, 3, "portal:catalog").err.code, "unavailable")
+    local open = rpc(s, 3, "portal:open")
+    lu.assertFalse(open.data.equipment)
+    lu.assertNil(rpc(s, 3, "portal:vehicles").data.vehicles[1].equipment, "stamkortet uden udstyr")
+    lu.assertEquals(count(s.db.fleet.equipment), 12, "profilen kopieres stadig ved oprettelsen")
+end
+
+function TestFleetEquipment.testModelProfileIsCopiedToTheVehicle()
+    local s = teamWith(EQ_ON)
+    local p = panelOf(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "check" }))
+    lu.assertEquals(p.unit, "Bravo 01")
+    local sine = eqOf(p, "sine")
+    lu.assertEquals({ sine.compat, sine.required, sine.installed, sine.func }, { "fixed", true, true, "ok" })
+    local anpg = eqOf(p, "anpg")
+    lu.assertEquals({ anpg.compat, anpg.required, anpg.installed }, { "retrofit", false, false })
+    lu.assertEquals(#p.equipment, 6)
+    lu.assertEquals(kitOf(p, "cones").standard, 6)
+    lu.assertNotNil(rtOf(s, "Bravo 01").row.equipment_at)
+    lu.assertEquals(s.bags[rtOf(s, "Bravo 01").entity].sxFleet, "Bravo 01", "statebag til target")
+    lu.assertTrue(rpc(s, 5, "target:info").data.enabled)
+end
+
+function TestFleetEquipment.testCatalogChangesNeverChangeExistingVehicles()
+    local s = teamWith(EQ_ON)
+    Mock.stop(s, RES)
+    s.saved[RES .. "/config/config.lua"] = 'return { Modules = { Equipment = true }, Models = { default = { '
+        .. 'equipment = { video = { mode = "fixed", required = true } }, kit = { torch = 1 } } } }\n'
+    boot(s)
+    for src = 1, 5 do at(s, src, TERMINAL) end
+    Mock.run(s, 1500)
+    local p = panelOf(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "check" }))
+    lu.assertNotNil(eqOf(p, "sine"), "eksisterende køretøj beholder sin profil")
+    lu.assertEquals(#p.kit, 7)
+    at(s, 1, TERMINAL)
+    create(s, "bravo police vestby p03")
+    Mock.run(s, 1500)
+    local new = panelOf(car(s, 1, "vehicle:panel", "Bravo 03", { mode = "check" }))
+    lu.assertNil(eqOf(new, "sine"))
+    lu.assertEquals({ eqOf(new, "video").compat, eqOf(new, "video").installed }, { "fixed", true })
+    lu.assertEquals(#new.kit, 1)
+end
+
+function TestFleetEquipment.testFaultIsOnlyANoteEvenOnRequiredEquipment()
+    local s = teamWith(EQ_ON)
+    local f = car(s, 1, "equipment:fault", "Bravo 01", { item = "sine" })
+    lu.assertTrue(f.ok, reason(f))
+    lu.assertEquals(eqOf(panelOf(f), "sine").func, "fault")
+    lu.assertEquals(panelOf(f).requiredFault, "SINE-radio")
+    lu.assertEquals(statusOf(view(s), "Bravo 01").status, "available", "udstyr blokerer aldrig")
+    lu.assertTrue(rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" }).ok)
+    lu.assertEquals(reason(car(s, 4, "equipment:fault", "Bravo 01", { item = "sine" })), "equipment_fault_open")
+    lu.assertEquals(reason(car(s, 1, "equipment:fault", "Bravo 01", { item = "anpg" })), "equipment_not_installed")
+    lu.assertStrContains(historyTypes(s), "equipment.fault")
+end
+
+function TestFleetEquipment.testWorkshopWorkOnlyInTheAreaAndNotIssued()
+    local s = teamWith(EQ_ON)
+    lu.assertTrue(car(s, 1, "equipment:fault", "Bravo 01", { item = "sine" }).ok)
+    lu.assertEquals(reason(car(s, 5, "equipment:repair", "Bravo 01", { item = "sine" })), "outside_workshop")
+    toWorkshop(s, "Bravo 01")
+    lu.assertEquals(car(s, 1, "equipment:repair", "Bravo 01", { item = "sine" }).err.code, "forbidden",
+        "betjente reparerer ikke")
+    lu.assertEquals(car(s, 1, "vehicle:panel", "Bravo 01", { mode = "workshop" }).err.code, "forbidden")
+    local wp = panelOf(car(s, 5, "vehicle:panel", "Bravo 01", { mode = "workshop" }))
+    lu.assertEquals({ wp.mode, wp.workshop }, { "workshop", true })
+    local r = car(s, 5, "equipment:repair", "Bravo 01", { item = "sine" })
+    lu.assertTrue(r.ok, reason(r))
+    lu.assertEquals(eqOf(panelOf(r), "sine").func, "ok")
+    Mock.run(s, 3000)
+    local i = car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })
+    lu.assertTrue(i.ok, reason(i))
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })), "equipment_installed")
+    lu.assertEquals(reason(car(s, 5, "equipment:remove", "Bravo 01", { item = "sine" })), "equipment_fixed")
+    lu.assertTrue(car(s, 3, "equipment:remove", "Bravo 01", { item = "anpg" }).ok, "flådeansvarlig")
+    at(s, 1, TERMINAL)
+    lu.assertTrue(rpc(s, 1, "vehicle:issue", { unit = "Bravo 02" }).ok)
+    toWorkshop(s, "Bravo 02")
+    Mock.run(s, 3000)
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 02", { item = "anpg" })), "vehicle_issued")
+    lu.assertTrue(car(s, 1, "equipment:fault", "Bravo 02", { item = "bifrost" }).ok, "fejl kan altid meldes")
+    lu.assertStrContains(historyTypes(s), "equipment.repaired")
+end
+
+function TestFleetEquipment.testPlayerMustStandAtAFleetVehicle()
+    local s = teamWith(EQ_ON)
+    local rt = rtOf(s, "Bravo 01")
+    at(s, 1, TERMINAL)
+    lu.assertEquals(reason(rpc(s, 1, "vehicle:panel", { netId = rt.netId, mode = "check" })), "too_far")
+    lu.assertEquals(reason(rpc(s, 1, "vehicle:panel", { netId = 9999, mode = "check" })), "not_fleet")
+    lu.assertFalse(car(s, 2, "vehicle:panel", "Bravo 01", { mode = "check" }).ok, "civile har ingen adgang")
+    local info = rpc(s, 5, "target:info")
+    lu.assertEquals(#info.data.workshops, 1)
+    lu.assertTrue(info.data.can["equipment.install"])
+    lu.assertFalse(rpc(s, 1, "target:info").data.can["equipment.install"] == true)
+end
+
+function TestFleetEquipment.testPortalShowsRegisterRecordAndCatalog()
+    local s = teamWith(EQ_ON)
+    lu.assertEquals(rpc(s, 1, "portal:vehicles").err.code, "forbidden", "betjente bruger ikke registret")
+    local list = rpc(s, 3, "portal:vehicles")
+    lu.assertTrue(list.ok, reason(list))
+    local v = list.data.vehicles[1]
+    lu.assertEquals({ v.unit, v.plate, v.category, v.station, v.status },
+        { "Bravo 01", "FL00001", "Almen", "Vestby Station", "available" })
+    lu.assertEquals(#v.equipment, 6)
+    lu.assertEquals(#v.kit, 7)
+    lu.assertTrue(rpc(s, 3, "portal:open").data.equipment)
+    local cat = rpc(s, 3, "portal:catalog")
+    lu.assertTrue(cat.ok, reason(cat))
+    local byModel = {}
+    for _, m in ipairs(cat.data.catalog.models) do byModel[m.model] = m end
+    lu.assertEquals(byModel.police.profile, "default")
+    lu.assertEquals(byModel.police4.profile, "police4")
+    lu.assertEquals(#cat.data.catalog.profiles.default.kit, 7)
+end
+
+function TestFleetEquipment.testVehiclesFromBeforeF5GetTheProfileOnce()
+    local s = teamWith(EQ_ON)
+    Mock.stop(s, RES)
+    for _, r in pairs(s.db.fleet.register) do r.equipment_at = nil end
+    s.db.fleet.equipment, s.db.fleet.kit = {}, {}
+    local text = boot(s)
+    lu.assertStrContains(text, "2 køretøjer fik deres models profil")
+    lu.assertEquals(count(s.db.fleet.equipment), 12)
+    Mock.stop(s, RES)
+    local again = boot(s)
+    lu.assertNil(again:find("fik deres models profil", 1, true), "kun én gang")
+    lu.assertStrContains(historyTypes(s), "equipment.initialized")
+end
+
 local TestFleetClient = {}
 
 function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
@@ -1210,7 +1396,46 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
     lu.assertFalse(s.nui.focus[1])
 end
 
+local function targetClient(enabled)
+    local s = sim()
+    s.output = {}
+    local options
+    s.states.ox_target = "started"
+    s.exports.ox_target = { addGlobalVehicle = function(o) options = o end, removeGlobalVehicle = function() end }
+    Mock.start(s, RES, "client")
+    Mock.run(s, 3500)
+    local req
+    for _, ev in ipairs(s.serverEvents) do
+        if ev.name == RES .. ":sv:target:info" then req = ev.args[1] end
+    end
+    lu.assertNotNil(req, "rettigheder og værkstedsområder hentes fra serveren")
+    Mock.netEvent(s, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req.reqId, ok = true, data = {
+        enabled = enabled, workshops = { { x = 0.0, y = 0.0, z = 0.0, radius = 5.0 } },
+        can = { ["equipment.report"] = true } } })
+    Mock.run(s, 2500)
+    return s, options
+end
+
+function TestFleetClient.testVehicleTargetOnlyWhenEquipmentIsOnAndOnlyOnFleetVehicles()
+    local s0 = sim()
+    s0.output = {}
+    Mock.start(s0, RES, "client")
+    Mock.run(s0, 6000)
+    lu.assertNil(s0.exports.ox_target, "uden ox_target registreres intet")
+    local _, off = targetClient(false)
+    lu.assertNil(off, "modulet er slået fra: ingen valg i target-menuen")
+    local s, options = targetClient(true)
+    lu.assertNotNil(options, "ox_target: to valg på køretøjer")
+    lu.assertEquals({ options[1].name, options[2].name }, { "sx-fleet:check", "sx-fleet:workshop" })
+    lu.assertEquals(options[1].label, "Meld fejl på udstyr")
+    lu.assertFalse(options[1].canInteract(77) and true or false, "ikke en flådebil")
+    s.bags[77] = { sxFleet = "Bravo 01" }
+    lu.assertTrue(options[1].canInteract(77) and true or false)
+    lu.assertFalse(options[2].canInteract(77) and true or false, "betjenten har ingen værkstedsrettighed")
+end
+
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,
     TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient,
     TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue,
-    TestFleetCondition = TestFleetCondition, TestFleetWorkshop = TestFleetWorkshop }
+    TestFleetCondition = TestFleetCondition, TestFleetWorkshop = TestFleetWorkshop,
+    TestFleetEquipment = TestFleetEquipment }

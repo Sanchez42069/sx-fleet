@@ -93,3 +93,82 @@ body {
 .tframe .tact input {
   min-width: 260px;
 }
+
+/* Køretøjsinteraktion og værksted (F5): terminalenheden fra S14 i en smallere udgave. */
+.tframe.vframe .tdev {
+  width: min(100%, 860px);
+}
+.vframe .tb .btn.sm + .btn.sm {
+  margin-left: 6px;
+}
+/* Panelet scroller inde i sig selv, aldrig ude i skærmens kant. */
+.vframe .tb {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+/* "Meld fejl" ved bilen: udstyret som store knapper. */
+.vframe .eqtiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.vframe .eqt {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 14px 16px;
+  min-height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surf);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.vframe .eqt:hover:not(:disabled) {
+  border-color: var(--navy);
+}
+.vframe .eqt small {
+  color: var(--mut);
+  font-size: 13px;
+}
+.vframe .eqt.bad small {
+  color: var(--bad);
+}
+.vframe .eqt:disabled {
+  cursor: default;
+}
+.fdesc {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* Fra S14 (portalens tabeller, faner og status). */
+table.plain tbody tr {
+  cursor: default;
+}
+table.plain tbody tr:hover td {
+  background: none;
+}
+th.r,
+td.r {
+  text-align: right;
+}
+tr.off td {
+  color: var(--mut);
+}
+.wtabs {
+  display: flex;
+  overflow-x: auto;
+  margin-bottom: 4px;
+}
+.seg.lg button {
+  padding: 7px 14px;
+  font-size: 14px;
+}
+.dot.iss {
+  color: var(--navy);
+}

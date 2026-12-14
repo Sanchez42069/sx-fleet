@@ -76,6 +76,36 @@ return {
         Door = 2500,
     },
 
+    -- Interaktion ved køretøjet (kræver ox_target): "Materiel og udstyr" ved bilen og "Værksted", når bilen
+    -- står i et værkstedsområde (config/garage.lua). Distance i meter.
+    Target = {
+        Distance = 3.0,
+    },
+
+    -- Udstyr og materiel (valgfrit modul, slået fra som standard). Slå til med Equipment = true: så kan
+    -- betjente melde fejl på udstyr ved bilen, og værkstedet kan eftermontere og reparere. Fejl blokerer aldrig.
+    Modules = {
+        Equipment = false,
+    },
+
+    -- Katalog, udstyr og materiel. Udelad felterne for at bruge standarderne. Angiver du et af dem, gælder kun
+    -- det, du skriver (som Categories).
+    --   Equipment: udstyr (fx Bifrost, ANPG, SINE-radio). Kit: løst materiel (fx førstehjælpskasse, kegler).
+    --   Models: udstyrsprofil pr. FiveM-model. mode = "fixed" (fastmonteret), "retrofit" (kan eftermonteres)
+    --   eller "none". required = true: køretøjet er ikke driftsklart, hvis udstyret mangler eller fejler.
+    --   kit = standardantal. Modeller uden egen profil bruger "default". Egne add-on-biler skrives her.
+    --   Profilen kopieres til køretøjet ved oprettelsen. Senere ændringer ændrer ikke eksisterende køretøjer.
+    -- Models = {
+    --     default = {
+    --         equipment = { sine = { mode = "fixed", required = true }, anpg = { mode = "retrofit" } },
+    --         kit = { firstaid = 1, cones = 6 },
+    --     },
+    --     bfVector24_politi = {
+    --         equipment = { sine = { mode = "fixed", required = true }, emergency = { mode = "fixed" } },
+    --         kit = { firstaid = 1, aed = 1, cones = 6 },
+    --     },
+    -- },
+
     -- Virtuelle nøgler og lås. Nøglerne er knyttet til køretøjet, ikke til pladen.
     --   PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede køretøj (kræver en
     --                 patruljekilde, fx sx-bifrost, se Patrols).
@@ -106,6 +136,7 @@ return {
         ["sx-pacetrack"] = "auto",
         ["omik_polititablet"] = "auto",
         ["ox_lib"] = "auto",
+        ["ox_target"] = "auto",
     },
 
     -- Patruljekilde, hvis både sx-bifrost og omik_polititablet kører: "auto", "sx-bifrost",

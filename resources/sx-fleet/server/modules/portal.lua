@@ -3,11 +3,13 @@
 local Rpc = require("packages.bridge.core.server.rpc")
 local Result = require("packages.bridge.core.server.result")
 local Events = require("shared.events")
+local Garage = require("server.modules.garage.init")
+local Equipment = require("server.modules.equipment.service")
 
 local Portal = {}
 
 -- Handlinger, hvis afgørelse sendes til portalen (kun visning af menupunkter).
-Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings" }
+Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view" }
 
 ---@param app table
 function Portal.start(app)
@@ -27,7 +29,110 @@ function Portal.start(app)
         key = function() return "portal" end,
         run = function(req)
             local s = access.Summary(req.src, Portal.VISIBLE, {})
-            return Result.ok({ actions = s.ok and s.data or {} })
+            return Result.ok({ actions = s.ok and s.data or {}, equipment = app.config.Modules.Equipment == true })
+        end,
+    })
+
+    -- Køretøjer og katalog (F5, kun visning) ------------------------------------------------------------------
+    local function garage()
+        local g = Garage.current
+        if not g or g.disabled or not g.issue then return nil end
+        return g
+    end
+
+    rpc.handle(app.resource .. ":sv:portal:vehicles", {
+        context = function() return Result.ok({}) end,
+        key = function() return "portal" end,
+        run = function()
+            local g = garage()
+            if not g then return Result.fail("unavailable") end
+            local cfg, list = app.config, {}
+            for _, rt in pairs(g.engine.vehicles) do
+                local r = rt.row
+                if r.archived_at == nil then
+                    local st = r.station and g.stations.get(r.station)
+                    local issue = g.issue.active[r.vehicle_uid]
+                    local cat = cfg.Categories[r.category or ""]
+                    local item = { unit = r.unit, vin = r.vin, plate = r.plate, model = r.model,
+                        category = cat and cat.label or r.category, station = st and st.label or r.station,
+                        space = r.space, status = g.issue.statusOf(rt, nil), holder = issue and issue.holder_name,
+                        physical = r.physical, fuel = (g.engine.bestCondition(rt) or {}).fuel,
+                        odometerKm = math.floor((r.odometer_m or 0) / 100) / 10 }
+                    if g.equipment then
+                        for k, v in pairs(g.equipment.view(rt)) do item[k] = v end
+                    end
+                    list[#list + 1] = item
+                end
+            end
+            table.sort(list, function(a, b) return a.unit < b.unit end)
+            return Result.ok({ vehicles = list })
+        end,
+    })
+
+    rpc.handle(app.resource .. ":sv:portal:catalog", {
+        context = function() return Result.ok({}) end,
+        key = function() return "portal" end,
+        run = function()
+            local cfg = app.config
+            if not cfg.Modules.Equipment then return Result.fail("unavailable") end
+            local function labelled(map)
+                local out = {}
+                for id, e in pairs(map or {}) do out[#out + 1] = { id = id, label = e.label } end
+                table.sort(out, function(a, b) return a.label < b.label end)
+                return out
+            end
+            local counts, g = {}, garage()
+            if g then
+                for _, rt in pairs(g.engine.vehicles) do
+                    if rt.row.archived_at == nil then
+                        local m = (rt.row.model or ""):lower()
+                        counts[m] = (counts[m] or 0) + 1
+                    end
+                end
+            end
+            local models, seen = {}, {}
+            local function add(name, category)
+                local key = name:lower()
+                if not seen[key] then
+                    local own = false
+                    for k in pairs(cfg.Models or {}) do
+                        if k:lower() == key then own = true end
+                    end
+                    seen[key] = { model = name, categories = {}, vehicles = counts[key] or 0,
+                        profile = own and name or "default" }
+                    models[#models + 1] = seen[key]
+                end
+                if category then table.insert(seen[key].categories, category) end
+            end
+            for _, c in pairs(cfg.Categories) do
+                for _, m in ipairs(c.models) do add(m, c.label) end
+            end
+            for name in pairs(cfg.Models or {}) do
+                if name ~= "default" then add(name) end
+            end
+            table.sort(models, function(a, b) return a.model:lower() < b.model:lower() end)
+            for _, m in ipairs(models) do table.sort(m.categories) end
+            local profiles = {}
+            for _, name in ipairs({ "default" }) do profiles[#profiles + 1] = name end
+            for name in pairs(cfg.Models or {}) do
+                if name ~= "default" then profiles[#profiles + 1] = name end
+            end
+            local out = {}
+            for _, name in ipairs(profiles) do
+                local p = Equipment.profile(cfg, name)
+                local eq, kit = {}, {}
+                for id, fit in pairs(p.equipment or {}) do
+                    if fit.mode ~= "none" and (cfg.Equipment or {})[id] then
+                        eq[#eq + 1] = { id = id, mode = fit.mode, required = fit.required }
+                    end
+                end
+                for id, qty in pairs(p.kit or {}) do
+                    if qty > 0 and (cfg.Kit or {})[id] then kit[#kit + 1] = { id = id, quantity = qty } end
+                end
+                out[name] = { equipment = eq, kit = kit }
+            end
+            return Result.ok({ catalog = { equipment = labelled(cfg.Equipment), kit = labelled(cfg.Kit),
+                models = models, profiles = out } })
         end,
     })
 end

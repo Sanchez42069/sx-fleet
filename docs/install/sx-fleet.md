@@ -113,6 +113,26 @@ Værkstedet er på stationen: køretøjet står på sin plads, mens det er "På 
 
 Intet repareres eller optankes automatisk, heller ikke ved aflevering eller genstart.
 
+## Udstyr og materiel (F5, valgfrit modul)
+
+Modulet er **slået fra som standard** (`Modules = { Equipment = false }`). Fokus er at tage biler ud og stille dem
+på plads. Slået fra: ingen valg ved bilen og intet udstyr i portalen. Modellens profil kopieres stadig til nye
+køretøjer, så udstyret er klar, hvis modulet slås til senere.
+
+Kataloget står i konfigurationen: `Equipment` (udstyr), `Kit` (løst materiel) og `Models` (udstyrsprofil pr.
+FiveM-model, ellers `default`). Egne add-on-biler får deres profil i `Models` i kundens config. Senere ændringer i
+kataloget ændrer aldrig eksisterende køretøjer.
+
+Slået til (kræver ox_target):
+
+- **Meld fejl på udstyr** (target på en flådebil): betjenten trykker på det udstyr, der ikke virker. Fejl blokerer
+  aldrig for at tage bilen, heller ikke på påkrævet udstyr.
+- **Værksted** (target på en flådebil i et værkstedsområde, mekaniker og flådeansvarlig): eftermontér, afmontér og
+  meld udstyr fungerende, når bilen ikke er udleveret. Områderne står pr. station i `config/garage.lua`
+  (`workshops = { { id, x, y, z, radius } }`).
+- **Portalen:** udstyr og materiel på stamkortet og siden *Materiel* (katalog og udstyrsprofiler, kun visning).
+- Optælling og genopfyldning af materiel er udskudt.
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

@@ -28,6 +28,12 @@ Stations.schema = { type = "table", fields = {
         terminals = { type = "array", default = {}, of = { type = "table", fields = {
             x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
         } } },
+        -- Værkstedsområder (F5): en bil, der står inden for radius (meter) af midtpunktet, er "på værkstedet".
+        workshops = { type = "array", default = {}, of = { type = "table", fields = {
+            id = { type = "string", min = 1, max = 32 },
+            x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
+            radius = { type = "number", min = 1.0, max = 50.0, default = 6.0 },
+        } } },
         LoadDistance = { type = "number", optional = true },
         UnloadDistance = { type = "number", optional = true },
         spaces = { type = "array", default = {}, of = { type = "table", fields = {
@@ -91,6 +97,16 @@ function Stations.new(garage)
     function s.space(station, space)
         local st = garage.Stations[station or ""]
         return st and st.spaceById[space or ""] or nil
+    end
+    ---Det værkstedsområde, punktet ligger i (højst 4 m over eller under midtpunktet). Returnerer (station, område).
+    function s.workshopAt(x, y, z)
+        for id, st in pairs(garage.Stations) do
+            for _, w in ipairs(st.workshops or {}) do
+                local dx, dy = x - w.x, y - w.y
+                if dx * dx + dy * dy <= w.radius * w.radius and math.abs(z - w.z) <= 4.0 then return id, w end
+            end
+        end
+        return nil
     end
     function s.spaceAllows(sp, category)
         if not sp.categories or #sp.categories == 0 then return true end

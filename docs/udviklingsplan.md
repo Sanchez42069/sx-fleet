@@ -11,8 +11,10 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 | F1 Register, stationer og garagemotor | Færdig (PR #2, kontrolleret på FXServer 14. december 2026) |
 | F2 Udlevering og nøgler | Færdig (PR #3, grundforløbet kontrolleret på FXServer med én spiller; test med flere spillere er åbne opgaver i `docs/fxserver-test/f2.md`) |
 | F3 Stand, kilometer og brændstof (enkel) | Færdig (PR #4, kontrolleret på FXServer) |
-| F4 Værksted og bjærgning | Pull request #5 (`feature/f4-workshop`) |
-| F5–F14 | Ikke påbegyndt |
+| F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer) |
+| F5 Katalog og udstyr | Pull request #6 (`feature/f5-catalog`) |
+| F5b Nøgleskab og automatisk parkering | Planlagt efter F5 (ADR-0008, beslutning 14. december 2026) |
+| F6–F14 | Ikke påbegyndt |
 
 ## Faser
 
@@ -37,6 +39,25 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 
 Første testserverversion er efter F2. F0, F1 og F2 har højeste prioritet. ESX er første udgivelse, og QBCore/Qbox
 (F14) må ikke forsinke en stabil ESX-version.
+
+## Ændring 14. december 2026: nøgleskab og automatisk parkering (F5b)
+
+Den almindelige udleveringsterminal erstattes for betjente af et interaktivt nøgleskab, og afleveringen af bilen
+sker automatisk ved korrekt parkering på en ledig Fleet-plads. Aflevering af nøglen er en separat handling i
+nøgleskabet. Beslutningen står i `reference/beslutning-noegleskab-2026-12-14/beslutning.md` og ADR-0008. Den
+implementeres som F5b lige efter F5 og før F6, så resten af planen bygger på den nye arbejdsgang.
+
+Placeringen af funktionerne følger ADR-0009: nøgleskab (kun nøgler og tilgængelighed), ved bilen via ox_target
+(materiel og fejlmelding), værksted via ox_target i et værkstedsområde, administrationsportal (stamkort, katalog og
+udstyrsprofiler). F5 placerer sine egne funktioner sådan. F5b flytter resten:
+
+- Nøgleskabet erstatter udleveringsterminalen helt.
+- Automatisk parkering. Parkering i et værkstedsområde opretter arbejdsordren.
+- Reparation og frigivelse flyttes til værkstedstarget, og bjærgning bliver target på bilen ude i byen.
+- Fejlmelding af bilen flyttes til "Materiel og udstyr" ved bilen.
+- Tilbagekaldelse af glemte nøgler sker i portalen.
+
+Tidspunktet (F5b efter F5 og før F6) er godkendt af projektejeren 14. december 2026.
 
 ## Brugerflade
 

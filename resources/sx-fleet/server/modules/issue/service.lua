@@ -131,6 +131,12 @@ function Issue.new(app, g)
         return nil
     end
 
+    ---Hvorfor kan køretøjet ikke udleveres ud over status (stand, service)? nil = det kan.
+    function svc.blockOf(rt)
+        -- Udstyr blokerer aldrig (beslutning 14. december 2026).
+        return g.condition and g.condition.issueBlock(rt) or nil
+    end
+
     -- Udlevering ----------------------------------------------------------------------------------------
 
     ---@return SxResult
@@ -143,7 +149,7 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
-        local block = g.condition and g.condition.issueBlock(rt)
+        local block = svc.blockOf(rt)
         if block then return fail(block) end
         if svc.byHolder[actor.charId] then return fail("holder_has_issue") end
         if not rt.entity and not engine.loadNow(rt) then return fail("not_loaded") end
@@ -315,6 +321,18 @@ function Issue.new(app, g)
         return nil
     end
 
+    ---Køretøjets status til visning: mine, issued, clarify, workshop, not_ready, destroyed, service_due,
+    ---eller available.
+    function svc.statusOf(rt, charId)
+        local r = rt.row
+        local issue = svc.active[r.vehicle_uid]
+        if issue then return issue.char_id == charId and "mine" or "issued" end
+        if rt.state == "clarify" then return "clarify" end
+        if r.availability == "workshop" then return "workshop" end
+        if r.availability ~= "ready" then return "not_ready" end
+        return svc.blockOf(rt) or "available"
+    end
+
     ---Stationens oversigt til terminalen (kun det, betjenten må se). Køretøjer refereres med vognnummer.
     function svc.view(src, stationId)
         local st = g.stations.get(stationId)
@@ -329,20 +347,7 @@ function Issue.new(app, g)
             local r = rt.row
             if r.station == stationId and r.archived_at == nil then
                 local issue = svc.active[r.vehicle_uid]
-                local status
-                if issue then
-                    status = issue.char_id == charId and "mine" or "issued"
-                elseif rt.state == "clarify" then
-                    status = "clarify"
-                elseif r.availability == "workshop" then
-                    status = "workshop"
-                elseif r.availability ~= "ready" then
-                    status = "not_ready"
-                elseif g.condition and g.condition.issueBlock(rt) then
-                    status = g.condition.issueBlock(rt) -- "destroyed" eller "service_due"
-                else
-                    status = "available"
-                end
+                local status = svc.statusOf(rt, charId)
                 local item = { unit = r.unit, model = r.model, plate = r.plate, category = r.category,
                     space = r.space, status = status, holder = issue and issue.holder_name or nil,
                     fuel = (engine.bestCondition(rt) or {}).fuel,

@@ -1,5 +1,15 @@
 # Ændringslog – sx-fleet
 
+## 0.6.0 (pre-alpha) – F5 Katalog og udstyr (valgfrit modul)
+
+- Valgfrit modul `Modules.Equipment`, slået fra som standard.
+- Katalog i konfigurationen: `Equipment`, `Kit` og `Models` (udstyrsprofil pr. model, ellers `default`).
+- Migration 0006: `sx_fleet_equipment`, `sx_fleet_kit` og `equipment_at`. Profilen kopieres ved oprettelsen.
+  Katalogændringer ændrer ikke eksisterende køretøjer.
+- Slået til: "Meld fejl på udstyr" ved bilen og "Værksted" i værkstedsområder pr. station (ox_target). Fejl
+  blokerer aldrig udlevering. Portalen viser stamkort og katalog.
+- Portalen: Køretøjer med stamkort.
+
 ## 0.5.0 (pre-alpha) – F4 Værksted og bjærgning
 
 - Migration 0005: `sx_fleet_workorders` (én åben pr. køretøj, profil og overslag på ordren) og `sx_fleet_tows`.

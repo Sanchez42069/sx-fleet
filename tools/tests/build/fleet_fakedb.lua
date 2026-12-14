@@ -15,7 +15,7 @@ end
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
     local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {},
-        tows = {} }
+        tows = {}, equipment = {}, kit = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -229,6 +229,62 @@ function FleetDb.attach(fake, SQL)
         towInsert = function(p)
             data.tows[p[1]] = { tow_id = p[1], vehicle_uid = p[2], issue_id = p[3], reason = p[4], from_position = p[5],
                 fee = p[6], towed_by = p[7], towed_name = p[8], towed_at = p[9] }
+            return 1
+        end,
+        equipmentAll = function()
+            local out = {}
+            for _, e in pairs(data.equipment) do out[#out + 1] = copy(e) end
+            return out
+        end,
+        equipmentOf = function(p)
+            local out = {}
+            for _, e in pairs(data.equipment) do
+                if e.vehicle_uid == p[1] then out[#out + 1] = copy(e) end
+            end
+            return out
+        end,
+        equipmentInsert = function(p)
+            local key = p[1] .. "/" .. p[2]
+            if data.equipment[key] then error("Duplicate entry for key 'PRIMARY'", 0) end
+            data.equipment[key] = { vehicle_uid = p[1], item = p[2], compat = p[3], is_required = p[4],
+                installed = p[5], func_state = "ok", updated_at = p[6] }
+            return 1
+        end,
+        equipmentSet = function(p)
+            local e = data.equipment[p[5] .. "/" .. p[6]]
+            if not e then return 0 end
+            e.installed, e.func_state, e.fault_text, e.updated_at = p[1], p[2], p[3], p[4]
+            return 1
+        end,
+        kitAll = function()
+            local out = {}
+            for _, k in pairs(data.kit) do out[#out + 1] = copy(k) end
+            return out
+        end,
+        kitOf = function(p)
+            local out = {}
+            for _, k in pairs(data.kit) do
+                if k.vehicle_uid == p[1] then out[#out + 1] = copy(k) end
+            end
+            return out
+        end,
+        kitInsert = function(p)
+            local key = p[1] .. "/" .. p[2]
+            if data.kit[key] then error("Duplicate entry for key 'PRIMARY'", 0) end
+            data.kit[key] = { vehicle_uid = p[1], item = p[2], standard_qty = p[3], quantity = p[4], damaged = 0,
+                updated_at = p[5] }
+            return 1
+        end,
+        kitSet = function(p)
+            local k = data.kit[p[6] .. "/" .. p[7]]
+            if not k then return 0 end
+            k.quantity, k.damaged, k.counted_name, k.counted_at, k.updated_at = p[1], p[2], p[3], p[4], p[5]
+            return 1
+        end,
+        setEquipmentAt = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            r.equipment_at, r.updated_at = p[1], p[2]
             return 1
         end,
         history = function(p)

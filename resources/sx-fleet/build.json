@@ -5,7 +5,14 @@
   "author": "Skytex",
   "requirements": ["FXServer med OneSync", "oxmysql", "ESX Legacy (es_extended)"],
   "dependencies": ["/onesync", "oxmysql"],
-  "optionalDependencies": ["sx-bifrost", "sx-anpg", "sx-pacetrack", "omik_polititablet", "ox_lib"],
+  "optionalDependencies": [
+    "sx-bifrost",
+    "sx-anpg",
+    "sx-pacetrack",
+    "omik_polititablet",
+    "ox_lib",
+    "ox_target"
+  ],
   "include": [
     "shared/**/*.lua",
     "server/**/*.lua",
