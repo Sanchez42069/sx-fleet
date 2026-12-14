@@ -129,7 +129,9 @@ function Registry.new(app, deps)
             data = { vin = v.vin, unit = v.unit, plate = plate, category = a.category, model = a.model,
                 station = station, space = space } })
         local t = repo.transaction(statements)
-        if not t.ok then return Result.fail("conflict", { details = { reason = "unique_or_db", code = t.err.code } }) end
+        if not t.ok then
+            return Result.fail("conflict", { details = { reason = "unique_or_db", code = t.err.code } })
+        end
         local row = repo.get(v.vehicleUid)
         if not row.ok or not row.data then return Result.fail("internal", { details = { reason = "reload" } }) end
         return Result.ok(row.data)

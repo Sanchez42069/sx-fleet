@@ -277,26 +277,26 @@ local function create(s, args)
 end
 
 local function fleetVehicles(s)
-    local out = {}
+    local list = {}
     for e, v in pairs(s.vehicles) do
-        if v.type then out[#out + 1] = e end
+        if v.type then list[#list + 1] = e end
     end
-    table.sort(out)
-    return out
+    table.sort(list)
+    return list
 end
 
 local function events(s, name, target)
-    local out = {}
+    local list = {}
     for _, ev in ipairs(Mock.takeClientEvents(s, target)) do
-        if ev.name == RES .. ":cl:" .. name then out[#out + 1] = ev.args[1] end
+        if ev.name == RES .. ":cl:" .. name then list[#list + 1] = ev.args[1] end
     end
-    return out
+    return list
 end
 
 local function historyTypes(s)
-    local out = {}
-    for _, h in ipairs(s.db.fleet.history) do out[#out + 1] = h.event_type end
-    return table.concat(out, ",")
+    local list = {}
+    for _, h in ipairs(s.db.fleet.history) do list[#list + 1] = h.event_type end
+    return table.concat(list, ",")
 end
 
 local DAMAGED = { engine = 712.5, body = 650.0, tank = 1000.0, fuel = 41.0, dirt = 6.0, tyres = { 1 }, doors = {},
