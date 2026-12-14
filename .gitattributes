@@ -1,0 +1,27 @@
+# Normaliser tekstfiler til LF i repositoryet
+* text=auto eol=lf
+
+*.lua    text eol=lf
+*.js     text eol=lf
+*.mjs    text eol=lf
+*.json   text eol=lf
+*.html   text eol=lf
+*.css    text eol=lf
+*.md     text eol=lf
+*.sql    text eol=lf
+*.yml    text eol=lf
+
+# Låst reference: behandles som binær (ingen linjeskift-konvertering, ingen diff-støj)
+reference/** -text -diff
+
+# Binære filer
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.ogg  binary
+*.mp3  binary
+*.ytd  binary
+*.yft  binary
+*.ydr  binary
+*.fxap binary

@@ -1,0 +1,54 @@
+# --- Build-output ---
+dist/
+dist-test/
+dist-visual/
+*.zip
+
+# --- Genereret af build (vendoret bridge) – kilden er packages/bridge ---
+resources/*/bridge/
+
+# --- Node.js (kun udviklingsværktøj) ---
+node_modules/
+npm-debug.log*
+.npm/
+
+# --- Testserver: lokale data, cache og hemmeligheder ---
+test-server/server-data/
+test-server/cache/
+test-server/txData/
+test-server/server.cfg
+test-server/*.key
+test-server/docker/data/
+
+# --- Hemmeligheder ---
+.env
+.env.*
+!.env.example
+*.pem
+license_key*
+
+# --- Logs og test-artefakter ---
+*.log
+logs/
+coverage/
+test-results/
+playwright-report/
+
+# --- Editor og OS ---
+.vscode/*
+!.vscode/settings.json.example
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Lokale Lua- og LuaRocks-installationer (fx fra CI eller hererocks)
+/.lua/
+/.luarocks/
+/lua_modules/
+
+# --- Testserver-værktøjer: lokal konfiguration og rapporter ---
+test-server/tools/sx-deploy.env
+sx-inventory*.md
+# Resultatlog fra sx-test-harness på testserveren
+test-server/resources/[[]sx-test]/sx-test-harness/logs/results.jsonl
