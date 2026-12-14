@@ -27,7 +27,8 @@ Repo.SQL = {
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 }
 
----@param opts { db: table, encode: fun(v: any): string, decode: fun(s: string): any }
+-- opts: db (databaseadapter), encode (tabel → JSON), decode (JSON → tabel)
+---@param opts table
 function Repo.new(opts)
     local db, encode, decode = opts.db, opts.encode, opts.decode
     local SQL = Repo.SQL
