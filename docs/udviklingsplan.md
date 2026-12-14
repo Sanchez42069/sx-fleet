@@ -1,7 +1,41 @@
-# Udviklingsplan F0–F14
+# Udviklingsplan
 
 Godkendt 14. december 2026 sammen med produktspecifikation v1.0 og den tekniske arkitektur. De låste originaler
 ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status opdateres her, aldrig i `reference/`.
+
+## Revideret plan (14. december 2026, ADR-0010)
+
+SX Fleet er først og fremmest et flådestyringssystem. Kerneloopet og Garage Creator kommer først, derefter
+administrationsportalen og så indkøb og økonomi. Sekundære funktioner er sat på pause. Multiplayer-tests blokerer
+ikke udviklingen (samles i `docs/fxserver-test/aabne.md`).
+
+### Prioritet 1 – kerneloopet og Garage Creator
+
+| Fase | Indhold | Status |
+| --- | --- | --- |
+| F0–F5 | Fundament, register, garagemotor, nøgler og lås, stand, værksted, udstyr (valgfrit) | Færdig |
+| F5b Nøgleskab og automatisk aflevering | Nøgleskab (S15), parkeringsfelter som roterede rektangler med kontrol af hele grundfladen, retning (forlæns og baglæns), etage, ledig og kompatibel plads, "Ret parkeringen", faktisk position gemmes, nøglen afleveres i skabet | Pull request #7. Parkeringsfelterne (ADR-0011) tilføjes, før den merges |
+| F5c Garage Creator | Visuel editor i spillet: stationer, felter, rækker, kopiering, nummerering, nøgleskabe, computere, værksteds- og bjærgningspunkter, test før gemning, fortryd, JSON. Gemmes uden genstart | Prototype til godkendelse |
+| F5d Første brugbare version | Kerneloopet gennemtestet på testserveren med én spiller, fejlbeskeder, robusthed, installationsvejledning. Udgives som første brugbare version | Efter F5c |
+
+### Prioritet 2 – administrationsportal
+
+| Fase | Indhold |
+| --- | --- |
+| F6 Administrationsportal | Professionel portal: overblik, flåde og køretøjsregister, stationer, historik, indkøb og økonomi (skærme klar til P3). Designet gennemgås og godkendes side for side, før det implementeres |
+
+### Prioritet 3 – indkøb og økonomi
+
+| Fase | Indhold |
+| --- | --- |
+| F7 Økonomi | Budgetter, konti, økonomisk historik, ESX society-konti, afstemning af ukendte betalinger |
+| F8 Indkøb og flådeudvikling | Køb af køretøjer, levering på en ledig plads, tilfældige nummerplader (AB12345, `docs/noter.md`), fordeling mellem stationer, salg og udfasning, administration af køretøjskataloget |
+
+### Vurderes senere (ikke planlagt)
+
+Værksted, materiel, service, bjærgning og avanceret udstyr (eksisterende arbejde bevares), registrering og
+efterlysning, avancerede nøgler, kort og blips, integrationer med SX-produkter, QBCore og Qbox, permanent
+garagemodel (F1b). De tages kun op, når de skaber værdi.
 
 ## Status
 
@@ -9,14 +43,18 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 |---|---|
 | F0 Fundament | Færdig (PR #1, kontrolleret på FXServer 14. december 2026) |
 | F1 Register, stationer og garagemotor | Færdig (PR #2, kontrolleret på FXServer 14. december 2026) |
-| F2 Udlevering og nøgler | Færdig (PR #3, grundforløbet kontrolleret på FXServer med én spiller; test med flere spillere er åbne opgaver i `docs/fxserver-test/f2.md`) |
+| F2 Udlevering og nøgler | Færdig (PR #3, grundforløbet kontrolleret på FXServer med én spiller) |
 | F3 Stand, kilometer og brændstof (enkel) | Færdig (PR #4, kontrolleret på FXServer) |
-| F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer) |
-| F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard) |
-| F5b Nøgleskab og automatisk parkering | Pull request #7 (`feature/f5b-keycabinet`) |
-| F6–F14 | Ikke påbegyndt |
+| F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer). Videre udvikling på pause |
+| F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard). Videre udvikling på pause |
+| F5b Nøgleskab og automatisk aflevering | Pull request #7 (`feature/f5b-keycabinet`) |
+| F5c Garage Creator | Prototype |
 
-## Faser
+## Oprindelig plan (historik)
+
+Tabellen herunder er den godkendte plan fra 14. december 2026 (formiddag). Den er afløst af den reviderede plan
+ovenfor og står kun som historik.
+
 
 | Fase | Formål | Funktionalitet | Afhænger af | Leverancer | Fungerende i FiveM |
 | --- | --- | --- | --- | --- | --- |

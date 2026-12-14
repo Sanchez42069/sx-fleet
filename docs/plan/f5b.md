@@ -1,4 +1,4 @@
-# F5b – Nøgleskab og automatisk parkering (kort fasebeskrivelse)
+# F5b – Nøgleskab og automatisk aflevering (kort fasebeskrivelse)
 
 Mål: den daglige brug er "tag en nøgle, kør, parkér, hæng nøglen på plads". Grundlag: ADR-0008, ADR-0009 og
 simulation S15 (`reference/simulation-s15/`).
@@ -19,6 +19,19 @@ simulation S15 (`reference/simulation-s15/`).
 - Parkeret og forladt i et værkstedsområde = indleveret til værkstedet (arbejdsordre som i F4).
 - Bilen er til rådighed, når den står på en plads eller er frigivet på værkstedet, nøglen hænger i skabet, og den
   ellers er driftsklar. Holder bilen ude i byen, er nøglen ikke synlig, før bilen er bjærget hjem.
+
+**Parkeringsfelter (ADR-0011, tilføjet 14. december 2026)**
+- Hver plads er et roteret rektangel: `coords = { x, y, z, h }`, `size = { w, l }` (standard 2,8 × 5,6 m) og
+  `floor` (højdetolerance, standard 1,5 m). Pladser uden `size` bruger standarden, så kundens config virker.
+- Pladser er ikke tildelt bestemte biler. Alle kompatible, ledige pladser på stationen kan bruges (`categories`).
+- Parkeret, når: alle fire hjørner af modellens grundflade ligger i feltet (`Parking.Tolerance`, standard 0,3 m),
+  retningen afviger højst `Parking.MaxAngle` (standard 15°) fra feltet, forlæns eller baglæns, højden er inden for
+  feltets tolerance, bilen holder stille og er forladt i `Parking.Seconds`, og pladsen er ledig og ikke reserveret.
+- Står bilen stille og forladt i et felt uden at opfylde kravene, får føreren beskeden "Ret parkeringen".
+- Bilens faktiske position og rotation, pladsen og standen gemmes. Bilen flyttes eller rettes aldrig op.
+- Den gamle plads frigives, når bilen forlader den.
+- Sekundære funktioner står ikke i vejen: uden værkstedsområder vises ingen værkstedshandlinger, og Udstyr er
+  slået fra som standard.
 
 **Ved bilen (ox_target, altid)**
 - "Meld fejl": "Kan køre" eller "Kan ikke køre" (spærrer). Udstyr som knapper, hvis modulet Udstyr er slået til.
