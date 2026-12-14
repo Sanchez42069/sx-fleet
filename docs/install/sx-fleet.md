@@ -78,7 +78,6 @@ Hver station har en eller flere udleveringsterminaler (`terminals` i `config/gar
 - **Udlever:** betjenten får køretøjet og nøglen. Bilen låses op. Én udlevering pr. betjent.
 - **Aflever:** bilen skal stå tom ved stationen (`Issue.ReturnDistance`). Kilometertal og stand gemmes, og bilen
   vender tilbage til sin plads.
-- **Overdrag:** til en betjent, der står ved siden af. Historikken hænger sammen.
 - **Værkstedsadgang / Bjærgningsadgang:** mekanikere (og flådeansvarlige) får midlertidig adgang
   (`Keys.TempAccessMinutes`). Det logges.
 

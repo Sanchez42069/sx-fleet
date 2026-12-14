@@ -34,12 +34,11 @@ return {
 
     -- Stationer, pladser, terminaler og garagemotor står i config/garage.lua.
 
-    -- Udlevering: afstand til terminalen, hvor tæt på stationen et køretøj skal være for at blive afleveret,
-    -- og hvor tæt to betjente skal stå ved en overdragelse (meter).
+    -- Udlevering: afstand til terminalen og hvor tæt på stationen et køretøj skal være for at blive
+    -- afleveret (meter).
     Issue = {
         TerminalDistance = 2.5,
         ReturnDistance = 60.0,
-        TransferDistance = 5.0,
     },
 
     -- Virtuelle nøgler og lås. Nøglerne er knyttet til køretøjet, ikke til pladen.

@@ -3,8 +3,8 @@
 --   * Udlevering: én aktiv udlevering pr. køretøj og pr. betjent (databasens unikke nøgler er den varige
 --     beskyttelse). Registrerer betjent, køretøj, tidspunkt, kilometertal og brændstof.
 --   * Aflevering: afslutter udleveringen, tilbagekalder dens nøgle og gemmer kilometertal, stand og historik.
---   * Overdragelse: afslutter udleveringen som "transferred" og opretter en ny med samme kæde (chain_id), så
---     historikken hænger sammen. Nøglen flyttes.
+--   * Ingen overdragelse af udleveringen (projektejerens beslutning 14. december 2026). Adgang for en anden
+--     spiller kommer senere som en særskilt funktion ("Giv nøgler til spiller"), ikke som overdragelse.
 --   * Virtuelle nøgler er knyttet til vehicleUid (aldrig plade eller NetID).
 --   * Adgang: udleveringens fører, patruljens øvrige medlemmer (Keys.PatrolAccess), midlertidig mekaniker- og
 --     bjærgningsadgang (særskilt og logget) og administrator (ACE). Andre har ingen Fleet-adgang, men en fører
@@ -179,14 +179,15 @@ function Issue.new(app, g)
         local issue = svc.active[r.vehicle_uid]
         if not issue then return fail("not_issued") end
         local now = core.clock()
-        local odometer, position = engine.flushTrip(rt)
+        local odometer = engine.flushTrip(rt)
         local fuel = fuelOf(rt)
         local statements = {
             repo.issueEndStatement({ issueId = issue.issue_id, state = how, at = now, by = actor.charId,
                 reason = reason, odometer = odometer, fuel = fuel }),
             repo.grantRevokeSourceStatement(issue.issue_id, now, actor.charId, how),
             repo.setIssueStateStatement(r.vehicle_uid, "parked", now),
-            repo.saveTripStatement(r.vehicle_uid, odometer, position, now),
+            -- Et parkeret køretøj står på sin plads: senest gyldige position nulstilles (NULL).
+            repo.saveTripStatement(r.vehicle_uid, odometer, nil, now),
             history(r.vehicle_uid, issue.issue_id, "vehicle." .. how, actor, { unit = r.unit,
                 holder = issue.holder_name, odometer_m = math.floor(odometer),
                 driven_m = math.floor(odometer - (tonumber(issue.odometer_start_m) or 0)), fuel = fuel,
@@ -234,54 +235,6 @@ function Issue.new(app, g)
     function svc.endIssue(actor, rt, reason)
         if rt.entity and engine.isOccupied(rt) then return fail("occupied") end
         return finish(rt, actor, "ended", reason or "admin")
-    end
-
-    -- Overdragelse --------------------------------------------------------------------------------------
-
-    function svc.transfer(src, rt, target)
-        local actor = svc.actor(src)
-        local issue = svc.active[rt.row.vehicle_uid]
-        if not issue then return fail("not_issued") end
-        if issue.char_id ~= actor.charId then return fail("not_holder") end
-        if target == src then return fail("same_officer") end
-        local targetChar = charOf(target)
-        if not targetChar then return fail("target_unknown") end
-        if svc.byHolder[targetChar] then return fail("target_has_issue") end
-        local d = app.access.Can(target, "vehicle.issue", {})
-        if not d.ok or not d.data.allowed then return fail("target_not_allowed") end
-        local tped = n.GetPlayerPed(target)
-        if not tped or tped == 0 then return fail("target_unknown") end
-        local tx, ty, tz = pos(tped)
-        if playerDist(src, tx, ty, tz) > cfg.Issue.TransferDistance then return fail("target_too_far") end
-        local now = core.clock()
-        local odometer = engine.flushTrip(rt)
-        local fuel = fuelOf(rt)
-        local newId = core.newId()
-        local targetName = nameOf(target)
-        local grantId = core.newId()
-        local t = repo.transaction({
-            repo.issueEndStatement({ issueId = issue.issue_id, state = "transferred", at = now, by = actor.charId,
-                reason = "transfer", odometer = odometer, fuel = fuel }),
-            repo.grantRevokeSourceStatement(issue.issue_id, now, actor.charId, "transferred"),
-            repo.issueInsertStatement({ issueId = newId, chainId = issue.chain_id, previousId = issue.issue_id,
-                vehicleUid = rt.row.vehicle_uid, charId = targetChar, name = targetName, issuedBy = actor.charId,
-                at = now, odometer = odometer, fuel = fuel }),
-            repo.grantInsertStatement({ grantId = grantId, vehicleUid = rt.row.vehicle_uid, charId = targetChar,
-                kind = "issue", sourceId = newId, by = actor.charId, at = now }),
-            history(rt.row.vehicle_uid, newId, "vehicle.transferred", actor, { unit = rt.row.unit,
-                from = issue.holder_name, to = targetName, chain = issue.chain_id, odometer_m = math.floor(odometer) }),
-        })
-        if not t.ok then return fail("conflict_db", { code = t.err.code }) end
-        svc.byHolder[issue.char_id] = nil
-        for id, gr in pairs(svc.grants[rt.row.vehicle_uid] or {}) do
-            if gr.source_id == issue.issue_id then svc.grants[rt.row.vehicle_uid][id] = nil end
-        end
-        local row = { issue_id = newId, chain_id = issue.chain_id, vehicle_uid = rt.row.vehicle_uid,
-            char_id = targetChar, holder_name = targetName, issued_at = now, odometer_start_m = math.floor(odometer) }
-        svc.active[rt.row.vehicle_uid], svc.byHolder[targetChar] = row, row
-        addGrant({ grant_id = grantId, vehicle_uid = rt.row.vehicle_uid, char_id = targetChar, kind = "issue",
-            source_id = newId })
-        return Result.ok({ unit = rt.row.unit, to = targetName, target = target })
     end
 
     -- Mekaniker- og bjærgningsadgang (særskilt, udløber, logget) ----------------------------------------
@@ -345,8 +298,8 @@ function Issue.new(app, g)
         local st = g.stations.get(stationId)
         local charId = charOf(src)
         local mine = svc.byHolder[charId or ""]
-        local can = app.access.Summary(src, { "vehicle.issue", "vehicle.return", "vehicle.transfer",
-            "access.mechanic", "access.tow" }, {})
+        local can = app.access.Summary(src, { "vehicle.issue", "vehicle.return", "access.mechanic", "access.tow" },
+            {})
         can = can.ok and can.data or {}
         local list = {}
         for _, rt in pairs(engine.vehicles) do
@@ -370,33 +323,13 @@ function Issue.new(app, g)
             end
         end
         table.sort(list, function(a, b) return a.unit < b.unit end)
-        local officers = {}
-        if mine then
-            local ped = n.GetPlayerPed(src)
-            local px, py, pz = pos(ped)
-            for _, s in ipairs(n.GetPlayers()) do
-                local other = tonumber(s)
-                if other and other ~= src then
-                    local oped = n.GetPlayerPed(s)
-                    if oped and oped ~= 0 then
-                        local ox, oy, oz = pos(oped)
-                        local oc = charOf(other)
-                        local ok = app.access.Can(other, "vehicle.issue", {})
-                        if dist(px, py, pz, ox, oy, oz) <= cfg.Issue.TransferDistance and oc and not svc.byHolder[oc]
-                            and ok.ok and ok.data.allowed then
-                            officers[#officers + 1] = { id = other, name = nameOf(other) }
-                        end
-                    end
-                end
-            end
-        end
         return { station = { id = stationId, label = st and st.label or stationId }, vehicles = list,
             mine = mine and (function()
                 for _, rt in pairs(engine.vehicles) do
                     if rt.row.vehicle_uid == mine.vehicle_uid then return rt.row.unit end
                 end
             end)() or nil,
-            officers = officers, can = can }
+            can = can }
     end
 
     return svc

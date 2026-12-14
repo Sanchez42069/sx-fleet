@@ -9,7 +9,7 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 |---|---|
 | F0 Fundament | Færdig (PR #1, kontrolleret på FXServer 14. december 2026) |
 | F1 Register, stationer og garagemotor | Færdig (PR #2, kontrolleret på FXServer 14. december 2026) |
-| F2 Udlevering og nøgler | Pull request #3 (`feature/f2-issue-keys`), afventer godkendelse |
+| F2 Udlevering og nøgler | Færdig (PR #3, grundforløbet kontrolleret på FXServer med én spiller; test med flere spillere er åbne opgaver i `docs/fxserver-test/f2.md`) |
 | F3–F14 | Ikke påbegyndt |
 
 ## Faser

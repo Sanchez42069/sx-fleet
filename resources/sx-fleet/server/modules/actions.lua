@@ -23,9 +23,6 @@ return {
         ["vehicle.return"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
             default = OFFICERS,
             desc = "Aflevere et køretøj (egen udlevering eller patruljens)." },
-        ["vehicle.transfer"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
-            default = OFFICERS,
-            desc = "Overdrage egen udlevering til en anden betjent." },
         ["vehicle.lock"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
             default = {},
             desc = "Låse og låse op. Åben handling: Fleet-adgangen til netop det køretøj afgør "

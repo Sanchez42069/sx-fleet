@@ -700,31 +700,46 @@ function TestFleetIssue.testReturnNeedsStationAndEmptyVehicle()
     lu.assertEquals(#activeIssues(s), 1)
 end
 
-function TestFleetIssue.testTransferKeepsChainAndMovesKey()
+function TestFleetIssue.testNoTransferInF2()
     local s = team()
     rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" })
-    local view = rpc(s, 1, "terminal:open").data.view
-    local ids = {}
-    for _, o in ipairs(view.officers) do ids[#ids + 1] = o.id end
-    table.sort(ids)
-    lu.assertEquals(ids, { 3, 4 }, "kun betjente i nærheden uden egen udlevering (ikke civile eller mekanikere)")
-    lu.assertEquals(reason(rpc(s, 1, "vehicle:transfer", { unit = "Bravo 01", target = 2 })), "target_not_allowed")
-    local r = rpc(s, 1, "vehicle:transfer", { unit = "Bravo 01", target = 4 })
-    lu.assertTrue(r.ok, reason(r))
-    local old, new
-    for _, i in pairs(s.db.fleet.issues) do
-        if i.state == "transferred" then old = i elseif i.state == "active" then new = i end
+    lu.assertFalse(Mock.netEvent(s, RES .. ":sv:vehicle:transfer", 1, { v = 1, reqId = rid(), data = {} }),
+        "overdragelse findes ikke i F2")
+    lu.assertNil(rpc(s, 1, "terminal:open").data.view.officers)
+    lu.assertEquals(reason(lock(s, 4, "Bravo 01")), "no_access", "en anden betjent har ingen nøgle")
+end
+
+function TestFleetIssue.testReturnClearsLastPositionSoRestartUsesTheSpace()
+    local s = team()
+    rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" })
+    local rt = rtOf(s, "Bravo 01")
+    s.vehicles[rt.entity].seats[-1] = 101
+    local c = s.coords[rt.entity]
+    for _ = 1, 10 do
+        c.y = c.y + 15
+        Mock.run(s, 500)
     end
-    lu.assertNotNil(old)
-    lu.assertEquals(new.char_id, "char1:ddd")
-    lu.assertEquals(new.chain_id, old.issue_id, "samme kæde")
-    lu.assertEquals(new.previous_issue_id, old.issue_id)
-    lu.assertStrContains(historyTypes(s), "vehicle.transferred")
-    lu.assertEquals(reason(lock(s, 1, "Bravo 01")), "no_access", "Ida har ikke længere nøglen")
-    local l = lock(s, 4, "Bravo 01")
-    lu.assertTrue(l.ok)
-    lu.assertTrue(l.data.locked)
-    lu.assertEquals(reason(rpc(s, 1, "vehicle:issue", { unit = "Bravo 02" })), nil, "Ida kan få en ny bil")
+    Mock.run(s, 61000) -- positionen gemmes undervejs
+    lu.assertNotNil(s.db.fleet.register[rt.row.vehicle_uid].last_position)
+    c.y = c.y - 150 -- tilbage ved stationen
+    Mock.run(s, 500)
+    s.vehicles[rt.entity].seats[-1] = nil
+    lu.assertTrue(rpc(s, 1, "vehicle:return", { unit = "Bravo 01" }).ok)
+    lu.assertNil(s.db.fleet.register[rt.row.vehicle_uid].last_position, "parkeret: ingen gammel position")
+    -- Ny udlevering og genstart før næste gemning: bilen genskabes på sin plads, ikke på den gamle position.
+    Mock.run(s, 1500)
+    rpc(s, 1, "vehicle:issue", { unit = "Bravo 01" })
+    Mock.stop(s, RES)
+    for e in pairs(s.vehicles) do s.vehicles[e], s.coords[e] = nil, nil end
+    s.kvp, s.created = {}, {}
+    boot(s)
+    Mock.run(s, 1500)
+    local ent
+    for _, e in ipairs(s.created) do
+        if s.vehicles[e] and s.vehicles[e].plate == "FL00001" then ent = e end
+    end
+    lu.assertNotNil(ent, "genskabt")
+    lu.assertTrue(math.abs(s.coords[ent].y - SPACES.p01.y) < 1, "på pladsen")
 end
 
 function TestFleetIssue.testPatrolMembersMayUseThePatrolVehicle()

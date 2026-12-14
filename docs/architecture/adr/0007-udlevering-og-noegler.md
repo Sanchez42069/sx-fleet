@@ -1,6 +1,6 @@
 # ADR-0007: Udlevering, aflevering, overdragelse og virtuelle nøgler (F2)
 
-- **Status:** Foreslået (afventer godkendelse af pull request #3)
+- **Status:** Accepteret (projektejeren, 14. december 2026, med ændringen i punkt 2)
 - **Dato:** 2026-12-14
 - **Beslutningstager:** Projektejer
 - **Relaterede:** spec v1.0 afsnit 4 (Udlevering, Nøgler), ADR-0002 (databasevagt), ADR-0005 (integrationer)
@@ -9,11 +9,14 @@
 1. **Udlevering** (`sx_fleet_issues`): én aktiv udlevering pr. køretøj og pr. betjent, håndhævet af unikke nøgler
    på genererede kolonner (varig beskyttelse ud over idempotensvinduet). Rækken gemmer betjent, navn, tidspunkt,
    kilometertal og brændstof ved start og slut.
-2. **Overdragelse** afslutter den aktive udlevering (`transferred`) og opretter en ny i samme transaktion med samme
-   `chain_id` og `previous_issue_id`. Modtageren skal stå højst `Issue.TransferDistance` fra afgiveren, må få
-   udleveret køretøjer og må ikke selv have en udlevering. F2 har ingen accept fra modtageren.
+2. **Ingen overdragelse** (projektejerens beslutning 14. december 2026). F2 dækker kun den grundlæggende
+   arbejdsgang: tag en ledig bil ud, lås, kør, parkér og aflever. Skal en anden spiller have adgang, kommer det
+   senere som en særskilt, enkel funktion (`Giv nøgler til spiller`, fx som target-handling), der kun giver en
+   nøgle og ikke flytter udleveringen eller ansvaret. Kolonnerne `chain_id`, `previous_issue_id` og tilstanden
+   `transferred` står i tabellen, men bruges ikke.
 3. **Aflevering** sker ved stationens terminal, når køretøjet står inden for `Issue.ReturnDistance` af stationen og
-   er tomt. Kilometertal, stand og historik gemmes i én transaktion. Køretøjet fjernes efter plan og indlæses igen
+   er tomt. Kilometertal, stand og historik gemmes i én transaktion, og senest gyldige position nulstilles (et
+   parkeret køretøj står på sin plads). Køretøjet fjernes efter plan og indlæses igen
    på sin plads af garagemotoren. En administrator kan afslutte en udlevering uden køretøjet
    (`sx-fleet:vehicle end`).
 4. **Virtuelle nøgler** (`sx_fleet_access_grants`) er knyttet til `vehicle_uid`. Typer: `issue` (følger
