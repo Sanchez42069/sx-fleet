@@ -143,7 +143,10 @@ function termActions(v, view) {
     if (v.workorder.state === "repaired" && can["vehicle.release"])
       out.push(b("release", "nui.term.release"));
   }
-  if ((v.status === "issued" || v.status === "clarify") && can["vehicle.tow"])
+  if (
+    (v.status === "issued" || v.status === "mine" || v.status === "clarify") &&
+    can["vehicle.tow"]
+  )
     out.push(b("tow", "nui.term.tow_vehicle", "", "btn sec"));
   if ((v.faults || []).length && can["vehicle.fault.clear"] && v.status !== "workshop")
     out.push(b("clear", "nui.term.clear", "", "btn sec"));

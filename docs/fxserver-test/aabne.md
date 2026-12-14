@@ -12,8 +12,9 @@ uvedkommende fører, patruljeadgang, mekaniker- og bjærgningsadgang, andre nøg
 
 | Fase | Punkt | Kontrol |
 |---|---|---|
-| F3 | Ruder og døre, som modellen ikke har, tælles ikke som skader | En uskadt bil (fx Bravo 03) går fra `damaged` til `intact` ved næste måling, når nogen står ved den |
+| F3 | Ruder og døre, som modellen ikke har, tælles ikke som skader | En uskadt bil går fra `damaged` til `intact` ved næste måling, når nogen står ved den. Ikke set i F4-kontrollen (Bravo 03 blev indleveret først) |
 | F3 | Brændstofadapter med et rigtigt brændstofscript | Kræver ox_fuel eller LegacyFuel på serveren |
-| F4 | Reparation genskaber også karrosseriet visuelt (`SetVehicleFixed`) | Se F4-kontrollen |
+| F4 | Reparation fjerner buler visuelt (`SetVehicleFixed`) | Ruder og dæk er bekræftet hele. Buler ikke observeret |
+| F4 | Bjærgning af egen udleveret bil (én spiller, efter rettelsen) | Udlever, kør væk, "Bjærg til værksted" ved terminalen |
 | F4 | Bjærgning med en mekaniker uden admin | Kræver en spiller mere |
 | F4 | Frigivelse i Realistisk afvises for mekaniker | Kræver `Profile = "realistic"` og en mekaniker uden admin |
