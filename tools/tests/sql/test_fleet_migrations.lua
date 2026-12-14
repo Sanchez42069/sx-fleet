@@ -17,8 +17,11 @@ local function each(fn)
     end
 end
 
+-- ULID: CHAR(26) ascii_bin. VARCHAR(26) ascii_bin er tilladt for kolonner, som en genereret kolonne bygger på
+-- (MariaDB tillader ikke CHAR i genererede kolonner, sx_fleet_issues.vehicle_uid).
 local function isUlid(def)
     return def:find("^CHAR%(26%) CHARACTER SET ascii COLLATE ascii_bin") ~= nil
+        or def:find("^VARCHAR%(26%) CHARACTER SET ascii COLLATE ascii_bin") ~= nil
 end
 
 local TestMigrations = {}

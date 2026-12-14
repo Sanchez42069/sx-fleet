@@ -7,15 +7,16 @@
 --     kind: issue (udleveringens fører), mechanic og tow (midlertidig, udløber), admin. Tilbagekaldes, aldrig
 --     slettes.
 --   * sx_fleet_register.odometer_m: Fleets egen kilometertæller i meter (F2: grundlæggende, F3 udvider).
---   * De genererede kolonner bruger CASE uden ELSE: et NULL-literal i IF() gør på MariaDB udtrykket afhængigt af
---     forbindelsens tegnsæt (fejl 1901) for ascii-kolonnen vehicle_uid.
+--   * De genererede kolonner bygger kun på VARCHAR-kolonner (MariaDB, se vehicle_uid).
 --   * sx_fleet_register.last_position: senest gyldige position for udleverede køretøjer (genskabelse).
 
 CREATE TABLE IF NOT EXISTS sx_fleet_issues (
     issue_id          CHAR(26)         CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     chain_id          CHAR(26)         CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     previous_issue_id CHAR(26)         CHARACTER SET ascii COLLATE ascii_bin NULL,
-    vehicle_uid       CHAR(26)         CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    -- VARCHAR, ikke CHAR: MariaDB tillader ikke CHAR-kolonner i genererede kolonner (læsningen afhænger af
+    -- sql_mode PAD_CHAR_TO_FULL_LENGTH, fejl 1901). Værdien er stadig et ULID på 26 tegn.
+    vehicle_uid       VARCHAR(26)      CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     char_id           VARCHAR(64)      NOT NULL,
     holder_name       VARCHAR(96)      NULL,
     state             ENUM('active','returned','transferred','ended') NOT NULL DEFAULT 'active',
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS sx_fleet_issues (
     ended_reason      VARCHAR(32)      NULL,
     odometer_end_m    BIGINT UNSIGNED  NULL,
     fuel_end          DECIMAL(5,1)     NULL,
-    active_vehicle    CHAR(26)         CHARACTER SET ascii COLLATE ascii_bin
+    active_vehicle    VARCHAR(26)      CHARACTER SET ascii COLLATE ascii_bin
         GENERATED ALWAYS AS (CASE WHEN state = 'active' THEN vehicle_uid END) STORED,
     active_holder     VARCHAR(64)
         GENERATED ALWAYS AS (CASE WHEN state = 'active' THEN char_id END) STORED,
