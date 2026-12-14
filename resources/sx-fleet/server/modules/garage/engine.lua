@@ -76,6 +76,15 @@ function Engine.validSample(s)
     return out
 end
 
+---Modellens grundflade fra ejeren { w, l } i meter (parkeringskontrollen), ellers nil.
+function Engine.validSize(s)
+    if type(s) ~= "table" then return nil end
+    local w, l = s.w, s.l
+    if type(w) ~= "number" or type(l) ~= "number" or w ~= w or l ~= l then return nil end
+    if w < 0.3 or w > 6 or l < 0.8 or l > 25 then return nil end
+    return { w = w, l = l }
+end
+
 ---Fysisk tilstand ud fra en måling: "destroyed", "damaged" eller "intact".
 function Engine.physicalOf(s, c)
     if s.engine <= c.DestroyedEngine then return "destroyed" end
@@ -535,11 +544,12 @@ function Engine.new(o)
         return true
     end
 
-    function e.onSample(src, netId, token, sample)
+    function e.onSample(src, netId, token, sample, size)
         local rt = resolve(src, netId, token)
         if not rt or not rt.applied then return false end
         local clean = Engine.validSample(sample)
         if not clean then return false end
+        rt.size = Engine.validSize(size) or rt.size
         rt.sample = clean
         rt.sampleAt = o.clock()
         -- Fysisk tilstand: kun fra ejerens målinger. Ødelagt kræver to målinger i træk.
@@ -639,12 +649,12 @@ function Engine.new(o)
         return rebound, unclear
     end
 
-    ---Hvor køretøjet skal stå: udleverede på senest gyldige position (ellers hjemmepladsen), parkerede på pladsen.
+    ---Hvor køretøjet skal stå: på senest gyldige position, også på en plads (bilen står, hvor den blev parkeret,
+    ---F5b). Uden position: på pladsen.
     ---@return { coords: table }?
     function e.anchor(rt)
         local p = rt.row.last_position
-        local roaming = rt.row.issue_state == "issued" or (rt.row.car_state or "space") ~= "space"
-        if roaming and type(p) == "table" and tonumber(p.x) then
+        if type(p) == "table" and tonumber(p.x) then
             return { coords = { x = tonumber(p.x), y = tonumber(p.y), z = tonumber(p.z) or 0, h = tonumber(p.h) or 0 } }
         end
         return o.stations.space(rt.row.station, rt.row.space)

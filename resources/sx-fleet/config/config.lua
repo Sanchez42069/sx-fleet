@@ -39,12 +39,19 @@ return {
         TerminalDistance = 2.5,
     },
 
-    -- Automatisk parkering: en udleveret bil, der står stille og forladt i Seconds sekunder inden for Radius
-    -- meter af en ledig Fleet-plads, er parkeret. LeaveDistance: så langt fra pladsen er bilen "ude" (meter).
+    -- Automatisk aflevering: en udleveret bil, der står stille og forladt i Seconds sekunder, er parkeret, når hele
+    -- dens grundflade ligger i en ledig plads (Tolerance meter), og retningen afviger højst MaxAngle grader
+    -- (forlæns eller baglæns). Pladser uden size i garage.lua er SpaceWidth × SpaceLength meter, og uden
+    -- heightTolerance gælder HeightTolerance (meter, etagen). LeaveMargin: bilen har forladt pladsen, når
+    -- midtpunktet er så langt uden for feltet (meter).
     Parking = {
         Seconds = 5,
-        Radius = 2.5,
-        LeaveDistance = 6.0,
+        Tolerance = 0.3,
+        MaxAngle = 15,
+        SpaceWidth = 2.8,
+        SpaceLength = 5.6,
+        HeightTolerance = 1.5,
+        LeaveMargin = 1.0,
     },
 
     -- Brændstof: "auto" (ox_fuel eller LegacyFuel, hvis de kører, ellers GTA), "gta", "ox_fuel" eller

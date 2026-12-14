@@ -46,6 +46,11 @@ function Target.start(app)
         if app.notify then app.notify.Show({ text = text, type = kind or "info" }) end
     end
 
+    -- Bilen står i et parkeringsfelt, men ikke korrekt (F5b).
+    n.RegisterNetEvent(res .. ":cl:issue:hint", function(p)
+        if type(p) == "table" and p.key == "park_fix" then notify(app:t("nui.park.fix"), "error") end
+    end)
+
     local function errorText(reply)
         local d = reply.err and reply.err.details or {}
         local reason = d.reason or (reply.err and reply.err.code) or "unknown"

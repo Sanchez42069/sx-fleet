@@ -357,5 +357,50 @@ function TestFleetFuel.testMissingWindowsAndDoorsAreNotDamage()
     lu.assertEquals(windows, { 0 })
 end
 
+-- Parkeringsfelter (F5b, ADR-0011) ---------------------------------------------------------------------------
+local Parking = dofile(BASE .. "server/modules/parking.lua")
+local TestFleetParking = {}
+local RULES = { Tolerance = 0.3, MaxAngle = 15 }
+local FIELD = { x = 10, y = 20, z = 30, h = 90, w = 2.8, l = 5.6, ht = 1.5 } -- vender mod vest
+local function car(dx, dy, h, dz, w, l)
+    return { x = 10 + (dx or 0), y = 20 + (dy or 0), z = 30.6 + (dz or 0), h = h or 90, w = w or 2.0, l = l or 5.0 }
+end
+
+function TestFleetParking.testStraightCarInTheFieldIsParkedForwardsAndBackwards()
+    lu.assertTrue((Parking.check(car(), FIELD, RULES)))
+    lu.assertTrue((Parking.check(car(0, 0, 270), FIELD, RULES)), "baglæns")
+    lu.assertTrue((Parking.check(car(0.2, -0.1, 100), FIELD, RULES)), "lidt skævt inden for tolerancen")
+end
+
+function TestFleetParking.testTheWholeFootprintMustBeInside()
+    -- Feltets bredde ligger langs nord-syd (h = 90). Midtpunktet er inde, men bilen står ud over kanten.
+    local ok, why, touched = Parking.check(car(0, 1.2), FIELD, RULES)
+    lu.assertEquals({ ok, why, touched }, { false, "outside", true })
+    ok, why, touched = Parking.check(car(0, 2.0), FIELD, RULES)
+    lu.assertEquals({ ok, touched }, { false, true }, "på tværs af to båse")
+    ok, why, touched = Parking.check(car(30, 0), FIELD, RULES)
+    lu.assertEquals({ ok, touched }, { false, false }, "langt væk: ingen besked")
+    lu.assertFalse((Parking.check(car(0, 0, 90, 0, 2.3, 6.3), FIELD, RULES)), "for lang til feltet")
+end
+
+function TestFleetParking.testAngleAndFloor()
+    local ok, why = Parking.check(car(0, 0, 130, 0, 0.9, 2.2), FIELD, RULES)
+    lu.assertEquals({ ok, why }, { false, "angle" }, "en motorcykel på tværs")
+    lu.assertFalse((Parking.check(car(0, 0, 112), FIELD, RULES)), "en bil 22 grader skævt")
+    local _, why2, touched = Parking.check(car(0, 0, 90, -3.6), FIELD, RULES)
+    lu.assertEquals({ why2, touched }, { "floor", false }, "etagen under")
+    lu.assertEquals(Parking.angleOff(359, 181), 2)
+    lu.assertEquals(Parking.angleOff(10, 100), 90)
+end
+
+function TestFleetParking.testFieldDefaults()
+    local defaults = { SpaceWidth = 2.8, SpaceLength = 5.6, HeightTolerance = 1.5 }
+    local f = Parking.field({ coords = { x = 1, y = 2, z = 3 } }, defaults)
+    lu.assertEquals({ f.h, f.w, f.l, f.ht }, { 0, 2.8, 5.6, 1.5 })
+    f = Parking.field({ coords = { x = 1, y = 2, z = 3, h = 45 }, size = { w = 3, l = 7 }, heightTolerance = 1 },
+        defaults)
+    lu.assertEquals({ f.h, f.w, f.l, f.ht }, { 45, 3, 7, 1 })
+end
+
 return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard,
-    TestFleetRegister = TestFleetRegister, TestFleetFuel = TestFleetFuel }
+    TestFleetRegister = TestFleetRegister, TestFleetFuel = TestFleetFuel, TestFleetParking = TestFleetParking }

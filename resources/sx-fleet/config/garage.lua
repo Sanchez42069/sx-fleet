@@ -1,7 +1,7 @@
 -- sx-fleet – stationer, pladser og garagemotor. Åben fil: du må ændre værdierne. Den bevares ved opdateringer
 -- (ADR-0006). Kun serveren læser filen. Ændringer gælder efter `restart sx-fleet`.
--- Koordinaterne kan findes i spillet med /fleetpos (kræver sx-fleet.admin). Senere kan stationer også
--- oprettes med placeringsværktøjet (F12).
+-- Koordinaterne kan findes i spillet med /fleetpos (kræver sx-fleet.admin). Fra F5c kan stationer også
+-- oprettes med Garage Creator i spillet.
 
 return {
     -- Garagemodel:
@@ -27,7 +27,9 @@ return {
     SpaceClearance = 2.5,
 
     -- Stationer. Nøglen er stationens id (små bogstaver, tal og _). Navne er fiktive.
-    -- Hver plads: id (unik på stationen), coords = { x, y, z, h } og valgfri categories (tilladte kategorier).
+    -- Hver plads er et parkeringsfelt: id (unik på stationen), coords = { x, y, z, h } (midten af feltet på jorden,
+    --   h = retning), valgfri size = { w, l } (meter), heightTolerance (meter) og categories (tilladte kategorier).
+    --   Pladser er ikke tildelt bestemte biler: alle kompatible, ledige pladser kan bruges.
     -- cabinet: nøgleskabet { x, y, z, hooks } (ox_target ved punktet). hooks = antal kroge.
     -- workshops: værkstedsområder { id, x, y, z, radius } (meter). Står bilen i området, kan mekanikeren arbejde
     --   på den via ox_target på bilen. Placér midtpunktet med /fleetpos.

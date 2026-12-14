@@ -46,6 +46,11 @@ Stations.schema = { type = "table", fields = {
         spaces = { type = "array", default = {}, of = { type = "table", fields = {
             id = { type = "string", min = 1, max = 32 },
             coords = coords,
+            -- Parkeringsfeltet (F5b): bredde og længde i meter. Uden size gælder Parking.SpaceWidth/SpaceLength.
+            size = { type = "table", optional = true, fields = {
+                w = { type = "number", min = 0.8, max = 6.0 }, l = { type = "number", min = 1.5, max = 15.0 },
+            } },
+            heightTolerance = { type = "number", optional = true, min = 0.3, max = 5.0 },
             categories = { type = "array", optional = true, of = { type = "string", min = 1, max = 32 } },
         } } },
     } } },

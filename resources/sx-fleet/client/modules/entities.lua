@@ -71,12 +71,24 @@ function Entities.start(app)
 
     local function key(s) return n.json.encode(s) end
 
+    -- Modellens grundflade (bredde og længde i meter) til parkeringskontrollen (F5b). Kun klienten kender den.
+    local sizes = {}
+    local function sizeOf(veh)
+        local model = n.GetEntityModel(veh)
+        if sizes[model] == nil and n.GetModelDimensions then
+            local lo, hi = n.GetModelDimensions(model)
+            sizes[model] = lo and hi and { w = round(hi.x - lo.x), l = round(hi.y - lo.y) } or false
+        end
+        return sizes[model] or nil
+    end
+
     local function send(netId, w, veh)
         local s = sample(veh)
         local k = key(s)
         if k == w.last then return end
         w.last = k
-        n.TriggerServerEvent(res .. ":sv:garage:sample", { netId = netId, token = w.token, condition = s })
+        n.TriggerServerEvent(res .. ":sv:garage:sample", { netId = netId, token = w.token, condition = s,
+            size = sizeOf(veh) })
     end
 
     local function loop()

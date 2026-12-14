@@ -4,8 +4,10 @@
 
 - Nøgleskabet erstatter terminalen (ox_target på skabet, design fra simulation S15). Kun ledige biler hænger. Tag,
   aflever og flyt nøgler. Hover viser model, nummerplade og plads. Nøglelyd ved hver handling.
-- Automatisk parkering: bilen står stille og forladt på en ledig plads, som bliver dens plads. Bilen bliver
-  stående. Parkering i værkstedsområdet er indlevering.
+- Automatisk aflevering med parkeringsfelter (roterede rektangler, ADR-0011): hele bilen skal stå i en ledig,
+  kompatibel plads på rette etage, lige eller baglæns, stille og forladt. Ellers "Ret parkeringen". Bilen bliver
+  stående, hvor den er, og den faktiske position og retning gemmes. Pladser er ikke fast tildelt. Parkering i
+  værkstedsområdet er indlevering.
 - Ved bilen: kun "Meld fejl" (Kan køre / Kan ikke køre). Værkstedshandlinger på target i værkstedsområdet.
   "Bjærg til værksted" på bilen ude i byen.
 - Portalen: tilbagekald en glemt nøgle (`issue.revoke`).

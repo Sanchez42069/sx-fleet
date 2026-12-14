@@ -70,6 +70,13 @@ sx-fleet:vehicle clarify FL00001 remove    # slet det fundne køretøj, flådek�
 sx-fleet:vehicle clarify FL00001 release   # intet findes længere
 ```
 
+## Parkeringsfelter (F5b)
+
+Hver plads i `config/garage.lua` er et felt: midten på jorden (`coords = { x, y, z, h }`, h = retning), valgfri
+`size = { w, l }` (standard `Parking.SpaceWidth` × `Parking.SpaceLength`, 2,8 × 5,6 m) og `heightTolerance`
+(standard 1,5 m, så felter på forskellige etager ikke blandes sammen). `categories` begrænser, hvilke køretøjer der
+må stå på pladsen. Fra F5c oprettes og justeres felterne i spillet med Garage Creator.
+
 ## Udlevering, aflevering og nøgler (F2)
 
 Hver station har ét nøgleskab (`cabinet = { x, y, z, hooks }` i `config/garage.lua`, standard 20 kroge). Uden
@@ -77,8 +84,10 @@ Hver station har ét nøgleskab (`cabinet = { x, y, z, hooks }` i `config/garage
 
 - Kun nøgler til ledige biler hænger i skabet. Hover viser model, nummerplade og plads.
 - **Tag en nøgle:** tryk på den. Bilen er udleveret til dig og låst op. Én nøgle pr. betjent.
-- **Parkér:** stil bilen stille på en ledig Fleet-plads og gå fra den (`Parking.Seconds`, `Parking.Radius`). Pladsen
-  bliver bilens plads. At køre igennem tæller ikke.
+- **Parkér:** stil bilen lige i en ledig, kompatibel plads og gå fra den. Efter `Parking.Seconds` er den parkeret,
+  hvis hele bilen står i feltet (`Parking.Tolerance`), og retningen passer (`Parking.MaxAngle`, forlæns eller
+  baglæns). Står den skævt eller ud over kanten, står der "Ret parkeringen". Bilen bliver stående, hvor den er.
+  Pladsen er ikke fast: bilen bruger den plads, den sidst blev parkeret på. At køre igennem tæller ikke.
 - **Aflever nøglen:** tryk på en tom krog. Bilen er ledig igen, når den er parkeret og nøglen hænger. En ubrugt
   nøgle kan afleveres med det samme.
 - **Flyt nøgler:** træk en nøgle til en anden krog (byt med en anden nøgle).

@@ -294,6 +294,7 @@
   "nui.term.err.unknown_vehicle": "Køretøjet hører ikke til denne station.",
   "nui.term.err.forbidden": "Du har ikke rettighed til handlingen.",
   "nui.lock.locked": "{unit} er låst.",
+  "nui.park.fix": "Ret parkeringen.",
   "nui.lock.unlocked": "{unit} er låst op.",
   "nui.lock.denied": "Du har ingen nøgle til køretøjet.",
   "garage.cmd.end_failed": "Udleveringen blev ikke afsluttet: {reason}",

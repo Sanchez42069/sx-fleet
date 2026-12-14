@@ -22,7 +22,9 @@ simulation S15 (`reference/simulation-s15/`).
 
 **Parkeringsfelter (ADR-0011, tilføjet 14. december 2026)**
 - Hver plads er et roteret rektangel: `coords = { x, y, z, h }`, `size = { w, l }` (standard 2,8 × 5,6 m) og
-  `floor` (højdetolerance, standard 1,5 m). Pladser uden `size` bruger standarden, så kundens config virker.
+  `heightTolerance` (standard 1,5 m). Pladser uden `size` bruger standarden, så kundens config virker.
+- Modellens grundflade måles af bilens netværksejer (`GetModelDimensions`) og sendes med standmålingerne. Indtil
+  da regnes med 2,0 × 5,0 m.
 - Pladser er ikke tildelt bestemte biler. Alle kompatible, ledige pladser på stationen kan bruges (`categories`).
 - Parkeret, når: alle fire hjørner af modellens grundflade ligger i feltet (`Parking.Tolerance`, standard 0,3 m),
   retningen afviger højst `Parking.MaxAngle` (standard 15°) fra feltet, forlæns eller baglæns, højden er inden for

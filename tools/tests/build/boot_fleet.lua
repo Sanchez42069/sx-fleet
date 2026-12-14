@@ -250,6 +250,7 @@ local function world(opts)
         s.deleted[#s.deleted + 1] = e
         s.removedQueue[#s.removedQueue + 1] = e -- FXServer sender entityRemoved lidt senere
     end
+    function G.GetEntityHeading(e) return s.vehicles[e] and s.vehicles[e].heading or 0.0 end
     function G.SetVehicleNumberPlateText(e, p) if s.vehicles[e] then s.vehicles[e].plate = p end end
     function G.SetVehicleDoorsLocked(e, l) if s.vehicles[e] then s.vehicles[e].locked = l end end
     if opts.garage then s.saved[RES .. "/config/garage.lua"] = opts.garage end
@@ -653,6 +654,7 @@ local function parkAt(s, unit, point, ms)
     local ent = rt.entity
     s.vehicles[ent].seats[-1] = 101
     s.coords[ent] = { x = point.x, y = point.y, z = point.z }
+    if point.h then s.vehicles[ent].heading = point.h end
     Mock.run(s, 1500)
     s.vehicles[ent].seats[-1] = nil
     Mock.run(s, ms or 7000)
@@ -744,6 +746,49 @@ function TestFleetIssue.testParkingOnAFreeSpaceAndKeyReturnAreSeparate()
     lu.assertEquals(s.db.fleet.register[rt.row.vehicle_uid].cab_hook, 7)
     lu.assertStrContains(historyTypes(s), "vehicle.returned")
     for _, gr in pairs(s.db.fleet.grants) do lu.assertNotNil(gr.revoked_at, "nøglen er tilbagekaldt") end
+end
+
+function TestFleetIssue.testParkingNeedsTheWholeCarStraightInTheFieldAndKeepsItsPosition()
+    local s = team()
+    lu.assertTrue(take(s, 1, "Bravo 01").ok)
+    local rt = driveAway(s, "Bravo 01")
+    Mock.run(s, 1500)
+    events(s, "issue:hint", 1)
+    -- Skævt (40 grader): ikke parkeret, føreren får besked.
+    parkAt(s, "Bravo 01", { x = SPACE3.x, y = SPACE3.y, z = SPACE3.z, h = 130.0 })
+    lu.assertEquals(rt.row.car_state, "away", "skævt parkeret tæller ikke")
+    local hints = events(s, "issue:hint", 1)
+    lu.assertEquals(#hints, 1, "Ret parkeringen")
+    lu.assertEquals(hints[1].key, "park_fix")
+    -- Midtpunktet i feltet, men bilen står ud over kanten (p03 vender mod vest, så feltets bredde er nord-syd).
+    parkAt(s, "Bravo 01", { x = SPACE3.x, y = SPACE3.y + 1.2, z = SPACE3.z, h = 90.0 })
+    lu.assertEquals(rt.row.car_state, "away", "midtpunktet er ikke nok")
+    lu.assertEquals(#events(s, "issue:hint", 1), 1)
+    -- Forkert etage (fx kælderen under feltet): ikke parkeret og ingen besked.
+    parkAt(s, "Bravo 01", { x = SPACE3.x, y = SPACE3.y, z = SPACE3.z - 4.0, h = 90.0 })
+    lu.assertEquals(rt.row.car_state, "away")
+    lu.assertEquals(#events(s, "issue:hint", 1), 0)
+    -- Baglæns og lidt skævt inden for tolerancen: parkeret, og bilen bliver stående præcis hvor den er.
+    local spot = { x = SPACE3.x + 0.2, y = SPACE3.y - 0.1, z = SPACE3.z, h = 275.0 }
+    parkAt(s, "Bravo 01", spot)
+    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "space", "p03" })
+    lu.assertEquals({ s.coords[rt.entity].x, s.coords[rt.entity].y }, { spot.x, spot.y }, "ingen teleport")
+    local p = rt.row.last_position
+    lu.assertEquals({ p.x, p.y, p.h }, { spot.x, spot.y, 275.0 }, "faktisk position og retning gemmes")
+    lu.assertTrue(giveBack(s, 1).ok)
+    lu.assertEquals(rt.row.last_position.h, 275.0, "positionen bevares, når nøglen afleveres")
+    local anchor = assert(engine(s).anchor(rt))
+    lu.assertEquals(anchor.coords.x, spot.x, "genskabes, hvor den blev parkeret")
+end
+
+function TestFleetIssue.testParkingInATakenSpaceDoesNotCount()
+    local s = team()
+    lu.assertTrue(take(s, 1, "Bravo 01").ok)
+    local rt = driveAway(s, "Bravo 01")
+    Mock.run(s, 1500)
+    -- p02 er Bravo 02's plads, og Bravo 02 står der.
+    parkAt(s, "Bravo 01", { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z, h = 90.0 })
+    lu.assertEquals(rt.row.car_state, "away", "optaget plads")
 end
 
 function TestFleetIssue.testKeyCanBeReturnedUnusedAndCarAwayHidesTheKey()

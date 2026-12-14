@@ -294,6 +294,7 @@
   "nui.term.err.unknown_vehicle": "The vehicle does not belong to this station.",
   "nui.term.err.forbidden": "You do not have permission for the action.",
   "nui.lock.locked": "{unit} is locked.",
+  "nui.park.fix": "Straighten your parking.",
   "nui.lock.unlocked": "{unit} is unlocked.",
   "nui.lock.denied": "You do not have a key to the vehicle.",
   "garage.cmd.end_failed": "The issue was not ended: {reason}",

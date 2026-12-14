@@ -15,6 +15,10 @@
 
 local Result = require("packages.bridge.core.server.result")
 local Patrols = require("server.modules.issue.patrols")
+local Parking = require("server.modules.parking")
+
+-- Grundflade, når ejeren endnu ikke har sendt modellens mål (meter).
+local DEFAULT_SIZE = { w = 2.0, l = 5.0 }
 
 local Issue = {}
 
@@ -197,6 +201,8 @@ function Issue.new(app, g)
         local odometer, position = engine.flushTrip(rt)
         position = position or r.last_position
         local onSpace = (r.car_state or "space") == "space"
+        local keepAt = position
+        if onSpace and r.last_position == nil then keepAt = nil end
         local fuel = fuelOf(rt)
         local driven = math.floor(odometer - (tonumber(issue.odometer_start_m) or 0))
         local statements = {
@@ -204,9 +210,9 @@ function Issue.new(app, g)
                 reason = reason, odometer = odometer, fuel = fuel }),
             repo.grantRevokeSourceStatement(issue.issue_id, now, actor.charId, how),
             repo.setIssueStateStatement(r.vehicle_uid, "parked", now),
-            -- Står bilen på sin plads, nulstilles senest gyldige position (NULL). Ellers bliver den stående,
-            -- hvor den er (værkstedsområdet eller ude), og positionen gemmes.
-            repo.saveTripStatement(r.vehicle_uid, odometer, onSpace and nil or position, now),
+            -- Bilen bliver stående, hvor den er, og positionen gemmes. Står den på pladsen uden at være flyttet,
+            -- er positionen NULL (pladsens egen).
+            repo.saveTripStatement(r.vehicle_uid, odometer, keepAt, now),
             history(r.vehicle_uid, issue.issue_id, "vehicle." .. how, actor, { unit = r.unit,
                 holder = issue.holder_name, odometer_m = math.floor(odometer), driven_m = driven, fuel = fuel,
                 reason = reason }),
@@ -221,7 +227,7 @@ function Issue.new(app, g)
                 if gr.source_id == issue.issue_id then svc.grants[r.vehicle_uid][id] = nil end
             end
             r.issue_state = "parked"
-            r.last_position = (not onSpace) and position or nil
+            r.last_position = keepAt
             rt.trip = nil
             r.odometer_m = math.floor(odometer)
         end
@@ -417,26 +423,45 @@ function Issue.new(app, g)
         return math.sqrt((tonumber(v.x) or 0) ^ 2 + (tonumber(v.y) or 0) ^ 2 + (tonumber(v.z) or 0) ^ 2)
     end
 
-    ---En ledig Fleet-plads ved punktet: ingen bil står på den. Returnerer (station, plads, reserveret af).
-    local function freeSpaceAt(rt, x, y, z)
-        local radius = cfg.Parking.Radius
-        for id, st in pairs(g.stations.all()) do
-            for _, sp in ipairs(st.spaces or {}) do
-                local c = sp.coords
-                if c and dist(x, y, z, c.x, c.y, c.z) <= radius and g.stations.spaceAllows(sp, rt.row.category) then
-                    local holder
-                    for _, other in pairs(engine.vehicles) do
-                        if other ~= rt and other.row.archived_at == nil and other.row.station == id
-                            and other.row.space == sp.id then
-                            holder = other
-                        end
-                    end
-                    if not holder or carState(holder) ~= "space" then return id, sp.id, holder end
-                    return nil
-                end
+    local function heading(entity)
+        return n.GetEntityHeading and tonumber(n.GetEntityHeading(entity)) or 0
+    end
+
+    ---Den bil, hvis aktuelle plads er denne (en anden end rt).
+    local function holderOf(rt, stationId, spaceId)
+        for _, other in pairs(engine.vehicles) do
+            if other ~= rt and other.row.archived_at == nil and other.row.station == stationId
+                and other.row.space == spaceId then
+                return other
             end
         end
         return nil
+    end
+
+    ---Det felt, bilen er parkeret korrekt i (ADR-0011). Returnerer (station, plads, reserveret af) eller
+    ---(nil, årsag), hvor årsagen er sat, når bilen står i et felt uden at være parkeret korrekt.
+    local function fieldAt(rt, x, y, z)
+        local size = rt.size or DEFAULT_SIZE
+        local car = { x = x, y = y, z = z, h = heading(rt.entity), w = size.w, l = size.l }
+        local reason
+        for id, st in pairs(g.stations.all()) do
+            for _, sp in ipairs(st.spaces or {}) do
+                local ok, why, touched = Parking.check(car, Parking.field(sp, cfg.Parking), cfg.Parking)
+                if ok and not g.stations.spaceAllows(sp, rt.row.category) then ok, why = false, "category" end
+                local holder = ok and holderOf(rt, id, sp.id) or nil
+                if holder and carState(holder) == "space" then ok, why = false, "taken" end
+                if ok then return id, sp.id, holder end
+                if touched then reason = reason or why end
+            end
+        end
+        return nil, reason
+    end
+
+    ---Bilen står i et felt, men er ikke parkeret korrekt: en enkel besked til spilleren ved bilen.
+    local function hint(rt, x, y, z)
+        local owner = n.NetworkGetEntityOwner and n.NetworkGetEntityOwner(rt.entity)
+        if type(owner) ~= "number" or owner <= 0 or playerDist(owner, x, y, z) > 30 then return end
+        n.TriggerClientEvent(app.resource .. ":cl:issue:hint", owner, { key = "park_fix" })
     end
 
     local function holderActor(rt)
@@ -446,7 +471,7 @@ function Issue.new(app, g)
 
     ---Bilen står stille og forladt på en ledig plads: pladsen bliver bilens plads. Er pladsen reserveret af en bil,
     ---der ikke står på den, bytter de reservation.
-    local function park(rt, stationId, spaceId, reservedBy)
+    local function park(rt, stationId, spaceId, reservedBy, position)
         local r, now = rt.row, core.clock()
         local odometer = engine.flushTrip(rt)
         local oldStation, oldSpace = r.station, r.space
@@ -455,12 +480,14 @@ function Issue.new(app, g)
             statements[#statements + 1] = repo.setPlaceStatement(reservedBy.row.vehicle_uid,
                 carState(reservedBy), reservedBy.row.station, nil, reservedBy.row.last_position, now)
         end
-        statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "space", stationId, spaceId, nil, now)
+        -- Bilen bliver stående: den faktiske position og retning gemmes (ingen teleport, ingen opretning).
+        statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "space", stationId, spaceId, position,
+            now)
         if reservedBy then
             statements[#statements + 1] = repo.setPlaceStatement(reservedBy.row.vehicle_uid,
                 carState(reservedBy), oldStation, oldSpace, reservedBy.row.last_position, now)
         end
-        statements[#statements + 1] = repo.saveTripStatement(r.vehicle_uid, odometer, nil, now)
+        statements[#statements + 1] = repo.saveTripStatement(r.vehicle_uid, odometer, position, now)
         if rt.sample then
             statements[#statements + 1] = repo.saveConditionStatement(r.vehicle_uid, engine.bestCondition(rt), now)
         end
@@ -471,9 +498,9 @@ function Issue.new(app, g)
         local t = repo.transaction(statements)
         if not t.ok then return false end
         engine.markSaved(rt)
-        r.car_state, r.station, r.space, r.last_position = "space", stationId, spaceId, nil
+        r.car_state, r.station, r.space, r.last_position = "space", stationId, spaceId, position
         r.odometer_m = math.floor(odometer)
-        if rt.trip then rt.trip.position = nil end
+        if rt.trip then rt.trip.position = position end
         if reservedBy then reservedBy.row.station, reservedBy.row.space = oldStation, oldSpace end
         return true
     end
@@ -500,8 +527,11 @@ function Issue.new(app, g)
                 local x, y, z = pos(rt.entity)
                 local where = carState(rt)
                 if where == "space" then
+                    -- Den gamle plads frigives, når bilen forlader feltet.
                     local sp = g.stations.space(r.station, r.space)
-                    if not sp or dist(x, y, z, sp.coords.x, sp.coords.y, sp.coords.z) > cfg.Parking.LeaveDistance then
+                    local f = sp and Parking.field(sp, cfg.Parking)
+                    if not f or math.abs(z - f.z) > f.ht + 1.0
+                        or not Parking.inside(f, x, y, cfg.Parking.LeaveMargin) then
                         setPlace(rt, "away", here(rt, x, y, z))
                         still[uid] = nil
                     end
@@ -515,9 +545,12 @@ function Issue.new(app, g)
                             still[uid] = { at = now, x = x, y = y, z = z }
                         elseif not s.done and now - s.at >= wait then
                             s.done = true
-                            local stationId, spaceId, reservedBy = freeSpaceAt(rt, x, y, z)
+                            -- Uden station er spaceId årsagen, når bilen står skævt i et felt.
+                            local stationId, spaceId, reservedBy = fieldAt(rt, x, y, z)
                             if stationId then
-                                park(rt, stationId, spaceId, reservedBy)
+                                park(rt, stationId, spaceId, reservedBy, here(rt, x, y, z))
+                            elseif spaceId then
+                                hint(rt, x, y, z)
                             elseif carState(rt) == "away" and g.stations.workshopAt(x, y, z) and g.workshop then
                                 local p = here(rt, x, y, z)
                                 if setPlace(rt, "workshop", p) then
