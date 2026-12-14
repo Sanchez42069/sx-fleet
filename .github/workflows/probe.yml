@@ -1,0 +1,29 @@
+name: Probe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: sxtest
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -psxtest" --health-interval=5s --health-retries=30
+    steps:
+      - run: sudo apt-get install -y mariadb-client >/dev/null 2>&1 || true
+      - name: variants
+        run: |
+          q() { mariadb -h127.0.0.1 -uroot -psxtest --default-character-set=utf8mb4 -e "$1" 2>&1 | tail -1; }
+          q "CREATE DATABASE p CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          base="vehicle_uid CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, state ENUM('active','returned') NOT NULL DEFAULT 'active', char_id VARCHAR(64) NOT NULL"
+          echo "A ascii char case"; q "USE p; CREATE TABLE a ($base, av CHAR(26) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (CASE WHEN state = 'active' THEN vehicle_uid END) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "B utf8 varchar holder"; q "USE p; CREATE TABLE b ($base, ah VARCHAR(64) GENERATED ALWAYS AS (IF(state = 'active', char_id, NULL)) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "C enum index"; q "USE p; CREATE TABLE c ($base, av CHAR(26) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (IF(state = 1, vehicle_uid, NULL)) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "D utf8mb4_bin target"; q "USE p; CREATE TABLE d ($base, av VARCHAR(26) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (IF(state = 'active', vehicle_uid, NULL)) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "E state ascii"; q "USE p; CREATE TABLE e (vehicle_uid CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, state ENUM('active','returned') CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'active', av CHAR(26) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (IF(state = 'active', vehicle_uid, NULL)) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "F tinyint flag"; q "USE p; CREATE TABLE f (vehicle_uid CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, active TINYINT(1) NOT NULL DEFAULT 1, av CHAR(26) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (IF(active = 1, vehicle_uid, NULL)) STORED, UNIQUE KEY u (av)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "G ascii varchar unique"; q "USE p; CREATE TABLE g ($base, av VARCHAR(26) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (IF(state = 'active', vehicle_uid, NULL)) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo "H register-like"; q "USE p; CREATE TABLE h (archived_at BIGINT NULL, station VARCHAR(32) NULL, space VARCHAR(32) NULL, hk VARCHAR(66) GENERATED ALWAYS AS (IF(archived_at IS NULL AND space IS NOT NULL, CONCAT(station, '/', space), NULL)) STORED) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+          echo done
