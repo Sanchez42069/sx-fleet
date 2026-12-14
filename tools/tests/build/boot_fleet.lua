@@ -33,7 +33,7 @@ local function boot(s, ms)
     s.env[RES] = Mock.start(s, RES)
     Mock.run(s, ms or 1000)
     lu.assertEquals(s.errors, {}, "SCRIPT ERROR ved start")
-    return out(s)
+    return found(s)
 end
 
 local function console(s, line, src) return Mock.command(s, "-", line, 100, src) end
@@ -1020,9 +1020,9 @@ local function lastApply(s, src)
 end
 
 local function orders(s)
-    local out = {}
-    for _, w in pairs(s.db.fleet.workorders) do out[#out + 1] = w end
-    return out
+    local found = {}
+    for _, w in pairs(s.db.fleet.workorders) do found[#found + 1] = w end
+    return found
 end
 
 local TestFleetWorkshop = {}

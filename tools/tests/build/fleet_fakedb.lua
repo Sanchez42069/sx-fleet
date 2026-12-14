@@ -14,7 +14,8 @@ end
 ---@param fake table FakeSql-instans
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
-    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {}, tows = {} }
+    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {},
+        tows = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
