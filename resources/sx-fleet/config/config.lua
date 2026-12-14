@@ -63,6 +63,19 @@ return {
         IntervalKm = 15000,
     },
 
+    -- Værksted og bjærgning (beløb i hele kroner, registreres på ordren, bogføres først med økonomien).
+    --   RepairLimit: over grænsen kræver reparationen godkendelse (flådeansvarlig/ledelse), ikke i Simpel.
+    --   TowFee: bjærgningsgebyr. Base, PerPoint, Tyre, Window, Door: overslag ud fra skaderne.
+    Workshop = {
+        RepairLimit = 25000,
+        TowFee = 1800,
+        Base = 1500,
+        PerPoint = 8.0,
+        Tyre = 800,
+        Window = 1200,
+        Door = 2500,
+    },
+
     -- Virtuelle nøgler og lås. Nøglerne er knyttet til køretøjet, ikke til pladen.
     --   PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede køretøj (kræver en
     --                 patruljekilde, fx sx-bifrost, se Patrols).

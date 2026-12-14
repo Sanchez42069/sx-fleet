@@ -101,6 +101,14 @@ function statusText(v) {
       ? t("nui.term.status.issued", { name: v.holder || "" })
       : t(`nui.term.status.${v.status}`),
   ];
+  if (v.workorder) {
+    parts.push(
+      v.workorder.state === "repaired"
+        ? t("nui.term.wo.repaired")
+        : t("nui.term.wo.estimate", { amount: v.workorder.estimate.toLocaleString(t.lang()) }),
+    );
+    if (v.workorder.tow) parts.push(t("nui.term.wo.tow"));
+  }
   if (v.physical === "damaged") parts.push(t("nui.term.physical.damaged"));
   for (const f of v.faults || []) parts.push(t(`nui.term.fault.${f.kind}`) + ": " + f.text);
   return parts.join(" · ");
@@ -123,7 +131,21 @@ function termActions(v, view) {
   const out = [];
   if (v.status === "available" && can["vehicle.issue"] && !view.mine)
     out.push(b("issue", "nui.term.issue"));
-  if ((v.faults || []).length && can["vehicle.fault.clear"])
+  const damaged = v.physical === "damaged" || (v.faults || []).length > 0;
+  if ((v.status === "available" || v.status === "not_ready") && damaged) {
+    if (view.profile === "simple" && can["vehicle.repair"])
+      out.push(b("repair", "nui.term.repair"));
+    else if (can["vehicle.workshop"]) out.push(b("checkin", "nui.term.checkin", "", "btn sec"));
+  }
+  if (v.status === "workshop" && v.workorder) {
+    if (v.workorder.state === "open" && can["vehicle.repair"])
+      out.push(b("repair", "nui.term.repair"));
+    if (v.workorder.state === "repaired" && can["vehicle.release"])
+      out.push(b("release", "nui.term.release"));
+  }
+  if ((v.status === "issued" || v.status === "clarify") && can["vehicle.tow"])
+    out.push(b("tow", "nui.term.tow_vehicle", "", "btn sec"));
+  if ((v.faults || []).length && can["vehicle.fault.clear"] && v.status !== "workshop")
     out.push(b("clear", "nui.term.clear", "", "btn sec"));
   if (typeof v.serviceKm === "number" && v.serviceKm <= 0 && can["vehicle.service"])
     out.push(b("service", "nui.term.service", "", "btn sec"));

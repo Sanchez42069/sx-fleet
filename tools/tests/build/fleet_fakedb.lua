@@ -14,7 +14,7 @@ end
 ---@param fake table FakeSql-instans
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
-    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {} }
+    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {}, tows = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -194,6 +194,41 @@ function FleetDb.attach(fake, SQL)
                 end
             end
             return n
+        end,
+        workordersOpen = function()
+            local out = {}
+            for _, w in pairs(data.workorders) do
+                if w.state ~= "released" then out[#out + 1] = copy(w) end
+            end
+            return out
+        end,
+        workorderInsert = function(p)
+            for _, w in pairs(data.workorders) do
+                if w.vehicle_uid == p[2] and w.state ~= "released" then
+                    error("Duplicate entry for key 'uq_workorders_open'", 0)
+                end
+            end
+            data.workorders[p[1]] = { workorder_id = p[1], vehicle_uid = p[2], state = p[3], profile = p[4],
+                tow_id = p[5], reason = p[6], estimate = p[7], odometer_m = p[8], condition_before = p[9],
+                opened_by = p[10], opened_name = p[11], opened_at = p[12] }
+            return 1
+        end,
+        workorderRepaired = function(p)
+            local w = data.workorders[p[4]]
+            if not w or w.state ~= "open" then return 0 end
+            w.state, w.repaired_by, w.repaired_name, w.repaired_at = "repaired", p[1], p[2], p[3]
+            return 1
+        end,
+        workorderReleased = function(p)
+            local w = data.workorders[p[4]]
+            if not w or w.state ~= "repaired" then return 0 end
+            w.state, w.released_by, w.released_name, w.released_at = "released", p[1], p[2], p[3]
+            return 1
+        end,
+        towInsert = function(p)
+            data.tows[p[1]] = { tow_id = p[1], vehicle_uid = p[2], issue_id = p[3], reason = p[4], from_position = p[5],
+                fee = p[6], towed_by = p[7], towed_name = p[8], towed_at = p[9] }
+            return 1
         end,
         history = function(p)
             for _, h in ipairs(data.history) do

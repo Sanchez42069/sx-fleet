@@ -100,6 +100,17 @@ fields.Service = { type = "table", default = {}, fields = {
     IntervalKm = { type = "integer", min = 100, max = 1000000, default = 15000 },
 } }
 
+-- Værksted og bjærgning (F4). Hele kroner. Beløb registreres på arbejdsordren, bogføres først i F6.
+fields.Workshop = { type = "table", default = {}, fields = {
+    RepairLimit = { type = "integer", min = 0, max = 100000000, default = 25000 },
+    TowFee = { type = "integer", min = 0, max = 1000000, default = 1800 },
+    Base = { type = "integer", min = 0, max = 1000000, default = 1500 },
+    PerPoint = { type = "number", default = 8.0 },
+    Tyre = { type = "integer", min = 0, max = 1000000, default = 800 },
+    Window = { type = "integer", min = 0, max = 1000000, default = 1200 },
+    Door = { type = "integer", min = 0, max = 1000000, default = 2500 },
+} }
+
 -- Brugerfladen (portalen). Kommandoen kan bindes til en tast i FiveMs tastindstillinger.
 fields.UI = { type = "table", default = {}, fields = {
     Command = { type = "string", min = 1, max = 32, default = "fleet" },

@@ -122,7 +122,8 @@ function Engine.new(o)
         local r = rt.row
         return r.archived_at == nil and r.station ~= nil and r.space ~= nil
             and o.stations.space(r.station, r.space) ~= nil
-            and (r.availability == "ready" or r.availability == "not_ready" or r.availability == "blocked")
+            and (r.availability == "ready" or r.availability == "not_ready" or r.availability == "blocked"
+                or r.availability == "workshop") -- værkstedet er på stationen: køretøjet står på sin plads
     end
 
     local function unbind(rt)
@@ -473,7 +474,7 @@ function Engine.new(o)
                 if owner and not rt.applied and (not rt.appliedSentAt or now - rt.appliedSentAt >= APPLY_RETRY_MS) then
                     rt.appliedSentAt = now
                     o.send(owner, "garage:apply", { netId = rt.netId, token = rt.token, plate = rt.row.plate,
-                        condition = bestCondition(rt) })
+                        condition = bestCondition(rt), fix = rt.fixNext == true })
                 end
                 if rt.removing and now - rt.removing.at >= SAMPLE_TIMEOUT_MS then
                     removeNow(rt, rt.removing.reason)
@@ -525,6 +526,7 @@ function Engine.new(o)
         local rt = resolve(src, netId, token)
         if not rt then return false end
         rt.applied = true
+        rt.fixNext = nil
         return true
     end
 
@@ -667,6 +669,26 @@ function Engine.new(o)
     function e.flushTrip(rt)
         if rt.entity and rt.row.issue_state == "issued" then measureTrip(rt, o.clock()) end
         return rt.trip and rt.trip.odometer or tonumber(rt.row.odometer_m) or 0, rt.trip and rt.trip.position
+    end
+
+    ---Reparation på værkstedet (en aktiv handling): den nye stand sættes hos ejeren med SetVehicleFixed. Indtil
+    ---ejeren har bekræftet, ignoreres målinger (de ville vise de gamle skader).
+    function e.applyRepair(rt, fixed)
+        rt.sample, rt.savedSample, rt.row.vehicle_condition = fixed, fixed, fixed
+        rt.destroyedHits = 0
+        if rt.entity then
+            rt.applied, rt.appliedSentAt, rt.fixNext = false, nil, true
+        end
+    end
+
+    ---Bjærgning: køretøjet fjernes, hvor det er, og vender tilbage til sin plads på stationen. Afklaring ophæves.
+    function e.towHome(rt)
+        rt.trip = nil
+        if rt.state == "clarify" then
+            rt.state, rt.clarify, rt.losses, rt.retryAt = "unloaded", nil, nil, nil
+        end
+        if rt.entity then return removeNow(rt, "towed") end
+        return true
     end
 
     function e.isOccupied(rt) return rt.entity ~= nil and occupied(rt.entity) end

@@ -10,8 +10,9 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 | F0 Fundament | Færdig (PR #1, kontrolleret på FXServer 14. december 2026) |
 | F1 Register, stationer og garagemotor | Færdig (PR #2, kontrolleret på FXServer 14. december 2026) |
 | F2 Udlevering og nøgler | Færdig (PR #3, grundforløbet kontrolleret på FXServer med én spiller; test med flere spillere er åbne opgaver i `docs/fxserver-test/f2.md`) |
-| F3 Stand, kilometer og brændstof (enkel) | Pull request #4 (`feature/f3-condition`) |
-| F4–F14 | Ikke påbegyndt |
+| F3 Stand, kilometer og brændstof (enkel) | Færdig (PR #4, kontrolleret på FXServer) |
+| F4 Værksted og bjærgning | Pull request #5 (`feature/f4-workshop`) |
+| F5–F14 | Ikke påbegyndt |
 
 ## Faser
 
