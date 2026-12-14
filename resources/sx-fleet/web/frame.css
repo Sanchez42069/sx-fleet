@@ -35,6 +35,9 @@ body {
 .allow.yes::before {
   background: var(--ok);
 }
+.allow.bad::before {
+  background: var(--bad);
+}
 
 /* Terminalen vises som S14's terminalenhed midt på skærmen. */
 .tframe {
@@ -92,4 +95,38 @@ body {
 }
 .tframe .tact input {
   min-width: 260px;
+}
+
+/* Udstyr og materiel (F5) under køretøjet: S14's tabeller i kompakt udgave. */
+.tframe .teqg {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+.tframe .teqg table {
+  font-size: 14px;
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tframe tr.tsub .teqg th,
+.tframe tr.tsub .teqg td {
+  padding: 8px 14px;
+  background: transparent;
+}
+.tframe tr.tsub .teqg tbody tr:hover td {
+  background: var(--surf2);
+}
+.tframe .teqg .tact .btn {
+  min-height: 32px;
+  padding: 4px 12px;
+}
+.tframe .teqg input.knum {
+  width: 64px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  border-radius: 8px;
+  padding: 4px 8px;
+  text-align: right;
 }

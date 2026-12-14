@@ -76,6 +76,24 @@ return {
         Door = 2500,
     },
 
+    -- Katalog, udstyr og materiel. Udelad felterne for at bruge standarderne. Angiver du et af dem, gælder kun
+    -- det, du skriver (som Categories).
+    --   Equipment: udstyr (fx Bifrost, ANPG, SINE-radio). Kit: løst materiel (fx førstehjælpskasse, kegler).
+    --   Models: udstyrsprofil pr. FiveM-model. mode = "fixed" (fastmonteret), "retrofit" (kan eftermonteres)
+    --   eller "none". required = true: køretøjet er ikke driftsklart, hvis udstyret mangler eller fejler.
+    --   kit = standardantal. Modeller uden egen profil bruger "default". Egne add-on-biler skrives her.
+    --   Profilen kopieres til køretøjet ved oprettelsen. Senere ændringer ændrer ikke eksisterende køretøjer.
+    -- Models = {
+    --     default = {
+    --         equipment = { sine = { mode = "fixed", required = true }, anpg = { mode = "retrofit" } },
+    --         kit = { firstaid = 1, cones = 6 },
+    --     },
+    --     bfVector24_politi = {
+    --         equipment = { sine = { mode = "fixed", required = true }, emergency = { mode = "fixed" } },
+    --         kit = { firstaid = 1, aed = 1, cones = 6 },
+    --     },
+    -- },
+
     -- Virtuelle nøgler og lås. Nøglerne er knyttet til køretøjet, ikke til pladen.
     --   PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede køretøj (kræver en
     --                 patruljekilde, fx sx-bifrost, se Patrols).

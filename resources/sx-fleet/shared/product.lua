@@ -111,6 +111,45 @@ fields.Workshop = { type = "table", default = {}, fields = {
     Door = { type = "integer", min = 0, max = 1000000, default = 2500 },
 } }
 
+-- Katalog, udstyr og materiel (F5). Equipment og Kit er kataloget over udstyr og løst materiel (id = navn i
+-- konfigurationen). Models giver udstyrsprofilen pr. FiveM-model:
+--   equipment: id = { mode = "fixed" (fastmonteret), "retrofit" (kan eftermonteres) eller "none",
+--                     required = true (påkrævet: mangler eller fejler det, er køretøjet ikke driftsklart) }
+--   kit:       id = standardantal
+-- Modeller, der ikke står i Models, bruger profilen "default". Profilen kopieres til køretøjet, når det oprettes,
+-- så senere ændringer i kataloget ændrer aldrig eksisterende køretøjer.
+local labelled = { type = "table", fields = { label = { type = "string", min = 1, max = 48 } } }
+fields.Equipment = { type = "map", of = labelled, default = {
+    bifrost = { label = "Bifrost" }, anpg = { label = "ANPG" }, pacetrack = { label = "Pace Track" },
+    sine = { label = "SINE-radio" }, emergency = { label = "Udrykningsudstyr" }, video = { label = "Videoudstyr" },
+} }
+fields.Kit = { type = "map", of = labelled, default = {
+    firstaid = { label = "Førstehjælpskasse" }, aed = { label = "Hjertestarter" },
+    extinguisher = { label = "Brandslukker" }, cones = { label = "Trafikkegler" },
+    barrier = { label = "Afspærringsmateriel" }, torch = { label = "Lommelygte" }, jumper = { label = "Startkabler" },
+} }
+local fit = { type = "table", fields = {
+    mode = { type = "enum", values = { "fixed", "retrofit", "none" }, default = "none" },
+    required = { type = "boolean", default = false },
+} }
+local modelProfile = { type = "table", fields = {
+    equipment = { type = "map", of = fit, default = {} },
+    kit = { type = "map", of = { type = "integer", min = 0, max = 99 }, default = {} },
+} }
+local function fx(required) return { mode = "fixed", required = required or false } end
+local RETRO = { mode = "retrofit", required = false }
+local civil = { equipment = { sine = fx(true), emergency = RETRO, bifrost = fx(), anpg = RETRO, pacetrack = RETRO,
+    video = RETRO }, kit = { firstaid = 1, extinguisher = 1, torch = 2 } }
+fields.Models = { type = "map", of = modelProfile, default = {
+    default = { equipment = { sine = fx(true), emergency = fx(true), bifrost = fx(), anpg = RETRO,
+        pacetrack = RETRO, video = RETRO },
+        kit = { firstaid = 1, aed = 1, extinguisher = 1, cones = 6, barrier = 1, torch = 2, jumper = 1 } },
+    police4 = civil,
+    fbi = civil,
+    policeb = { equipment = { sine = fx(true), emergency = fx(true), video = RETRO },
+        kit = { firstaid = 1, torch = 1 } },
+} }
+
 -- Brugerfladen (portalen). Kommandoen kan bindes til en tast i FiveMs tastindstillinger.
 fields.UI = { type = "table", default = {}, fields = {
     Command = { type = "string", min = 1, max = 32, default = "fleet" },

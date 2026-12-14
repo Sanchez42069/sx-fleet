@@ -131,6 +131,14 @@ function Issue.new(app, g)
         return nil
     end
 
+    ---Hvorfor kan køretøjet ikke udleveres ud over status (stand, service, påkrævet udstyr)? nil = det kan.
+    function svc.blockOf(rt)
+        local block = g.condition and g.condition.issueBlock(rt)
+        if block then return block end
+        if g.equipment then return g.equipment.issueBlock(rt) end
+        return nil
+    end
+
     -- Udlevering ----------------------------------------------------------------------------------------
 
     ---@return SxResult
@@ -143,8 +151,8 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
-        local block = g.condition and g.condition.issueBlock(rt)
-        if block then return fail(block) end
+        local block, item = svc.blockOf(rt)
+        if block then return fail(block, { item = item }) end
         if svc.byHolder[actor.charId] then return fail("holder_has_issue") end
         if not rt.entity and not engine.loadNow(rt) then return fail("not_loaded") end
         local now = core.clock()
@@ -322,7 +330,7 @@ function Issue.new(app, g)
         local mine = svc.byHolder[charId or ""]
         local can = app.access.Summary(src, { "vehicle.issue", "vehicle.return", "access.mechanic", "access.tow",
             "vehicle.fault.clear", "vehicle.service", "vehicle.workshop", "vehicle.repair", "vehicle.release",
-            "vehicle.tow" }, {})
+            "vehicle.tow", "equipment.install", "equipment.report", "kit.count", "kit.refill" }, {})
         can = can.ok and can.data or {}
         local list = {}
         for _, rt in pairs(engine.vehicles) do
@@ -338,8 +346,8 @@ function Issue.new(app, g)
                     status = "workshop"
                 elseif r.availability ~= "ready" then
                     status = "not_ready"
-                elseif g.condition and g.condition.issueBlock(rt) then
-                    status = g.condition.issueBlock(rt) -- "destroyed" eller "service_due"
+                elseif svc.blockOf(rt) then
+                    status = svc.blockOf(rt) -- "destroyed", "service_due" eller "equipment_required"
                 else
                     status = "available"
                 end
@@ -352,6 +360,9 @@ function Issue.new(app, g)
                 end
                 if g.workshop then
                     for k, v in pairs(g.workshop.view(rt)) do item[k] = v end
+                end
+                if g.equipment then
+                    for k, v in pairs(g.equipment.view(rt)) do item[k] = v end
                 end
                 list[#list + 1] = item
             end

@@ -113,6 +113,25 @@ Værkstedet er på stationen: køretøjet står på sin plads, mens det er "På 
 
 Intet repareres eller optankes automatisk, heller ikke ved aflevering eller genstart.
 
+## Udstyr og materiel (F5)
+
+Kataloget står i konfigurationen: `Equipment` (udstyr, fx SINE-radio og ANPG), `Kit` (løst materiel, fx
+trafikkegler) og `Models` (udstyrsprofil pr. FiveM-model, ellers profilen `default`). Udstyr er fastmonteret
+(`fixed`), kan eftermonteres (`retrofit`) eller er ikke kompatibelt (`none`), og `required = true` gør det påkrævet.
+Egne add-on-biler får deres profil i `Models` i kundens config.
+
+Profilen kopieres til køretøjet, når det oprettes. Senere ændringer i kataloget ændrer aldrig eksisterende
+køretøjer. Køretøjer fra før F5 får deres models profil én gang ved første start (logges).
+
+- **Udstyr og materiel** i terminalen folder køretøjets udstyr og materiel ud.
+- **Meld fejl** (betjente og mekanikere, også på et udleveret køretøj). Fejl på påkrævet udstyr gør køretøjet
+  "Ikke driftsklar", og det kan ikke udleveres. Andet udstyr giver kun en bemærkning.
+- **Eftermontér / Afmontér / Meld fungerer** (mekaniker, flådeansvarlig): kun når køretøjet står på stationen eller
+  værkstedet og ikke er udleveret. Fastmonteret udstyr kan ikke fjernes.
+- **Registrér optælling** (betjente og mekanikere): antal og beskadigede pr. type. Manglende materiel er en
+  bemærkning. **Genopfyld** (mekaniker, flådeansvarlig) sætter antallet til standarden. Prisen bogføres med
+  økonomien (F6).
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

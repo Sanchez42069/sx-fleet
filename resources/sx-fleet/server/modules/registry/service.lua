@@ -5,6 +5,7 @@
 --   * Hver oprettelse skrives i historikken i samme transaktion med sin egen operations-id.
 
 local Result = require("packages.bridge.core.server.result")
+local Equipment = require("server.modules.equipment.service")
 local RepoModule = require("server.modules.registry.repo")
 
 local Registry = {}
@@ -127,6 +128,10 @@ function Registry.new(app, deps)
             createdBy = a.actor and (a.actor.charId or a.actor.type) or "system",
         }
         statements[#statements + 1] = repo.insertStatement(v, now)
+        -- Modellens udstyrsprofil kopieres til køretøjet (F5). Senere katalogændringer ændrer det ikke.
+        for _, st in ipairs((Equipment.snapshot(repo, cfg, v.vehicleUid, a.model, now))) do
+            statements[#statements + 1] = st
+        end
         statements[#statements + 1] = repo.historyStatement({ id = core.newId(), operationId = v.vehicleUid,
             at = now, type = "vehicle.created", subjectType = "vehicle", subjectId = v.vehicleUid,
             actorType = a.actor and a.actor.type or "system", charId = a.actor and a.actor.charId,

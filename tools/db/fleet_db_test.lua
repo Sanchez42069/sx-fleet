@@ -19,7 +19,8 @@ local promise = { new = function()
 end }
 
 local function make()
-    local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows" }
+    local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
+        "equipment", "kit" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
@@ -190,6 +191,33 @@ function TestFleetDb.testOneOpenWorkorderPerVehicleAndTows()
         repo.workorderReleasedStatement(I2, "char1:m", "Mads", 40) }).ok)
     local released = cli.raw("SELECT COUNT(*) AS n FROM sx_fleet_workorders WHERE state = 'released'")[1].n
     lu.assertEquals(tonumber(released), 2)
+end
+
+function TestFleetDb.testEquipmentAndKitPerVehicle()
+    local repo = make()
+    lu.assertTrue(repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001",
+            "p01"), 10),
+        repo.equipmentInsertStatement({ vehicleUid = U1, item = "sine", compat = "fixed", required = true,
+            installed = true }, 10),
+        repo.equipmentInsertStatement({ vehicleUid = U1, item = "anpg", compat = "retrofit", required = false,
+            installed = false }, 10),
+        repo.kitInsertStatement(U1, "cones", 6, 10),
+        repo.setEquipmentAtStatement(U1, 10) }).ok)
+    lu.assertFalse(repo.transaction({ repo.kitInsertStatement(U1, "cones", 6, 11) }).ok, "én række pr. type")
+    lu.assertTrue(repo.transaction({ repo.equipmentSetStatement(U1, "anpg", true, "fault", "Ingen kamera", 20),
+        repo.kitSetStatement(U1, "cones", 4, 1, "Ida Holm", 20) }).ok)
+    local eq = {}
+    for _, e in ipairs(repo.equipmentOf(U1).data) do eq[e.item] = e end
+    lu.assertEquals(tonumber(eq.anpg.installed), 1)
+    lu.assertEquals(eq.anpg.func_state, "fault")
+    lu.assertEquals(eq.anpg.fault_text, "Ingen kamera")
+    lu.assertEquals(tonumber(eq.sine.is_required), 1)
+    lu.assertEquals(#repo.equipmentAll().data, 2)
+    local kit = repo.kitOf(U1).data[1]
+    lu.assertEquals({ tonumber(kit.standard_qty), tonumber(kit.quantity), tonumber(kit.damaged) }, { 6, 4, 1 })
+    lu.assertEquals(kit.counted_name, "Ida Holm")
+    lu.assertEquals(#repo.kitAll().data, 1)
+    lu.assertEquals(tonumber(repo.get(U1).data.equipment_at), 10)
 end
 
 return { TestFleetDb = TestFleetDb }

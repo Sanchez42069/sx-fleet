@@ -93,7 +93,7 @@ function render() {
 }
 
 // Udleveringsterminalen (F2) ---------------------------------------------------------------------------
-const term = { view: null, org: {}, error: "", busy: false };
+const term = { view: null, org: {}, error: "", busy: false, open: null };
 
 function statusText(v) {
   const parts = [
@@ -111,6 +111,11 @@ function statusText(v) {
   }
   if (v.physical === "damaged") parts.push(t("nui.term.physical.damaged"));
   for (const f of v.faults || []) parts.push(t(`nui.term.fault.${f.kind}`) + ": " + f.text);
+  if (v.equipmentBlock) parts.push(t("nui.term.note.eq_required", { item: v.equipmentBlock }));
+  for (const e of v.equipment || [])
+    if (e.func === "fault" && !e.required)
+      parts.push(t("nui.term.note.eq_fault", { item: e.label }) + (e.text ? ": " + e.text : ""));
+  if (v.kitShort > 0) parts.push(t("nui.term.note.kit_short", { n: v.kitShort }));
   return parts.join(" · ");
 }
 
@@ -152,6 +157,10 @@ function termActions(v, view) {
     out.push(b("clear", "nui.term.clear", "", "btn sec"));
   if (typeof v.serviceKm === "number" && v.serviceKm <= 0 && can["vehicle.service"])
     out.push(b("service", "nui.term.service", "", "btn sec"));
+  if ((v.equipment || []).length || (v.kit || []).length)
+    out.push(
+      b("eq_toggle", "nui.term.equipment", `aria-expanded="${term.open === v.unit}"`, "btn sec"),
+    );
   if (can["access.mechanic"])
     out.push(b("grant", "nui.term.mechanic", 'data-kind="mechanic"', "btn sec"));
   if (can["access.tow"]) out.push(b("grant", "nui.term.tow", 'data-kind="tow"', "btn sec"));
@@ -173,6 +182,69 @@ function returnRow(v, view) {
   );
 }
 
+// Udstyr og materiel (F5) vises på en egen linje under køretøjet, når det er foldet ud.
+function equipmentRow(v, view) {
+  if (term.open !== v.unit) return "";
+  const can = view.can || {};
+  const dis = term.busy ? "disabled" : "";
+  const b = (action, label, item = "", cls = "btn sec") =>
+    `<button type="button" class="${cls}" data-term="${action}" data-unit="${esc(v.unit)}" data-item="${esc(item)}" ${dis}>${esc(t(label))}</button>`;
+  const eqRows = (v.equipment || [])
+    .map((e) => {
+      const compat = e.compat === "fixed" ? "fixed" : e.installed ? "retrofit" : "available";
+      const func = !e.installed ? "none" : e.func;
+      const acts = [];
+      if (e.compat === "retrofit" && can["equipment.install"])
+        acts.push(
+          b(
+            e.installed ? "eq_remove" : "eq_install",
+            `nui.term.eq.${e.installed ? "remove" : "install"}`,
+            e.item,
+          ),
+        );
+      if (e.installed && e.func === "ok" && can["equipment.report"])
+        acts.push(b("eq_fault", "nui.term.eq.fault", e.item));
+      if (e.func === "fault" && can["equipment.install"])
+        acts.push(b("eq_repair", "nui.term.eq.ok", e.item));
+      return (
+        `<tr><td>${esc(e.label)}</td><td>${esc(t(`nui.term.eq.compat.${compat}`))}</td>` +
+        `<td><span class="allow${func === "ok" ? " yes" : func === "fault" ? " bad" : ""}">${esc(t(`nui.term.eq.func.${func}`))}</span>` +
+        `${func === "fault" && e.text ? `<small class="fdesc">${esc(e.text)}</small>` : ""}</td>` +
+        `<td>${e.required ? esc(t("nui.term.eq.req_yes")) : "–"}</td><td><div class="tact">${acts.join("")}</div></td></tr>`
+      );
+    })
+    .join("");
+  const counting = can["kit.count"];
+  const num = (k, f, value) =>
+    counting
+      ? `<input class="knum" type="number" min="0" max="99" step="1" data-kit="${esc(k.item)}" data-f="${f}" value="${esc(value)}" aria-label="${esc(k.label)}">`
+      : esc(value);
+  const kitRows = (v.kit || [])
+    .map(
+      (k) =>
+        `<tr><td>${esc(k.label)}</td><td class="num">${num(k, "quantity", k.quantity)}</td>` +
+        `<td class="num">${num(k, "damaged", k.damaged)}</td><td class="num">${esc(k.standard)}</td></tr>`,
+    )
+    .join("");
+  const needsRefill = (v.kit || []).some((k) => k.quantity !== k.standard || k.damaged > 0);
+  const kitActs = [];
+  if (counting && kitRows) kitActs.push(b("kit_count", "nui.term.kit.count", "", "btn"));
+  if (can["kit.refill"] && needsRefill) kitActs.push(b("kit_refill", "nui.term.kit.refill"));
+  const head = (cols) =>
+    `<thead><tr>${cols.map((c) => `<th>${esc(t(c))}</th>`).join("")}</tr></thead>`;
+  return (
+    `<tr class="tsub teq"><td colspan="5"><div class="teqg">` +
+    (eqRows
+      ? `<table>${head(["nui.term.eq.item", "nui.term.eq.compat", "nui.term.eq.func", "nui.term.eq.required"]).replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${eqRows}</tbody></table>`
+      : `<p class="hint">${esc(t("nui.term.eq.none"))}</p>`) +
+    (kitRows
+      ? `<table>${head(["nui.term.kit.item", "nui.term.kit.quantity", "nui.term.kit.damaged", "nui.term.kit.standard"])}<tbody>${kitRows}</tbody></table>`
+      : `<p class="hint">${esc(t("nui.term.kit.none"))}</p>`) +
+    (kitActs.length ? `<div class="tact">${kitActs.join("")}</div>` : "") +
+    `</div></td></tr>`
+  );
+}
+
 function renderTerm() {
   const view = term.view;
   if (!view) return;
@@ -187,7 +259,8 @@ function renderTerm() {
         `<td class="num">${esc(v.plate)}</td><td class="tst">${esc(statusText(v))}</td>` +
         `<td class="num">${typeof v.fuel === "number" ? esc(Math.round(v.fuel)) + " %" : "–"} · ${esc(Number(v.odometerKm || 0).toLocaleString(t.lang(), { maximumFractionDigits: 1 }))} km${esc(serviceText(v))}</td>` +
         `<td><div class="tact">${termActions(v, view)}</div></td></tr>` +
-        returnRow(v, view),
+        returnRow(v, view) +
+        equipmentRow(v, view),
     )
     .join("");
   patchHTML(
@@ -208,8 +281,22 @@ async function termAction(el) {
     bus.send("term:close");
     return;
   }
+  if (action === "eq_toggle") {
+    term.open = term.open === el.dataset.unit ? null : el.dataset.unit;
+    renderTerm();
+    return;
+  }
   const data = { action, unit: el.dataset.unit };
   if (action === "grant") data.kind = el.dataset.kind;
+  if (el.dataset.item) data.item = el.dataset.item;
+  if (action === "kit_count") {
+    const rows = {};
+    for (const input of document.querySelectorAll("input[data-kit]")) {
+      const r = (rows[input.dataset.kit] ||= { item: input.dataset.kit });
+      r[input.dataset.f] = Number(input.value);
+    }
+    data.counts = Object.values(rows);
+  }
   if (action === "return" && $("fKind")?.value) {
     data.faultKind = $("fKind").value;
     data.faultText = ($("fText")?.value || "").trim();

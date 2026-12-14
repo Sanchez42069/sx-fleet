@@ -8,5 +8,6 @@ return {
         { version = 3, name = "issues", file = "0003_issues.sql" },
         { version = 4, name = "condition", file = "0004_condition.sql" },
         { version = 5, name = "workshop", file = "0005_workshop.sql" },
+        { version = 6, name = "equipment", file = "0006_equipment.sql" },
     },
 }

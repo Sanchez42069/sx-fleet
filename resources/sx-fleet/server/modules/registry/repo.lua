@@ -8,7 +8,7 @@ local Repo = {}
 
 local COLUMNS = "vehicle_uid, vin, unit, category, model, plate, station, space, availability, physical, "
     .. "issue_state, vehicle_condition, condition_version, condition_at, last_position, version, created_at, "
-    .. "updated_at, archived_at, odometer_m, service_due_m"
+    .. "updated_at, archived_at, odometer_m, service_due_m, equipment_at"
 
 Repo.SQL = {
     seriesEnsure = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, 1, ?) "
@@ -59,6 +59,22 @@ Repo.SQL = {
         .. "released_at = ? WHERE workorder_id = ? AND state = 'repaired'",
     towInsert = "INSERT INTO sx_fleet_tows (tow_id, vehicle_uid, issue_id, reason, from_position, fee, towed_by, "
         .. "towed_name, towed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    equipmentAll = "SELECT vehicle_uid, item, compat, is_required, installed, func_state, fault_text "
+        .. "FROM sx_fleet_equipment",
+    equipmentOf = "SELECT vehicle_uid, item, compat, is_required, installed, func_state, fault_text "
+        .. "FROM sx_fleet_equipment WHERE vehicle_uid = ?",
+    equipmentInsert = "INSERT INTO sx_fleet_equipment (vehicle_uid, item, compat, is_required, installed, "
+        .. "updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    equipmentSet = "UPDATE sx_fleet_equipment SET installed = ?, func_state = ?, fault_text = ?, updated_at = ? "
+        .. "WHERE vehicle_uid = ? AND item = ?",
+    kitAll = "SELECT vehicle_uid, item, standard_qty, quantity, damaged, counted_name, counted_at FROM sx_fleet_kit",
+    kitOf = "SELECT vehicle_uid, item, standard_qty, quantity, damaged, counted_name, counted_at FROM sx_fleet_kit "
+        .. "WHERE vehicle_uid = ?",
+    kitInsert = "INSERT INTO sx_fleet_kit (vehicle_uid, item, standard_qty, quantity, updated_at) "
+        .. "VALUES (?, ?, ?, ?, ?)",
+    kitSet = "UPDATE sx_fleet_kit SET quantity = ?, damaged = ?, counted_name = ?, counted_at = ?, updated_at = ? "
+        .. "WHERE vehicle_uid = ? AND item = ?",
+    setEquipmentAt = "UPDATE sx_fleet_register SET equipment_at = ?, updated_at = ? WHERE vehicle_uid = ?",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 }
@@ -227,6 +243,38 @@ function Repo.new(opts)
         return { SQL.towInsert, table.pack(t.id, t.vehicleUid, t.issueId, t.reason,
             t.position and encode(t.position) or nil, math.floor(t.fee or 0), t.by, t.name, t.at) }
     end
+
+    -- Udstyr og materiel (F5) ------------------------------------------------------------------------------
+
+    local function rows(sql, params)
+        local q = db.Query(sql, params or {})
+        if not q.ok then return q end
+        return Result.ok(q.data)
+    end
+    function r.equipmentAll() return rows(SQL.equipmentAll) end
+    function r.equipmentOf(uid) return rows(SQL.equipmentOf, { uid }) end
+    function r.kitAll() return rows(SQL.kitAll) end
+    function r.kitOf(uid) return rows(SQL.kitOf, { uid }) end
+
+    ---e: { vehicleUid, item, compat, required, installed }
+    function r.equipmentInsertStatement(e, at)
+        return { SQL.equipmentInsert, { e.vehicleUid, e.item, e.compat, e.required and 1 or 0,
+            e.installed and 1 or 0, at } }
+    end
+
+    function r.equipmentSetStatement(uid, item, installed, func, text, at)
+        return { SQL.equipmentSet, table.pack(installed and 1 or 0, func, text, at, uid, item) }
+    end
+
+    function r.kitInsertStatement(uid, item, standard, at)
+        return { SQL.kitInsert, { uid, item, standard, standard, at } }
+    end
+
+    function r.kitSetStatement(uid, item, quantity, damaged, name, at)
+        return { SQL.kitSet, table.pack(quantity, damaged, name, at, at, uid, item) }
+    end
+
+    function r.setEquipmentAtStatement(uid, at) return { SQL.setEquipmentAt, { at, at, uid } } end
 
     function r.transaction(statements) return db.Transaction(statements) end
 

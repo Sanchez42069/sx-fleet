@@ -1,5 +1,13 @@
 # Ændringslog – sx-fleet
 
+## 0.6.0 (pre-alpha) – F5 Katalog, udstyr og materiel
+
+- Katalog i konfigurationen: `Equipment`, `Kit` og `Models` (udstyrsprofil pr. model, ellers `default`).
+- Migration 0006: `sx_fleet_equipment`, `sx_fleet_kit` og `equipment_at` i registret. Profilen kopieres til
+  køretøjet ved oprettelsen (ældre køretøjer én gang ved start). Katalogændringer ændrer ikke eksisterende køretøjer.
+- Påkrævet udstyr, der mangler eller fejler, gør køretøjet ikke driftsklart. Manglende materiel er en bemærkning.
+- Terminalen: "Udstyr og materiel" med eftermontering, afmontering, fejlmelding, optælling og genopfyldning.
+
 ## 0.5.0 (pre-alpha) – F4 Værksted og bjærgning
 
 - Migration 0005: `sx_fleet_workorders` (én åben pr. køretøj, profil og overslag på ordren) og `sx_fleet_tows`.

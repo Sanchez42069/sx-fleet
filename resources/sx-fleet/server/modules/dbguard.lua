@@ -17,7 +17,7 @@ DbGuard.PREFIX = "sx_fleet_"
 -- Fleets tabeller. En ny migration tilføjer sine tabeller her (testen kræver, at listen og migrationerne passer).
 DbGuard.OWN = { "idempotency", "audit", "outbox", "inbox", "state", "settings", "history", "register",
     "series", "issues", "access_grants", "faults",
-    "workorders", "tows" }
+    "workorders", "tows", "equipment", "kit" }
 
 -- Kernens funktioner, der kun hører til Bifrost (køretøjer, enheder, OPSLAG).
 DbGuard.BIFROST_STORE = { "vehicleGet", "vehicleByKey", "vehicleCreate", "vehicleSeen", "vehicleSettings",

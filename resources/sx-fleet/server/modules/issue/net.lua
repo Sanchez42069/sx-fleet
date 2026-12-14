@@ -9,6 +9,7 @@ local Garage = require("server.modules.garage.init")
 local Issue = require("server.modules.issue.service")
 local Condition = require("server.modules.condition.service")
 local Workshop = require("server.modules.workshop.service")
+local Equipment = require("server.modules.equipment.service")
 
 local Net = {}
 
@@ -35,6 +36,14 @@ function Net.start(app)
     if not orders.ok then
         app.log:error(app:t("issue.load_failed", { code = orders.err.code }))
         g.workshop = nil
+    end
+    g.equipment = Equipment.new(app, g)
+    local eq = g.equipment.load()
+    if not eq.ok then
+        app.log:error(app:t("issue.load_failed", { code = eq.err.code }))
+        g.equipment = nil
+    elseif eq.data > 0 then
+        app.log:info(app:t("equipment.initialized", { count = eq.data }))
     end
     local count = 0
     for _ in pairs(svc.active) do count = count + 1 end
@@ -139,6 +148,25 @@ function Net.start(app)
     workshopAction("repair", function(req, rt) return g.workshop.repair(req.src, svc.actor(req.src), rt) end)
     workshopAction("release", function(req, rt) return g.workshop.release(req.src, svc.actor(req.src), rt) end)
     workshopAction("tow", function(req, rt) return g.workshop.tow(svc.actor(req.src), rt) end)
+
+    -- Udstyr og materiel (F5).
+    local function equipmentAction(name, fn)
+        rpc.handle(res .. ":sv:" .. name, {
+            context = function(src) return atTerminal(src) end, key = stationKey,
+            run = function(req)
+                if not g.equipment then return Result.fail("unavailable") end
+                return onStation(req, function(rt) return fn(req, svc.actor(req.src), rt) end)
+            end,
+        })
+    end
+    equipmentAction("equipment:install", function(req, a, rt) return g.equipment.install(a, rt, req.data.item) end)
+    equipmentAction("equipment:remove", function(req, a, rt) return g.equipment.remove(a, rt, req.data.item) end)
+    equipmentAction("equipment:fault", function(req, a, rt)
+        return g.equipment.report(a, rt, req.data.item, req.data.text)
+    end)
+    equipmentAction("equipment:repair", function(req, a, rt) return g.equipment.repair(a, rt, req.data.item) end)
+    equipmentAction("kit:count", function(req, a, rt) return g.equipment.count(a, rt, req.data.counts) end)
+    equipmentAction("kit:refill", function(_, a, rt) return g.equipment.refill(a, rt) end)
 
     rpc.handle(res .. ":sv:access:grant", {
         context = function(src) return atTerminal(src) end, key = stationKey,
