@@ -633,7 +633,7 @@ end
 
 ---Hæng sin nøgle på den første tomme krog (eller krogen hook).
 local function giveBack(s, src, hook)
-    local cab = cabinet(s, src)
+    local cab = assert(cabinet(s, src))
     if not hook then
         local used = {}
         for _, k in ipairs(cab.keys) do used[k.hook] = true end
@@ -677,6 +677,7 @@ function TestFleetIssue.testCabinetShowsKeysOfAvailableVehicles()
     local s = team()
     local cab, r = cabinet(s, 1)
     lu.assertTrue(r.ok, reason(r))
+    assert(cab)
     lu.assertEquals(cab.station.label, "Vestby Station")
     lu.assertEquals(cab.hooks, 20)
     lu.assertEquals(#cab.keys, 2)
@@ -1430,6 +1431,8 @@ function TestFleetClient.testTargetOptionsCabinetAndOnlyOnFleetVehicles()
         cabinets = { { x = 441.8, y = -1013.4, z = 28.6 } }, can = { ["vehicle.fault.report"] = true } } })
     Mock.run(s, 2500)
     lu.assertNotNil(options, "ox_target: valg på køretøjer")
+    assert(options)
+    assert(zones)
     lu.assertEquals({ options[1].name, options[2].name, options[3].name },
         { "sx-fleet:check", "sx-fleet:workshop", "sx-fleet:tow" })
     lu.assertEquals(options[1].label, "Meld fejl")
