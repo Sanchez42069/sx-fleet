@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SX Fleet – Simulation S15: Nøgleskab</title>
-<meta name="claude:search" content="Interaktiv simulation af et nøgleskab til en politistations køretøjsflåde i et rollespil. Man trykker på en nøgle for at tage bilen, parkerer bilen på en ledig plads og hænger nøglen tilbage på den tomme krog. Mørkt metalskab med nøglebrikker på kroge, en nøglelyd ved hvert greb, nøgler der kan trækkes mellem krogene og et testpanel til at køre, parkere og skifte spiller.">
+<meta name="claude:search" content="Interaktiv simulation af et nøgleskab til en politistations køretøjsflåde i et rollespil. Man trykker på en nøgle for at tage bilen, parkerer bilen på en ledig plads og hænger nøglen tilbage på den tomme krog. Mørkt metalskab med nøglebrikker på kroge, en nøglelyd ved hvert greb, nøgler der kan trækkes mellem krogene, bilmodel, nummerplade og plads, når musen holdes over en nøgle, og et testpanel til at køre, parkere og skifte spiller.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -56,6 +56,10 @@ h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 .ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-30%) rotate(-4deg);filter:drop-shadow(0 10px 14px rgba(0,0,0,.6))}
 .hook.lift .key{opacity:0;transform:translateY(-34px) scale(.9)}
 .hook.drop .key{animation:drop .35s ease}
+.tip{position:absolute;z-index:40;pointer-events:none;min-width:170px;padding:9px 12px;border-radius:8px;background:rgba(10,12,15,.94);border:1px solid #3b4048;color:#e8ebef;font-size:13px;line-height:1.45;box-shadow:0 10px 24px rgba(0,0,0,.55);white-space:nowrap}
+.tip b{display:block;font-size:14px;color:#fff}
+.tip span{color:#9aa3ad}
+.tip[hidden]{display:none}
 @keyframes drop{from{opacity:0;transform:translateY(-30px)}}
 .msg{margin:12px 2px 0;min-height:22px;font-size:14px;color:#dfe3e8}
 .msg.bad{color:#ff8a80}
@@ -69,7 +73,8 @@ h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 <linearGradient id="gTag" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#173264"/><stop offset=".4" stop-color="#2f5aa3"/><stop offset="1" stop-color="#16305f"/></linearGradient>
 <radialGradient id="gGloss" cx=".3" cy=".15" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 </defs></svg>
-<section class="cab" aria-label="Nøgleskab">
+<section class="cab" aria-label="Nøgleskab" id="cab">
+<div class="tip" id="tip" hidden></div>
 <div class="top"><div><b>Nøgleskab</b> · Vestby Station</div></div>
 <div class="board" id="board"></div>
 </section>
@@ -136,10 +141,21 @@ const players=["Ida Holm","Ane Lind","Kim Lund (flådeansvarlig)"];
 const short=p=>p.split(" (")[0];
 let me=0;
 // key: null = i skabet, ellers spillerens navn. car: parked (plads), drive, away, workshop.
-const V=[["Bravo 01","B01"],["Bravo 02","B02"],["Bravo 03","B03"],["Bravo 04","B04"],["Lima 01","L01"],
- ["Foxtrot 01","F01"],["Mike Kilo 01","MK01"],["Mike Kilo 02","MK02"],["Mike 01","M01"],["Hotel 01","H01"],
- ["Kilo 01","K01"],["Kilo Lima 01","KL01"],["Bravo 05","B05"],["Bravo 06","B06"],["Bravo 07","B07"]]
- .map(([unit,code],i)=>({unit,code,key:null,car:"parked",space:"p"+String(i+1).padStart(2,"0"),km:1200+i*317,ws:false}));
+// Nummerplader genereres tilfældigt og unikt (beslutning 14. december 2026): to bogstaver og fem cifre.
+const usedPlates=new Set();
+function randomPlate(){
+ const L="ABCDEFGHJKLMNPRSTUVXYZ";let p;
+ do{p=L[Math.floor(Math.random()*L.length)]+L[Math.floor(Math.random()*L.length)]+String(Math.floor(Math.random()*100000)).padStart(5,"0")}while(usedPlates.has(p));
+ usedPlates.add(p);return p;
+}
+// Modelnavnet er spillets visningsnavn for FiveM-modellen (fiktive data).
+const V=[["Bravo 01","B01","Vapid Stanier"],["Bravo 02","B02","Bravado Buffalo"],["Bravo 03","B03","Vapid Stanier"],
+ ["Bravo 04","B04","Bravado Buffalo"],["Lima 01","L01","Vapid Interceptor"],["Foxtrot 01","F01","Declasse Granger"],
+ ["Mike Kilo 01","MK01","Vapid Stanier (civil)"],["Mike Kilo 02","MK02","Declasse Granger (civil)"],
+ ["Mike 01","M01","Western Motorcycle"],["Hotel 01","H01","Brute Transporter"],["Kilo 01","K01","Brute Transporter"],
+ ["Kilo Lima 01","KL01","Brute Transporter"],["Bravo 05","B05","Vapid Stanier"],["Bravo 06","B06","Bravado Buffalo"],
+ ["Bravo 07","B07","Vapid Stanier"]]
+ .map(([unit,code,model],i)=>({unit,code,model,plate:randomPlate(),key:null,car:"parked",space:"p"+String(i+1).padStart(2,"0"),km:1200+i*317,ws:false}));
 V[1].ws=true;V[1].car="workshop";V[1].space=null; // på værksted
 V[3].key="Ane Lind";V[3].car="drive";V[3].space=null; // udleveret til en anden
 V[9].key="Bo Berg";V[9].car="away";V[9].space=null; // glemt nøgle: spilleren er logget af
@@ -216,6 +232,7 @@ function render(){
  // Skabet viser kun nøgler til biler, der er til rådighed. Ellers er krogen tom. Ingen lys, navne eller årsager.
  // Skiltet over krogen viser vognnummeret på den nøgle, der hænger der. En tom krog har et tomt skilt.
  placeHidden();
+ $("tip").hidden=true;
  const holding=!!mine();
  $("board").innerHTML=Array.from({length:HOOKS},(_,h)=>{
   const v=onHook(h);
@@ -276,6 +293,22 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("[data-a]");if(b&&!b.disabled)act(b.dataset.a);
 });
 $("vsel").addEventListener("change",render);
+// Hold musen over en nøgle: bilmodel, nummerplade og parkeringsplads.
+function showTip(hook){
+ const v=hook&&onHook(+hook.dataset.h),tip=$("tip");
+ if(!v||drag){tip.hidden=true;return}
+ tip.innerHTML=`<b>${esc(v.model)}</b>${esc(v.plate)}<br><span>Plads</span> ${esc(v.space)}`;
+ const c=$("cab").getBoundingClientRect(),k=hook.querySelector(".key").getBoundingClientRect();
+ // Ved siden af nøglen (til højre, eller til venstre ved skabets højre kant), så skiltet stadig kan ses.
+ tip.hidden=false;
+ const w=tip.offsetWidth,right=k.right-c.left-14;
+ tip.style.left=(right+w>c.width-12?k.left-c.left-w+14:right)+"px";
+ tip.style.top=(k.top-c.top+44)+"px";
+}
+$("board").addEventListener("pointerover",e=>{if(e.pointerType!=="touch")showTip(e.target.closest(".hook.take .key")&&e.target.closest(".hook"))});
+$("board").addEventListener("pointerleave",()=>{$("tip").hidden=true});
+$("board").addEventListener("focusin",e=>showTip(e.target.closest(".hook")));
+$("board").addEventListener("focusout",()=>{$("tip").hidden=true});
 // Tryk på en nøgle = tag den. Træk en nøgle til en anden krog = flyt den (bytter plads, hvis krogen er optaget).
 let drag=null;
 const hookAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest(".hook")};
@@ -288,7 +321,7 @@ $("board").addEventListener("pointermove",e=>{
  if(!drag)return;
  if(!drag.moved){
   if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8||!onHook(drag.src))return;
-  drag.moved=true;
+  drag.moved=true;$("tip").hidden=true;
   const k=drag.el.querySelector(".key");drag.ghost=k.cloneNode(true);drag.ghost.classList.add("ghost");document.body.appendChild(drag.ghost);
   drag.el.classList.add("src");
  }
