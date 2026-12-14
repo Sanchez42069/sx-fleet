@@ -47,7 +47,7 @@ function TestFleetFoundation.testEmptyConfigGivesDefaults()
     local value, errors = Validate.check(Product.schema, {}, "Config")
     lu.assertEquals(errors, {})
     lu.assertEquals(value.Locale, "da")
-    lu.assertEquals(value.UI.Command, "flaade")
+    lu.assertEquals(value.UI.Command, "fleet")
     lu.assertEquals(value.Api.Allowed, {}, "ingen resources må kalde de følsomme API'er som standard")
 end
 
@@ -135,6 +135,9 @@ function TestFleetFoundation.testNuiHasNoSimulationOrAuthorityMarks()
         lu.assertNil(code:find("light-dark(", 1, true), file .. ": light-dark() kræver Chromium 123")
         lu.assertNil(text:lower():find("politi.dk", 1, true), file)
         lu.assertNil(text:find("fonts.googleapis", 1, true), file .. ": ingen eksterne ressourcer")
+        -- Regression (FXServer 14. december 2026): mørkt tema på <html> gjorde spillet mørkt efter lukning.
+        lu.assertNil(code:find(":root%[data%-ui"), file .. ": temaet må ikke sidde på <html>")
+        lu.assertNil(code:find("documentElement.dataset.ui", 1, true), file .. ": temaet må ikke sidde på <html>")
     end
 end
 

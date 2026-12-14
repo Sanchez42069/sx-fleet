@@ -1,7 +1,9 @@
 /* sx-fleet portal – stil fra den låste simulation S14 (reference/simulation-s14). Ingen nyt designsprog.
    Ændring i forhold til S14: light-dark() er skrevet ud som to temaer, fordi FiveMs CEF er ældre end
-   Chromium 123. Farverne er de samme. */
-:root {
+   Chromium 123. Farverne er de samme. Temaet sidder på vinduet (.frame), ikke på <html>: color-scheme dark på
+   roden får CEF til at tegne den gennemsigtige side mørkt over spillet, også når portalen er lukket. */
+:root,
+.frame {
   color-scheme: light;
   --bg: #f5f6f8;
   --surf: #ffffff;
@@ -21,7 +23,7 @@
   --bad: #c4320a;
   --badbg: #fef0ec;
 }
-:root[data-ui="dark"] {
+:root .frame[data-ui="dark"] {
   color-scheme: dark;
   --bg: #0d121b;
   --surf: #141b27;

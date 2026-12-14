@@ -35,7 +35,7 @@ fields.Api = { type = "table", default = {}, fields = {
 
 -- Brugerfladen (portalen). Kommandoen kan bindes til en tast i FiveMs tastindstillinger.
 fields.UI = { type = "table", default = {}, fields = {
-    Command = { type = "string", min = 1, max = 32, default = "flaade" },
+    Command = { type = "string", min = 1, max = 32, default = "fleet" },
     Key = { type = "string", min = 0, max = 16, default = "" },
 } }
 

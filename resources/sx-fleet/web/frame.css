@@ -5,6 +5,8 @@ body {
   background: transparent;
 }
 .frame {
+  /* Temaet sidder på vinduet, så teksten skal også tage farven herfra. */
+  color: var(--ink);
   position: fixed;
   inset: 4vh 4vw;
   border-radius: 14px;

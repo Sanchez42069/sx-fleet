@@ -68,7 +68,7 @@ function Nui.start(app)
         end)
     end
 
-    local command = ui.Command or "flaade"
+    local command = ui.Command or "fleet"
     n.RegisterCommand(command, function()
         if open then close() else openUi() end
     end, false)

@@ -43,7 +43,7 @@ function saveTheme(v) {
 }
 
 function render() {
-  document.documentElement.dataset.ui = state.theme;
+  $("frame").dataset.ui = state.theme;
   document.documentElement.lang = t.lang();
   const org = state.org;
   patchHTML(

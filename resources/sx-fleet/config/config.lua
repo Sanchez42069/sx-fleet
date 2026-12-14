@@ -45,7 +45,7 @@ return {
     -- Portalen. Command er chatkommandoen. Key er en valgfri standardtast (fx "F7"). Spilleren kan selv ændre
     -- tasten i FiveMs tastindstillinger.
     UI = {
-        Command = "flaade",
+        Command = "fleet",
         Key = "",
     },
 

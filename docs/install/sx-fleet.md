@@ -44,4 +44,4 @@ Med deploy-scriptet (`test-server/tools/sx-deploy.sh`) sker det automatisk.
 
 ## Portalen
 
-Chatkommandoen er `/flaade` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.
+Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

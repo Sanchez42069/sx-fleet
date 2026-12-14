@@ -225,8 +225,8 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
     local s = sim()
     s.output = {}
     Mock.start(s, RES, "client")
-    lu.assertNotNil(s.commands.flaade, "kommandoen /flaade findes")
-    s.commands.flaade(0, {})
+    lu.assertNotNil(s.commands.fleet, "kommandoen /fleet findes")
+    s.commands.fleet(0, {})
     lu.assertEquals(#s.serverEvents, 1)
     local req = s.serverEvents[1]
     lu.assertEquals(req.name, RES .. ":sv:portal:open")
@@ -237,7 +237,7 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
         err = { code = "forbidden" } })
     lu.assertFalse(s.nui.focus[1])
     -- Ja: brugerfladen åbner med fokus, og ui:close frigiver fokus.
-    s.commands.flaade(0, {})
+    s.commands.fleet(0, {})
     local req2 = s.serverEvents[2]
     Mock.netEvent(s, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req2.args[1].reqId, ok = true,
         data = { actions = { ["portal.open"] = true } } })
