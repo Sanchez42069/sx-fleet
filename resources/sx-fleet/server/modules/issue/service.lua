@@ -217,7 +217,7 @@ function Issue.new(app, g)
 
     local function finish(rt, actor, how, reason, fault)
         local statements, after, info = svc.finishStatements(rt, actor, how, reason)
-        if not statements then return after end
+        if not statements or not info then return after end
         local afterFault
         if fault then
             local extra
