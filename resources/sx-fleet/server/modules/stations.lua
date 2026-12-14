@@ -25,6 +25,9 @@ Stations.schema = { type = "table", fields = {
         label = { type = "string", min = 1, max = 48 },
         district = { type = "string", min = 0, max = 48, default = "" },
         center = { type = "table", optional = true, fields = coords.fields },
+        terminals = { type = "array", default = {}, of = { type = "table", fields = {
+            x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
+        } } },
         LoadDistance = { type = "number", optional = true },
         UnloadDistance = { type = "number", optional = true },
         spaces = { type = "array", default = {}, of = { type = "table", fields = {

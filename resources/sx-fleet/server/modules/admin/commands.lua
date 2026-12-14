@@ -5,6 +5,7 @@
 --   sx-fleet:vehicle list [station]
 --   sx-fleet:vehicle info <vognnr. | plade>
 --   sx-fleet:vehicle clarify <vognnr. | plade> <adopt | remove | release>
+--   sx-fleet:vehicle end <vognnr. | plade>   afslut en udlevering administrativt (fx bil væk)
 --   sx-fleet:garage                    garagemotorens status
 
 local Garage = require("server.modules.garage.init")
@@ -86,6 +87,8 @@ function Commands.start(app)
             if not rt then return reply(src, "garage.cmd.not_found") end
             reply(src, "garage.cmd.info", describe(rt))
             if rt.clarify then reply(src, "garage.cmd.clarify_reason", { reason = rt.clarify.reason }) end
+            local issue = g.issue and g.issue.issueOf(rt)
+            if issue then reply(src, "garage.cmd.issued_to", { name = issue.holder_name or issue.char_id }) end
         elseif sub == "clarify" then
             local action = args[#args]
             local rt = g.engine.byUnit(table.concat(args, " ", 2, #args - 1))
@@ -93,6 +96,18 @@ function Commands.start(app)
             local ok, why = g.engine.resolveClarify(rt, action, actor(src))
             if not ok then return reply(src, "garage.cmd.clarify_failed", { reason = why }) end
             reply(src, "garage.cmd.clarified", { unit = rt.row.unit, action = action })
+        elseif sub == "end" then
+            local rt = g.engine.byUnit(table.concat(args, " ", 2))
+            if not rt then return reply(src, "garage.cmd.not_found") end
+            if not g.issue then return reply(src, "garage.cmd.disabled") end
+            local r = g.issue.endIssue(actor(src), rt, "admin")
+            if not r.ok then
+                return reply(src, "garage.cmd.end_failed", { reason = (r.err.details or {}).reason or r.err.code })
+            end
+            app.core.audit({ actorType = src == 0 and "system" or "player", resource = src == 0 and "console" or nil,
+                action = "admin.vehicles", objectType = "vehicle", objectId = rt.row.vehicle_uid,
+                data = { op = "end", unit = rt.row.unit } })
+            reply(src, "garage.cmd.ended", { unit = rt.row.unit })
         else
             reply(src, "garage.cmd.usage")
         end

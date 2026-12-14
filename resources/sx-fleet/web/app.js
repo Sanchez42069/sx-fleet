@@ -92,6 +92,86 @@ function render() {
   );
 }
 
+// Udleveringsterminalen (F2) ---------------------------------------------------------------------------
+const term = { view: null, org: {}, error: "", busy: false };
+
+function statusText(v) {
+  if (v.status === "issued") return t("nui.term.status.issued", { name: v.holder || "" });
+  return t(`nui.term.status.${v.status}`);
+}
+
+function termActions(v, view) {
+  const can = view.can || {};
+  const b = (action, label, extra = "", cls = "btn") =>
+    `<button type="button" class="${cls}" data-term="${action}" data-unit="${esc(v.unit)}" ${extra} ${term.busy ? "disabled" : ""}>${esc(t(label))}</button>`;
+  const out = [];
+  if (v.status === "available" && can["vehicle.issue"] && !view.mine)
+    out.push(b("issue", "nui.term.issue"));
+  if (v.status === "mine") {
+    if (can["vehicle.return"]) out.push(b("return", "nui.term.return"));
+    if (can["vehicle.transfer"] && (view.officers || []).length) {
+      const opts = view.officers
+        .map((o) => `<option value="${o.id}">${esc(o.name)}</option>`)
+        .join("");
+      out.push(
+        `<select id="tTarget" aria-label="${esc(t("nui.term.transfer_to"))}">${opts}</select>`,
+      );
+      out.push(b("transfer", "nui.term.transfer", "", "btn sec"));
+    }
+  }
+  if (can["access.mechanic"])
+    out.push(b("grant", "nui.term.mechanic", 'data-kind="mechanic"', "btn sec"));
+  if (can["access.tow"]) out.push(b("grant", "nui.term.tow", 'data-kind="tow"', "btn sec"));
+  return out.join("");
+}
+
+function renderTerm() {
+  const view = term.view;
+  if (!view) return;
+  patchHTML($("tlogo"), NEUTRAL);
+  $("tOrg").textContent = term.org.name || t("nui.portal.title");
+  $("tName").textContent = t("nui.term.title");
+  $("tLoc").textContent = view.station.label;
+  const rows = view.vehicles
+    .map(
+      (v) =>
+        `<tr><td><b class="vn">${esc(v.unit)}</b><small class="fdesc">${esc(v.model)}</small></td>` +
+        `<td class="num">${esc(v.plate)}</td><td>${esc(statusText(v))}</td>` +
+        `<td class="num">${typeof v.fuel === "number" ? esc(Math.round(v.fuel)) + " %" : "–"} · ${esc(v.odometerKm)} km</td>` +
+        `<td><div class="tact">${termActions(v, view)}</div></td></tr>`,
+    )
+    .join("");
+  patchHTML(
+    $("tB"),
+    (term.error ? `<p class="terr" role="alert">${esc(term.error)}</p>` : "") +
+      (view.vehicles.length
+        ? `<div class="scroll"><table><thead><tr><th>${esc(t("nui.term.unit"))}</th><th>${esc(t("nui.term.plate"))}</th>` +
+          `<th>${esc(t("nui.term.status"))}</th><th>${esc(t("nui.term.fuel_km"))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<p class="hint">${esc(t("nui.term.empty"))}</p>`) +
+      `<div class="acts"><button type="button" class="btn sec" data-term="close">${esc(t("nui.portal.close"))}</button></div>`,
+  );
+}
+
+async function termAction(el) {
+  const action = el.dataset.term;
+  if (action === "close") {
+    $("tframe").hidden = true;
+    bus.send("term:close");
+    return;
+  }
+  const data = { action, unit: el.dataset.unit };
+  if (action === "transfer") data.target = Number($("tTarget")?.value);
+  if (action === "grant") data.kind = el.dataset.kind;
+  term.busy = true;
+  term.error = "";
+  renderTerm();
+  const reply = await bus.send("term:action", data);
+  term.busy = false;
+  if (reply.ok && reply.data?.view) term.view = reply.data.view;
+  else term.error = reply.err?.text || t("nui.term.err.generic", { code: reply.err?.code || "?" });
+  renderTerm();
+}
+
 function close() {
   $("frame").hidden = true;
   bus.send("ui:close");
@@ -111,11 +191,26 @@ bus
   })
   .on("ui:close", () => {
     $("frame").hidden = true;
+  })
+  .on("term:open", (d) => {
+    term.view = d.view;
+    term.org = d.org && typeof d.org === "object" ? d.org : {};
+    term.error = "";
+    term.busy = false;
+    renderTerm();
+    $("tframe").hidden = false;
+  })
+  .on("term:close", () => {
+    $("tframe").hidden = true;
   });
 
 document.addEventListener("click", (e) => {
   const el = typeof e.target?.closest === "function" ? e.target.closest("button") : null;
   if (!el) return;
+  if (el.dataset.term) {
+    termAction(el);
+    return;
+  }
   if (el.dataset.page) {
     state.page = el.dataset.page;
     render();
@@ -129,6 +224,10 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("frame").hidden) close();
+  if (e.key === "Escape" && !$("tframe").hidden) {
+    $("tframe").hidden = true;
+    bus.send("term:close");
+  }
 });
 
 state.theme = loadTheme();

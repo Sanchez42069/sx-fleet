@@ -8,8 +8,9 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 | Fase | Status |
 |---|---|
 | F0 Fundament | Færdig (PR #1, kontrolleret på FXServer 14. december 2026) |
-| F1 Register, stationer og garagemotor | I gang (`feature/f1-register-garage`) |
-| F2–F14 | Ikke påbegyndt |
+| F1 Register, stationer og garagemotor | Færdig (PR #2, kontrolleret på FXServer 14. december 2026) |
+| F2 Udlevering og nøgler | Pull request #3 (`feature/f2-issue-keys`), afventer godkendelse |
+| F3–F14 | Ikke påbegyndt |
 
 ## Faser
 

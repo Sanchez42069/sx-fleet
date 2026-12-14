@@ -67,9 +67,14 @@ function Registry.new(app, deps)
     function reg.createNow(a)
         local catCfg = cfg.Categories[a.category or ""]
         if not catCfg then return fail("unknown_category", { category = a.category }) end
+        -- Modelnavne sammenlignes uden forskel på store og små bogstaver (GTA's hash er det også). Registret gemmer
+        -- navnet, som det står i kategorien.
         local modelOk = false
         for _, m in ipairs(catCfg.models) do
-            if m == a.model then modelOk = true end
+            if type(a.model) == "string" and m:lower() == a.model:lower() then
+                modelOk = true
+                a.model = m
+            end
         end
         if not modelOk then return fail("model_not_allowed", { category = a.category, model = a.model }) end
         local station, space = a.station, a.space
@@ -150,6 +155,10 @@ function Registry.new(app, deps)
                 actorType = event.actorType or "system", data = event.data })
         end
         return repo.transaction(statements)
+    end
+
+    function reg.saveTrip(uid, odometer, position)
+        return repo.transaction({ repo.saveTripStatement(uid, odometer, position, core.clock()) })
     end
 
     ---Skriver en historikpost alene (fx teknisk tab, afklaring).

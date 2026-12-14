@@ -70,6 +70,22 @@ sx-fleet:vehicle clarify FL00001 remove    # slet det fundne køretøj, flådek�
 sx-fleet:vehicle clarify FL00001 release   # intet findes længere
 ```
 
+## Udlevering, aflevering og nøgler (F2)
+
+Hver station har en eller flere udleveringsterminaler (`terminals` i `config/garage.lua`). Betjente trykker
+**E** ved terminalen og ser stationens køretøjer:
+
+- **Udlever:** betjenten får køretøjet og nøglen. Bilen låses op. Én udlevering pr. betjent.
+- **Aflever:** bilen skal stå tom ved stationen (`Issue.ReturnDistance`). Kilometertal og stand gemmes, og bilen
+  vender tilbage til sin plads.
+- **Overdrag:** til en betjent, der står ved siden af. Historikken hænger sammen.
+- **Værkstedsadgang / Bjærgningsadgang:** mekanikere (og flådeansvarlige) får midlertidig adgang
+  (`Keys.TempAccessMinutes`). Det logges.
+
+Tryk **L** ved eller i en flådebil for at låse eller låse op. Det kræver Fleet-adgang: egen udlevering, patruljens
+udlevering (med sx-bifrost som patruljekilde), mekaniker-/bjærgningsadgang eller ACE `sx-fleet.admin`. Begge
+taster kan ændres i FiveMs tastindstillinger.
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

@@ -65,6 +65,23 @@ fields.Register = { type = "table", default = {}, fields = {
     PlateFormat = { type = "string", min = 3, max = 16, default = "FL{n:5}" },
 } }
 
+-- Udlevering (F2). Afstande i meter.
+fields.Issue = { type = "table", default = {}, fields = {
+    TerminalDistance = { type = "number", default = 2.5 },
+    ReturnDistance = { type = "number", default = 60.0 },
+    TransferDistance = { type = "number", default = 5.0 },
+} }
+
+-- Virtuelle nøgler og lås (F2). PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede
+-- køretøj (kræver en patruljekilde, se Patrols). TempAccessMinutes: mekaniker- og bjærgningsadgang.
+fields.Keys = { type = "table", default = {}, fields = {
+    PatrolAccess = { type = "boolean", default = true },
+    TempAccessMinutes = { type = "integer", min = 5, max = 1440, default = 60 },
+    LockDistance = { type = "number", default = 5.0 },
+    LockKey = { type = "string", min = 0, max = 16, default = "L" },
+    InteractKey = { type = "string", min = 0, max = 16, default = "E" },
+} }
+
 -- Brugerfladen (portalen). Kommandoen kan bindes til en tast i FiveMs tastindstillinger.
 fields.UI = { type = "table", default = {}, fields = {
     Command = { type = "string", min = 1, max = 32, default = "fleet" },
@@ -95,7 +112,7 @@ return {
     capabilities = {},
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
-        "server.modules.admin.commands" },
-    clientModules = { "client.modules.nui", "client.modules.entities" },
+        "server.modules.issue.net", "server.modules.admin.commands" },
+    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.terminal" },
     schema = schema,
 }
