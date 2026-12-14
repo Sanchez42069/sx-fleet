@@ -94,20 +94,6 @@ function Net.start(app)
         run = function(req) return onStation(req, function(rt) return svc.returnVehicle(req.src, rt) end) end,
     })
 
-    rpc.handle(res .. ":sv:vehicle:transfer", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req)
-            return onStation(req, function(rt)
-                local r = svc.transfer(req.src, rt, req.data.target)
-                if r.ok then
-                    app.notify.Send(req.data.target, { type = "info",
-                        text = app:t("issue.transferred_to_you", { unit = rt.row.unit }) })
-                end
-                return r
-            end)
-        end,
-    })
-
     rpc.handle(res .. ":sv:access:grant", {
         context = function(src) return atTerminal(src) end, key = stationKey,
         permission = function(data) return data.kind == "tow" and "access.tow" or "access.mechanic" end,

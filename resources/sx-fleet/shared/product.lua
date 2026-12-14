@@ -69,7 +69,6 @@ fields.Register = { type = "table", default = {}, fields = {
 fields.Issue = { type = "table", default = {}, fields = {
     TerminalDistance = { type = "number", default = 2.5 },
     ReturnDistance = { type = "number", default = 60.0 },
-    TransferDistance = { type = "number", default = 5.0 },
 } }
 
 -- Virtuelle nøgler og lås (F2). PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede

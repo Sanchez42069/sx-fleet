@@ -1,11 +1,11 @@
 # Ændringslog – sx-fleet
 
-## 0.3.0 (pre-alpha) – F2 Udlevering, aflevering, overdragelse, virtuelle nøgler og lås
+## 0.3.0 (pre-alpha) – F2 Udlevering, aflevering, virtuelle nøgler og lås
 
 - Migration 0003: `sx_fleet_issues` (én aktiv pr. køretøj og pr. betjent), `sx_fleet_access_grants` (nøgler
   knyttet til vehicleUid) og kilometertæller i registret.
-- Udleveringsterminal (S14-terminalen) ved stationen: oversigt, udlever, aflever, overdrag, værksteds- og
-  bjærgningsadgang.
+- Udleveringsterminal (S14-terminalen) ved stationen: oversigt, udlever, aflever, værksteds- og
+  bjærgningsadgang. Ingen overdragelse (projektejerens beslutning).
 - Lås (tast L) efter Fleet-adgang: nøgle, patrulje (sx-bifrost, kun læsning), mekaniker, bjærgning, admin.
 - Grundlæggende kilometertæller med værn mod teleport. Udleverede køretøjer genskabes efter servergenstart.
 - `sx-fleet:vehicle end` afslutter en udlevering administrativt. Modelnavne er uafhængige af store/små bogstaver.

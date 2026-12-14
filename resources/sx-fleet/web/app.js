@@ -109,15 +109,6 @@ function termActions(v, view) {
     out.push(b("issue", "nui.term.issue"));
   if (v.status === "mine") {
     if (can["vehicle.return"]) out.push(b("return", "nui.term.return"));
-    if (can["vehicle.transfer"] && (view.officers || []).length) {
-      const opts = view.officers
-        .map((o) => `<option value="${o.id}">${esc(o.name)}</option>`)
-        .join("");
-      out.push(
-        `<select id="tTarget" aria-label="${esc(t("nui.term.transfer_to"))}">${opts}</select>`,
-      );
-      out.push(b("transfer", "nui.term.transfer", "", "btn sec"));
-    }
   }
   if (can["access.mechanic"])
     out.push(b("grant", "nui.term.mechanic", 'data-kind="mechanic"', "btn sec"));
@@ -160,7 +151,6 @@ async function termAction(el) {
     return;
   }
   const data = { action, unit: el.dataset.unit };
-  if (action === "transfer") data.target = Number($("tTarget")?.value);
   if (action === "grant") data.kind = el.dataset.kind;
   term.busy = true;
   term.error = "";
