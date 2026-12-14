@@ -285,5 +285,61 @@ function TestFleetRegister.testShippedGarageConfigIsValid()
     lu.assertEquals(#bad, 4)
 end
 
+local Fuel = dofile(BASE .. "client/modules/fuel.lua")
+
+local TestFleetFuel = {}
+
+local function natives(started)
+    local log, bag = {}, { fuel = 42 }
+    local n = {
+        GetResourceState = function(r) return started[r] and "started" or "missing" end,
+        GetVehicleFuelLevel = function() return 64.0 end,
+        SetVehicleFuelLevel = function(_, v) log[#log + 1] = "gta:" .. v end,
+        Entity = function()
+            local state = { set = function(_, k, v) log[#log + 1] = k .. "=" .. v end }
+            return { state = setmetatable(state, { __index = bag }) }
+        end,
+        exports = { LegacyFuel = setmetatable({}, { __index = function(_, name)
+            return function(_, _, v)
+                log[#log + 1] = name
+                return name == "GetFuel" and 77 or v
+            end
+        end }) },
+    }
+    return n, log
+end
+
+function TestFleetFuel.testAutoPicksRunningFuelScript()
+    local n, log = natives({ ox_fuel = true })
+    local f = Fuel.new(n, "auto")
+    lu.assertEquals(f.name, "ox_fuel")
+    lu.assertEquals(f.get(1), 42)
+    f.set(1, 33)
+    lu.assertEquals(log, { "gta:33.0", "fuel=33.0" })
+    lu.assertEquals(Fuel.new(natives({ LegacyFuel = true }), "auto").name, "LegacyFuel")
+    lu.assertEquals(Fuel.new(natives({}), "auto").name, "gta")
+end
+
+function TestFleetFuel.testLegacyFuelAndGta()
+    local n, log = natives({})
+    local legacy = Fuel.new(n, "LegacyFuel")
+    lu.assertEquals(legacy.get(1), 77)
+    legacy.set(1, 150)
+    lu.assertEquals(log, { "GetFuel", "SetFuel" })
+    local gta = Fuel.new(n, "gta")
+    lu.assertEquals(gta.get(1), 64)
+end
+
+function TestFleetRegister.testPhysicalState()
+    local c = { DamagedBody = 900, DamagedEngine = 900, DestroyedEngine = -3999 }
+    local function s(e, b, t)
+        return { engine = e, body = b, tank = 1000, fuel = 1, dirt = 0, tyres = t or {}, doors = {}, windows = {} }
+    end
+    lu.assertEquals(Engine.physicalOf(s(1000, 1000), c), "intact")
+    lu.assertEquals(Engine.physicalOf(s(1000, 850), c), "damaged")
+    lu.assertEquals(Engine.physicalOf(s(1000, 1000, { 2 }), c), "damaged")
+    lu.assertEquals(Engine.physicalOf(s(-4000, 1000), c), "destroyed")
+end
+
 return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard,
-    TestFleetRegister = TestFleetRegister }
+    TestFleetRegister = TestFleetRegister, TestFleetFuel = TestFleetFuel }

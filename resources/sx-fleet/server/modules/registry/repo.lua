@@ -8,7 +8,7 @@ local Repo = {}
 
 local COLUMNS = "vehicle_uid, vin, unit, category, model, plate, station, space, availability, physical, "
     .. "issue_state, vehicle_condition, condition_version, condition_at, last_position, version, created_at, "
-    .. "updated_at, archived_at, odometer_m"
+    .. "updated_at, archived_at, odometer_m, service_due_m"
 
 Repo.SQL = {
     seriesEnsure = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, 1, ?) "
@@ -38,6 +38,16 @@ Repo.SQL = {
         .. "granted_by, granted_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     grantRevokeSource = "UPDATE sx_fleet_access_grants SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
         .. "WHERE source_id = ? AND revoked_at IS NULL",
+    setPhysical = "UPDATE sx_fleet_register SET physical = ?, updated_at = ? WHERE vehicle_uid = ?",
+    setAvailability = "UPDATE sx_fleet_register SET availability = ?, version = version + 1, updated_at = ? "
+        .. "WHERE vehicle_uid = ?",
+    setServiceDue = "UPDATE sx_fleet_register SET service_due_m = ?, updated_at = ? WHERE vehicle_uid = ?",
+    faultInsert = "INSERT INTO sx_fleet_faults (fault_id, vehicle_uid, issue_id, kind, text, reported_by, "
+        .. "reporter_name, reported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    faultsOpen = "SELECT fault_id, vehicle_uid, kind, text, reporter_name, reported_at FROM sx_fleet_faults "
+        .. "WHERE cleared_at IS NULL",
+    faultsClear = "UPDATE sx_fleet_faults SET cleared_at = ?, cleared_by = ? WHERE vehicle_uid = ? "
+        .. "AND cleared_at IS NULL",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 }
@@ -156,6 +166,29 @@ function Repo.new(opts)
     function r.grantRevokeSourceStatement(sourceId, at, by, reason)
         return { SQL.grantRevokeSource, table.pack(at, by, reason, sourceId) }
     end
+
+    function r.setPhysicalStatement(uid, physical, now) return { SQL.setPhysical, { physical, now, uid } } end
+
+    function r.setAvailabilityStatement(uid, availability, now)
+        return { SQL.setAvailability, { availability, now, uid } }
+    end
+
+    function r.setServiceDueStatement(uid, dueM, now)
+        return { SQL.setServiceDue, { math.floor(dueM), now, uid } }
+    end
+
+    ---f: { faultId, vehicleUid, issueId?, kind, text, by?, name?, at }
+    function r.faultInsertStatement(f)
+        return { SQL.faultInsert, table.pack(f.faultId, f.vehicleUid, f.issueId, f.kind, f.text, f.by, f.name, f.at) }
+    end
+
+    function r.faultsOpen()
+        local q = db.Query(SQL.faultsOpen, {})
+        if not q.ok then return q end
+        return Result.ok(q.data)
+    end
+
+    function r.faultsClearStatement(uid, at, by) return { SQL.faultsClear, table.pack(at, by, uid) } end
 
     function r.transaction(statements) return db.Transaction(statements) end
 

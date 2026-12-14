@@ -5,6 +5,8 @@
 --   * garage:sample – send en måling med det samme (før serveren fjerner køretøjet).
 -- Ingen løkke, når spilleren ikke ejer et flådekøretøj.
 
+local Fuel = require("client.modules.fuel")
+
 local Entities = {}
 
 local TYRES, DOORS, WINDOWS = 5, 5, 7
@@ -13,6 +15,13 @@ local TYRES, DOORS, WINDOWS = 5, 5, 7
 function Entities.start(app)
     local n, res = app.natives, app.resource
     local watched, running = {}, false
+    local raw = type(app.config) == "table" and app.config or {}
+    local fuel
+    local function fuelAdapter()
+        -- Vælges ved første brug, så et brændstofscript, der starter efter sx-fleet, også findes.
+        fuel = fuel or Fuel.new(n, type(raw.Fuel) == "table" and raw.Fuel.adapter or "auto")
+        return fuel
+    end
 
     local function vehicleOf(netId)
         if not n.NetworkDoesEntityExistWithNetworkId(netId) then return nil end
@@ -40,7 +49,7 @@ function Entities.start(app)
             engine = math.max(-4000, math.min(1000, round(n.GetVehicleEngineHealth(veh)))),
             body = math.max(0, math.min(1000, round(n.GetVehicleBodyHealth(veh)))),
             tank = math.max(-1000, math.min(1000, round(n.GetVehiclePetrolTankHealth(veh)))),
-            fuel = math.max(0, math.min(100, round(n.GetVehicleFuelLevel(veh)))),
+            fuel = round(fuelAdapter().get(veh)),
             dirt = math.max(0, math.min(15, round(n.GetVehicleDirtLevel(veh)))),
             tyres = tyres, doors = doors, windows = windows,
         }
@@ -80,7 +89,7 @@ function Entities.start(app)
         if c.engine then n.SetVehicleEngineHealth(veh, c.engine + 0.0) end
         if c.body then n.SetVehicleBodyHealth(veh, c.body + 0.0) end
         if c.tank then n.SetVehiclePetrolTankHealth(veh, c.tank + 0.0) end
-        if c.fuel then n.SetVehicleFuelLevel(veh, c.fuel + 0.0) end
+        if c.fuel then fuelAdapter().set(veh, c.fuel) end
         if c.dirt then n.SetVehicleDirtLevel(veh, c.dirt + 0.0) end
         for _, i in ipairs(c.tyres or {}) do n.SetVehicleTyreBurst(veh, i, true, 1000.0) end
         for _, i in ipairs(c.doors or {}) do n.SetVehicleDoorBroken(veh, i, true) end

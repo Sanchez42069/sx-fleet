@@ -6,5 +6,6 @@ return {
         { version = 1, name = "init", file = "0001_init.sql" },
         { version = 2, name = "register", file = "0002_register.sql" },
         { version = 3, name = "issues", file = "0003_issues.sql" },
+        { version = 4, name = "condition", file = "0004_condition.sql" },
     },
 }

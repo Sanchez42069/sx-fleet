@@ -1,5 +1,14 @@
 # Ændringslog – sx-fleet
 
+## 0.4.0 (pre-alpha) – F3 Stand, kilometer og brændstof
+
+- Brændstofadapter: ox_fuel, LegacyFuel eller GTA (`Fuel.adapter`). Fleet optanker aldrig.
+- Fysisk tilstand (intakt, beskadiget, ødelagt) fra netværksejerens målinger. Ødelagt kan ikke udleveres.
+- Fejlmelding ved aflevering (almindelig eller spærrende), ophæves i terminalen. Migration 0004 (`sx_fleet_faults`,
+  `service_due_m`).
+- Service med påmindelse eller spærring efter profil. Spring i kilometertælleren logges som afviste.
+- Terminalen: bredere, model under vognnummeret, aflevering med fejlmelding på egen linje.
+
 ## 0.3.0 (pre-alpha) – F2 Udlevering, aflevering, virtuelle nøgler og lås
 
 - Migration 0003: `sx_fleet_issues` (én aktiv pr. køretøj og pr. betjent), `sx_fleet_access_grants` (nøgler

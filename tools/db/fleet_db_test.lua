@@ -19,7 +19,7 @@ local promise = { new = function()
 end }
 
 local function make()
-    for _, t in ipairs({ "register", "series", "history", "issues", "access_grants" }) do
+    for _, t in ipairs({ "register", "series", "history", "issues", "access_grants", "faults" }) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
     local refused = {}
@@ -142,6 +142,28 @@ function TestFleetDb.testGrantsAreRevokedBySourceNotDeleted()
     lu.assertEquals(left[1].kind, "mechanic")
     lu.assertEquals(tonumber(cli.raw("SELECT COUNT(*) AS n FROM sx_fleet_access_grants")[1].n), 2, "intet slettet")
     lu.assertTrue(repo.transaction({ repo.saveTripStatement(U1, 4321.7, { x = 1, y = 2, z = 3, h = 90 }, 6) }).ok)
+end
+
+function TestFleetDb.testFaultsServiceAndPhysical()
+    local repo = make()
+    repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001", "p01"), 10) })
+    lu.assertTrue(repo.transaction({
+        repo.faultInsertStatement({ faultId = I1, vehicleUid = U1, issueId = I2, kind = "blocking", text = "Bremser",
+            by = "char1:a", name = "Ida Holm", at = 20 }),
+        repo.setAvailabilityStatement(U1, "not_ready", 20),
+        repo.setPhysicalStatement(U1, "damaged", 20),
+        repo.setServiceDueStatement(U1, 30000000, 20),
+    }).ok)
+    local row = repo.get(U1).data
+    lu.assertEquals(row.availability, "not_ready")
+    lu.assertEquals(row.physical, "damaged")
+    lu.assertEquals(tonumber(row.service_due_m), 30000000)
+    lu.assertEquals(#repo.faultsOpen().data, 1)
+    lu.assertTrue(repo.transaction({ repo.faultsClearStatement(U1, 30, "char1:m"),
+        repo.setAvailabilityStatement(U1, "ready", 30) }).ok)
+    lu.assertEquals(#repo.faultsOpen().data, 0)
+    lu.assertEquals(tonumber(cli.raw("SELECT COUNT(*) AS n FROM sx_fleet_faults")[1].n), 1, "lukket, ikke slettet")
+    lu.assertFalse(repo.transaction({ repo.setPhysicalStatement(U1, "smashed", 31) }).ok, "kun kendte tilstande")
 end
 
 return { TestFleetDb = TestFleetDb }

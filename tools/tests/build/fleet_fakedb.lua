@@ -14,7 +14,7 @@ end
 ---@param fake table FakeSql-instans
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
-    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {} }
+    local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -150,6 +150,46 @@ function FleetDb.attach(fake, SQL)
             for _, gr in pairs(data.grants) do
                 if gr.source_id == p[4] and gr.revoked_at == nil then
                     gr.revoked_at, gr.revoked_by, gr.revoked_reason = p[1], p[2], p[3]
+                    n = n + 1
+                end
+            end
+            return n
+        end,
+        setPhysical = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            r.physical, r.updated_at = p[1], p[2]
+            return 1
+        end,
+        setAvailability = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            r.availability, r.updated_at, r.version = p[1], p[2], r.version + 1
+            return 1
+        end,
+        setServiceDue = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            r.service_due_m, r.updated_at = p[1], p[2]
+            return 1
+        end,
+        faultInsert = function(p)
+            data.faults[p[1]] = { fault_id = p[1], vehicle_uid = p[2], issue_id = p[3], kind = p[4], text = p[5],
+                reported_by = p[6], reporter_name = p[7], reported_at = p[8] }
+            return 1
+        end,
+        faultsOpen = function()
+            local out = {}
+            for _, f in pairs(data.faults) do
+                if f.cleared_at == nil then out[#out + 1] = copy(f) end
+            end
+            return out
+        end,
+        faultsClear = function(p)
+            local n = 0
+            for _, f in pairs(data.faults) do
+                if f.vehicle_uid == p[3] and f.cleared_at == nil then
+                    f.cleared_at, f.cleared_by = p[1], p[2]
                     n = n + 1
                 end
             end
