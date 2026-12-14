@@ -341,5 +341,21 @@ function TestFleetRegister.testPhysicalState()
     lu.assertEquals(Engine.physicalOf(s(-4000, 1000), c), "destroyed")
 end
 
+function TestFleetFuel.testMissingWindowsAndDoorsAreNotDamage()
+    local Entities = dofile(BASE .. "client/modules/entities.lua")
+    -- En bil med fire sideruder, forrude og bagrude, men uden midterruder (4, 5) og uden dør 5.
+    local n = {
+        DoesVehicleHaveDoor = function(_, i) return i <= 4 end,
+        IsVehicleDoorDamaged = function(_, i) return i == 5 end, -- findes ikke: tæller ikke
+        GetEntityBoneIndexByName = function(_, bone)
+            return (bone == "window_lm" or bone == "window_rm") and -1 or 10
+        end,
+        IsVehicleWindowIntact = function(_, i) return i ~= 0 and i ~= 4 and i ~= 5 end, -- 0 knust, 4 og 5 findes ikke
+    }
+    local doors, windows = Entities.broken(n, 1)
+    lu.assertEquals(doors, {})
+    lu.assertEquals(windows, { 0 })
+end
+
 return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard,
     TestFleetRegister = TestFleetRegister, TestFleetFuel = TestFleetFuel }

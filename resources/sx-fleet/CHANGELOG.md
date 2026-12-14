@@ -7,6 +7,7 @@
 - Fejlmelding ved aflevering (almindelig eller spærrende), ophæves i terminalen. Migration 0004 (`sx_fleet_faults`,
   `service_due_m`).
 - Service med påmindelse eller spærring efter profil. Spring i kilometertælleren logges som afviste.
+- Rettet: ruder og døre, som modellen ikke har, blev meldt som skadede (uskadte biler stod som "beskadiget").
 - Terminalen: bredere, model under vognnummeret, aflevering med fejlmelding på egen linje.
 
 ## 0.3.0 (pre-alpha) – F2 Udlevering, aflevering, virtuelle nøgler og lås
