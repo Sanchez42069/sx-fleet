@@ -1,5 +1,12 @@
 # Ændringslog – sx-fleet
 
+## 0.5.0 (pre-alpha) – F4 Værksted og bjærgning
+
+- Migration 0005: `sx_fleet_workorders` (én åben pr. køretøj, profil og overslag på ordren) og `sx_fleet_tows`.
+- Indlevering, reparation (aktiv handling, SetVehicleFixed hos ejeren, brændstof bevares), frigivelse (strengere i
+  Realistisk), godkendelse over reparationsgrænsen, Simpel som ét trin.
+- Bjærgning af udleverede og tabte køretøjer: udleveringen afsluttes kontrolleret, arbejdsordre "via bjærgning".
+
 ## 0.4.0 (pre-alpha) – F3 Stand, kilometer og brændstof
 
 - Brændstofadapter: ox_fuel, LegacyFuel eller GTA (`Fuel.adapter`). Fleet optanker aldrig.

@@ -126,6 +126,10 @@ function Entities.start(app)
                 local veh = vehicleOf(p.netId)
                 if veh and iOwn(veh) then
                     if type(p.plate) == "string" then n.SetVehicleNumberPlateText(veh, p.plate) end
+                    if p.fix == true then -- reparation på værkstedet (en aktiv handling, aldrig automatisk)
+                        n.SetVehicleFixed(veh)
+                        n.SetVehicleDeformationFixed(veh)
+                    end
                     apply(veh, p.condition)
                     watched[p.netId] = { token = p.token, applied = true }
                     n.TriggerServerEvent(res .. ":sv:garage:applied", { netId = p.netId, token = p.token })

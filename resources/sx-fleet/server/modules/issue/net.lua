@@ -8,6 +8,7 @@ local Events = require("shared.events")
 local Garage = require("server.modules.garage.init")
 local Issue = require("server.modules.issue.service")
 local Condition = require("server.modules.condition.service")
+local Workshop = require("server.modules.workshop.service")
 
 local Net = {}
 
@@ -29,6 +30,12 @@ function Net.start(app)
         return
     end
     g.issue = svc
+    g.workshop = Workshop.new(app, g)
+    local orders = g.workshop.load()
+    if not orders.ok then
+        app.log:error(app:t("issue.load_failed", { code = orders.err.code }))
+        g.workshop = nil
+    end
     local count = 0
     for _ in pairs(svc.active) do count = count + 1 end
     app.log:info(app:t("issue.started", { active = count, patrols = svc.patrols.source() }))
@@ -117,6 +124,21 @@ function Net.start(app)
             return onStation(req, function(rt) return g.condition.serviceDone(svc.actor(req.src), rt) end)
         end,
     })
+
+    -- Værksted og bjærgning (F4).
+    local function workshopAction(name, fn)
+        rpc.handle(res .. ":sv:workshop:" .. name, {
+            context = function(src) return atTerminal(src) end, key = stationKey,
+            run = function(req)
+                if not g.workshop then return Result.fail("unavailable") end
+                return onStation(req, function(rt) return fn(req, rt) end)
+            end,
+        })
+    end
+    workshopAction("checkin", function(req, rt) return g.workshop.checkIn(svc.actor(req.src), rt, req.data.reason) end)
+    workshopAction("repair", function(req, rt) return g.workshop.repair(req.src, svc.actor(req.src), rt) end)
+    workshopAction("release", function(req, rt) return g.workshop.release(req.src, svc.actor(req.src), rt) end)
+    workshopAction("tow", function(req, rt) return g.workshop.tow(svc.actor(req.src), rt) end)
 
     rpc.handle(res .. ":sv:access:grant", {
         context = function(src) return atTerminal(src) end, key = stationKey,

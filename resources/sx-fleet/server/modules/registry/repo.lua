@@ -48,6 +48,17 @@ Repo.SQL = {
         .. "WHERE cleared_at IS NULL",
     faultsClear = "UPDATE sx_fleet_faults SET cleared_at = ?, cleared_by = ? WHERE vehicle_uid = ? "
         .. "AND cleared_at IS NULL",
+    workordersOpen = "SELECT workorder_id, vehicle_uid, state, profile, tow_id, reason, estimate, opened_name, "
+        .. "opened_at, repaired_name FROM sx_fleet_workorders WHERE state <> 'released'",
+    workorderInsert = "INSERT INTO sx_fleet_workorders (workorder_id, vehicle_uid, state, profile, tow_id, reason, "
+        .. "estimate, odometer_m, condition_before, opened_by, opened_name, opened_at) "
+        .. "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    workorderRepaired = "UPDATE sx_fleet_workorders SET state = 'repaired', repaired_by = ?, repaired_name = ?, "
+        .. "repaired_at = ? WHERE workorder_id = ? AND state = 'open'",
+    workorderReleased = "UPDATE sx_fleet_workorders SET state = 'released', released_by = ?, released_name = ?, "
+        .. "released_at = ? WHERE workorder_id = ? AND state = 'repaired'",
+    towInsert = "INSERT INTO sx_fleet_tows (tow_id, vehicle_uid, issue_id, reason, from_position, fee, towed_by, "
+        .. "towed_name, towed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 }
@@ -189,6 +200,33 @@ function Repo.new(opts)
     end
 
     function r.faultsClearStatement(uid, at, by) return { SQL.faultsClear, table.pack(at, by, uid) } end
+
+    function r.workordersOpen()
+        local q = db.Query(SQL.workordersOpen, {})
+        if not q.ok then return q end
+        return Result.ok(q.data)
+    end
+
+    ---w: { id, vehicleUid, state, profile, towId?, reason?, estimate, odometer, condition?, by?, name?, at }
+    function r.workorderInsertStatement(w)
+        return { SQL.workorderInsert, table.pack(w.id, w.vehicleUid, w.state, w.profile, w.towId, w.reason,
+            math.floor(w.estimate or 0), math.floor(w.odometer or 0), w.condition and encode(w.condition) or nil,
+            w.by, w.name, w.at) }
+    end
+
+    function r.workorderRepairedStatement(id, by, name, at)
+        return { SQL.workorderRepaired, table.pack(by, name, at, id) }
+    end
+
+    function r.workorderReleasedStatement(id, by, name, at)
+        return { SQL.workorderReleased, table.pack(by, name, at, id) }
+    end
+
+    ---t: { id, vehicleUid, issueId?, reason, position?, fee, by?, name?, at }
+    function r.towInsertStatement(t)
+        return { SQL.towInsert, table.pack(t.id, t.vehicleUid, t.issueId, t.reason,
+            t.position and encode(t.position) or nil, math.floor(t.fee or 0), t.by, t.name, t.at) }
+    end
 
     function r.transaction(statements) return db.Transaction(statements) end
 

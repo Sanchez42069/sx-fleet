@@ -19,7 +19,8 @@ local promise = { new = function()
 end }
 
 local function make()
-    for _, t in ipairs({ "register", "series", "history", "issues", "access_grants", "faults" }) do
+    local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows" }
+    for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
     local refused = {}
@@ -164,6 +165,31 @@ function TestFleetDb.testFaultsServiceAndPhysical()
     lu.assertEquals(#repo.faultsOpen().data, 0)
     lu.assertEquals(tonumber(cli.raw("SELECT COUNT(*) AS n FROM sx_fleet_faults")[1].n), 1, "lukket, ikke slettet")
     lu.assertFalse(repo.transaction({ repo.setPhysicalStatement(U1, "smashed", 31) }).ok, "kun kendte tilstande")
+end
+
+function TestFleetDb.testOneOpenWorkorderPerVehicleAndTows()
+    local repo = make()
+    local function order(id, state)
+        return repo.workorderInsertStatement({ id = id, vehicleUid = U1, state = state or "open", profile = "balanced",
+            reason = "test", estimate = 4300, odometer = 12345, condition = { body = 650 }, by = "char1:a",
+            name = "Ida Holm", at = 10 })
+    end
+    lu.assertTrue(repo.transaction({ order(I1),
+        repo.towInsertStatement({ id = I3, vehicleUid = U1, issueId = I2, reason = "issued",
+            position = { x = 1, y = 2, z = 3 }, fee = 1800, by = "char1:m", name = "Mads", at = 10 }) }).ok)
+    lu.assertFalse(repo.transaction({ order(I2) }).ok, "højst én åben ordre pr. køretøj")
+    lu.assertTrue(repo.transaction({ repo.workorderRepairedStatement(I1, "char1:m", "Mads", 20),
+        repo.workorderReleasedStatement(I1, "char1:m", "Mads", 30) }).ok)
+    lu.assertEquals(#repo.workordersOpen().data, 0)
+    lu.assertTrue(repo.transaction({ order(I2) }).ok, "ny ordre efter frigivelse")
+    local open = repo.workordersOpen().data
+    lu.assertEquals(#open, 1)
+    lu.assertEquals(tonumber(open[1].estimate), 4300)
+    -- Simpel profil: indlevering, reparation og frigivelse i én transaktion.
+    lu.assertTrue(repo.transaction({ repo.workorderRepairedStatement(I2, "char1:m", "Mads", 40),
+        repo.workorderReleasedStatement(I2, "char1:m", "Mads", 40) }).ok)
+    local released = cli.raw("SELECT COUNT(*) AS n FROM sx_fleet_workorders WHERE state = 'released'")[1].n
+    lu.assertEquals(tonumber(released), 2)
 end
 
 return { TestFleetDb = TestFleetDb }

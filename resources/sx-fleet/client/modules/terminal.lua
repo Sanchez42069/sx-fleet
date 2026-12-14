@@ -81,7 +81,8 @@ function Terminal.start(app)
 
     -- NUI → server (validering her og igen på serveren).
     local ACTIONS = { issue = "vehicle:issue", ["return"] = "vehicle:return", grant = "access:grant",
-        clear = "vehicle:clear", service = "vehicle:service" }
+        clear = "vehicle:clear", service = "vehicle:service", checkin = "workshop:checkin",
+        repair = "workshop:repair", release = "workshop:release", tow = "workshop:tow" }
     n.RegisterNUICallback("term:action", function(body, cb)
         local d = type(body) == "table" and type(body.data) == "table" and body.data or {}
         local name = ACTIONS[d.action]

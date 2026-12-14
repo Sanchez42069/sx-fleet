@@ -140,6 +140,7 @@ function Issue.new(app, g)
         local r = rt.row
         if r.archived_at ~= nil then return fail("archived") end
         if r.issue_state ~= "parked" or svc.active[r.vehicle_uid] then return fail("vehicle_issued") end
+        if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
         local block = g.condition and g.condition.issueBlock(rt)
@@ -175,14 +176,17 @@ function Issue.new(app, g)
 
     -- Aflevering ----------------------------------------------------------------------------------------
 
-    ---Afslutter en udlevering. how = "returned" (ved stationen) eller "ended" (administrativt).
-    local function finish(rt, actor, how, reason, fault)
+    ---Sætningerne, der afslutter en udlevering, og en funktion, der opdaterer hukommelsen efter commit.
+    ---how = "returned" (ved stationen) eller "ended" (administrativt eller ved bjærgning).
+    ---Returnerer (statements, after, info) eller (nil, fejl).
+    function svc.finishStatements(rt, actor, how, reason)
         local r = rt.row
         local issue = svc.active[r.vehicle_uid]
-        if not issue then return fail("not_issued") end
+        if not issue then return nil, fail("not_issued") end
         local now = core.clock()
         local odometer = engine.flushTrip(rt)
         local fuel = fuelOf(rt)
+        local driven = math.floor(odometer - (tonumber(issue.odometer_start_m) or 0))
         local statements = {
             repo.issueEndStatement({ issueId = issue.issue_id, state = how, at = now, by = actor.charId,
                 reason = reason, odometer = odometer, fuel = fuel }),
@@ -191,35 +195,44 @@ function Issue.new(app, g)
             -- Et parkeret køretøj står på sin plads: senest gyldige position nulstilles (NULL).
             repo.saveTripStatement(r.vehicle_uid, odometer, nil, now),
             history(r.vehicle_uid, issue.issue_id, "vehicle." .. how, actor, { unit = r.unit,
-                holder = issue.holder_name, odometer_m = math.floor(odometer),
-                driven_m = math.floor(odometer - (tonumber(issue.odometer_start_m) or 0)), fuel = fuel,
+                holder = issue.holder_name, odometer_m = math.floor(odometer), driven_m = driven, fuel = fuel,
                 reason = reason }),
         }
-        local condition = engine.bestCondition(rt)
-        if rt.sample then statements[#statements + 1] = repo.saveConditionStatement(r.vehicle_uid, condition, now) end
+        if rt.sample then
+            statements[#statements + 1] = repo.saveConditionStatement(r.vehicle_uid, engine.bestCondition(rt), now)
+        end
+        local function after()
+            engine.markSaved(rt)
+            svc.active[r.vehicle_uid], svc.byHolder[issue.char_id] = nil, nil
+            for id, gr in pairs(svc.grants[r.vehicle_uid] or {}) do
+                if gr.source_id == issue.issue_id then svc.grants[r.vehicle_uid][id] = nil end
+            end
+            r.issue_state = "parked"
+            r.last_position = nil -- et parkeret køretøj står på sin plads
+            rt.trip = nil
+            r.odometer_m = math.floor(odometer)
+        end
+        return statements, after, { issue = issue, driven = driven }
+    end
+
+    local function finish(rt, actor, how, reason, fault)
+        local statements, after, info = svc.finishStatements(rt, actor, how, reason)
+        if not statements or not info then return after end
         local afterFault
         if fault then
             local extra
-            extra, afterFault = g.condition.faultStatements(rt, issue.issue_id, actor, fault)
+            extra, afterFault = g.condition.faultStatements(rt, info.issue.issue_id, actor, fault)
             for _, st in ipairs(extra) do statements[#statements + 1] = st end
         end
         local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         if afterFault then afterFault() end
-        engine.markSaved(rt)
-        svc.active[r.vehicle_uid], svc.byHolder[issue.char_id] = nil, nil
-        for id, gr in pairs(svc.grants[r.vehicle_uid] or {}) do
-            if gr.source_id == issue.issue_id then svc.grants[r.vehicle_uid][id] = nil end
-        end
-        r.issue_state = "parked"
-        r.last_position = nil -- et parkeret køretøj står på sin plads
-        rt.trip = nil
-        r.odometer_m = math.floor(odometer)
+        after()
         if rt.entity then
             engine.setLocked(rt, true)
             engine.release(rt, how) -- køretøjet vender tilbage til sin plads (indlæses af garagemotoren)
         end
-        return Result.ok({ unit = r.unit, driven_m = math.floor(odometer - (tonumber(issue.odometer_start_m) or 0)) })
+        return Result.ok({ unit = rt.row.unit, driven_m = info.driven })
     end
 
     function svc.returnVehicle(src, rt, fault)
@@ -308,7 +321,8 @@ function Issue.new(app, g)
         local charId = charOf(src)
         local mine = svc.byHolder[charId or ""]
         local can = app.access.Summary(src, { "vehicle.issue", "vehicle.return", "access.mechanic", "access.tow",
-            "vehicle.fault.clear", "vehicle.service" }, {})
+            "vehicle.fault.clear", "vehicle.service", "vehicle.workshop", "vehicle.repair", "vehicle.release",
+            "vehicle.tow" }, {})
         can = can.ok and can.data or {}
         local list = {}
         for _, rt in pairs(engine.vehicles) do
@@ -320,6 +334,8 @@ function Issue.new(app, g)
                     status = issue.char_id == charId and "mine" or "issued"
                 elseif rt.state == "clarify" then
                     status = "clarify"
+                elseif r.availability == "workshop" then
+                    status = "workshop"
                 elseif r.availability ~= "ready" then
                     status = "not_ready"
                 elseif g.condition and g.condition.issueBlock(rt) then
@@ -334,11 +350,15 @@ function Issue.new(app, g)
                 if g.condition then
                     for k, v in pairs(g.condition.view(rt)) do item[k] = v end
                 end
+                if g.workshop then
+                    for k, v in pairs(g.workshop.view(rt)) do item[k] = v end
+                end
                 list[#list + 1] = item
             end
         end
         table.sort(list, function(a, b) return a.unit < b.unit end)
         return { station = { id = stationId, label = st and st.label or stationId }, vehicles = list,
+            profile = cfg.Profile,
             mine = mine and (function()
                 for _, rt in pairs(engine.vehicles) do
                     if rt.row.vehicle_uid == mine.vehicle_uid then return rt.row.unit end

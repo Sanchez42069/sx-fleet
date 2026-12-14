@@ -96,6 +96,23 @@ taster kan ændres i FiveMs tastindstillinger.
 - **Service:** `Service.IntervalKm` (standard 15.000 km). `Service.Mode = "auto"` følger profilen: simple = fra,
   balanced = påmindelse, realistic = spærring. **Service udført** i terminalen (mekaniker eller flådeansvarlig).
 
+## Værksted og bjærgning (F4)
+
+Værkstedet er på stationen: køretøjet står på sin plads, mens det er "På værksted", og kan ikke udleveres.
+
+- **Indlever til værksted** (betjent, mekaniker, flådeansvarlig): et parkeret, beskadiget køretøj får en
+  arbejdsordre med overslag.
+- **Reparér** (mekaniker, flådeansvarlig): skader væk, brændstof og kilometer uændret. Over
+  `Workshop.RepairLimit` kræves flådeansvarlig eller ledelse (ikke i Simpel). I Simpel er "Reparér" én handling
+  direkte på et parkeret køretøj.
+- **Frigiv**: køretøjet er klar igen, åbne fejl lukkes. I Realistisk (ordrens profil) kun flådeansvarlig og
+  administrator.
+- **Bjærg** (mekaniker, flådeansvarlig): et udleveret eller tabt køretøj fjernes, hvor det står, udleveringen
+  afsluttes (km, brændstof, stand, nøgle, historik), og køretøjet kommer på værksted på sin plads. Køretøjer med
+  personer i bjærges aldrig. Gebyret (`Workshop.TowFee`) registreres og bogføres med økonomien (F6).
+
+Intet repareres eller optankes automatisk, heller ikke ved aflevering eller genstart.
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.
