@@ -34,6 +34,18 @@ ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status op
 Første testserverversion er efter F2. F0, F1 og F2 har højeste prioritet. ESX er første udgivelse, og QBCore/Qbox
 (F14) må ikke forsinke en stabil ESX-version.
 
+## Brugerflade
+
+S14 er den visuelle reference. F0-portalen er kun en skal og redesignes ikke. Politilogoet (organisationens logo,
+konfigurerbart i `Organisation.logo`) og brugerprofilen nederst i sidemenuen kommer tilbage, efterhånden som
+skærmene overføres fra S14 (F2 og frem, samlet i F11).
+
+## Databasen
+
+Fleet administrerer udelukkende sine egne tabeller (`sx_fleet_*`), håndhævet af databasevagten (ADR-0002).
+Bifrosts tabelnavne under præfikset er reserveret, så F1's register hedder fx `sx_fleet_register`, ikke
+`sx_fleet_vehicles`.
+
 ## Bindende tekniske præciseringer (14. december 2026)
 
 Ordlyden står i `reference/specifikation-v1.0/godkendelse-2026-12-14.md`. Her er, hvor de håndteres.

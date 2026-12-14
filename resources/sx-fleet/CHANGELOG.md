@@ -8,4 +8,5 @@
 - Dansk og engelsk.
 - Statuskommando `sx-fleet:status`, adgangskommando `sx-fleet:access`, outbox-kommando `sx-fleet:outbox`.
 - Adminrettighed `sx-fleet.admin` kontrolleret på serveren.
+- Databasevagt: kun egne tabeller, kernens Bifrost-SQL kan ikke køres.
 - Portalens skal fra simulation S14, åbnes efter serverens adgangskontrol.

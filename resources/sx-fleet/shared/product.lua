@@ -61,7 +61,8 @@ return {
     core = { prefix = "sx_fleet_", outboxCommand = "sx-fleet:outbox" },
     -- F0 erklærer ingen partnere og ingen kapabiliteter. Integrationerne kommer i F13.
     capabilities = {},
-    serverModules = { "server.modules.portal" },
+    -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
+    serverModules = { "server.modules.dbguard", "server.modules.portal" },
     clientModules = { "client.modules.nui" },
     schema = schema,
 }

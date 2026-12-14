@@ -26,6 +26,12 @@ sx-police og er afprøvet der. De skal genbruges uden en runtime-afhængighed ti
 ## Gennemgang af afhængigheder (F0)
 - Bridgen indeholder Bifrost-specifikke SQL-sætninger i `core/server/corestore.lua` (køretøjer, enheder,
   OPSLAG-sessioner). De bruges kun, når de kaldes. sx-fleet kalder dem ikke (`core.lookupSessions` er ikke sat).
+- **Databasevagt (godkendelse 14. december 2026):** `server/modules/dbguard.lua` er Fleets første servermodul.
+  Det fjerner kernens Bifrost-funktioner fra Fleets store (et kald stopper med en fejl) og kontrollerer hver
+  sætning gennem databaseadapteren: alle tabeller skal stå på Fleets liste (`DbGuard.OWN`, som en test holder i
+  overensstemmelse med migrationerne). Bifrosts tabelnavne under Fleets præfiks (`vehicles`, `units`,
+  `lookup_*` m.fl.) er reserveret og bruges aldrig af Fleet. Fleets eget register får derfor et andet navn.
+  Kundens tabeller (`users`, `owned_vehicles`) og andre produkters tabeller afvises.
 - `interfaces/permissions.lua` beskriver Bifrosts katalog. sx-fleet bruger sit eget katalog
   (`server/modules/actions.lua`).
 - Ingen fil i bridgen kræver, at en anden SX-resource kører. Det er verificeret ved at starte den byggede pakke

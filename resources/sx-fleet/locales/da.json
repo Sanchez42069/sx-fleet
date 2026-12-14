@@ -237,5 +237,7 @@
   "nui.theme.light": "Lyst",
   "nui.theme.dark": "Mørkt",
   "nui.err.denied": "Du har ikke adgang til flådestyringen.",
-  "nui.key.toggle": "Flådestyring: åbn eller luk portalen"
+  "nui.key.toggle": "Flådestyring: åbn eller luk portalen",
+  "dbguard.refused": "Databasevagt: afviste en sætning mod tabellen {table}. sx-fleet bruger kun sine egne tabeller.",
+  "dbguard.active": "Databasevagt aktiv: {n} egne tabeller."
 }

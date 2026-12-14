@@ -143,6 +143,28 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
+function TestFleetMigrations.testOnlyOwnTablesAreTouchedAndNoBifrostSql()
+    local s = withEsx()
+    boot(s)
+    lu.assertTrue(openPortal(s, 1).ok)
+    Mock.run(s, 16 * 60 * 1000) -- outbox-levering og oprydning har kørt
+    lu.assertEquals(s.errors, {})
+    lu.assertTrue(#s.db.log > 10)
+    for _, sql in ipairs(s.db.log) do
+        local low = sql:lower()
+        for name in low:gmatch("(sx_[%w_]+)") do
+            lu.assertEquals(name:sub(1, 9), "sx_fleet_", sql)
+            for _, r in ipairs({ "vehicles", "vehicle_bindings", "units", "unit_members", "unit_vehicles",
+                "lookup_sessions", "lookup_active", "lookup_log" }) do
+                lu.assertNotEquals(name, "sx_fleet_" .. r, "Bifrost-SQL: " .. sql)
+            end
+        end
+        for _, foreign in ipairs({ "owned_vehicles", " users", "sx_bifrost_", "sx_anpg_" }) do
+            lu.assertNil(low:find(foreign, 1, true), sql)
+        end
+    end
+end
+
 local TestFleetAccess = {}
 
 function TestFleetAccess.testRolesAreEditableDefaultsAndAdminIsAce()

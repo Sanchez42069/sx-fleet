@@ -138,4 +138,96 @@ function TestFleetFoundation.testNuiHasNoSimulationOrAuthorityMarks()
     end
 end
 
-return { TestFleetFoundation = TestFleetFoundation }
+local DbGuard = dofile(BASE .. "server/modules/dbguard.lua")
+local CoreStore = require("packages.bridge.core.server.corestore")
+
+local TestFleetDbGuard = {}
+
+local function migrationTables()
+    local out = {}
+    local manifest = dofile(BASE .. "sql/migrations/manifest.lua")
+    for _, m in ipairs(manifest.migrations) do
+        local sql = read("sql/migrations/" .. m.file):gsub("%-%-[^\n]*", "")
+        for name in sql:gmatch("CREATE TABLE IF NOT EXISTS sx_fleet_([%w_]+)") do
+            if name ~= "schema_migrations" then out[#out + 1] = name end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+function TestFleetDbGuard.testOwnTablesMatchMigrationsAndAvoidBifrostNames()
+    local own = {}
+    for i, t in ipairs(DbGuard.OWN) do own[i] = t end
+    table.sort(own)
+    lu.assertEquals(own, migrationTables(), "DbGuard.OWN skal svare til migrationernes tabeller")
+    for _, r in ipairs(DbGuard.RESERVED) do
+        for _, t in ipairs(DbGuard.OWN) do lu.assertNotEquals(t, r, "Fleet må ikke bruge Bifrost-navnet " .. r) end
+    end
+end
+
+function TestFleetDbGuard.testBifrostSqlInTheKernelIsRefused()
+    local reserved = {}
+    for _, r in ipairs(DbGuard.RESERVED) do reserved["sx_fleet_" .. r] = true end
+    local okCount, refusedCount = 0, 0
+    for key, text in pairs(CoreStore.SQL) do
+        local sql = text:gsub("{p}", "sx_fleet_")
+        local bifrost = false
+        for _, name in ipairs(DbGuard.tables(sql)) do
+            if reserved[name] then bifrost = true end
+        end
+        local ok = DbGuard.check(sql)
+        lu.assertEquals(ok, not bifrost, key)
+        if ok then okCount = okCount + 1 else refusedCount = refusedCount + 1 end
+    end
+    lu.assertTrue(okCount >= 20, "kernens egne sætninger (idempotens, revision, outbox, inbox, tilstand) virker")
+    lu.assertTrue(refusedCount >= 15, "Bifrosts sætninger afvises")
+end
+
+function TestFleetDbGuard.testForeignTablesAreRefused()
+    for _, sql in ipairs({
+        "SELECT * FROM owned_vehicles WHERE owner = ?",
+        "UPDATE users SET job = ? WHERE identifier = ?",
+        "SELECT * FROM sx_bifrost_units",
+        "INSERT INTO sx_anpg_hotlists (name) VALUES (?)",
+        "SELECT h.id FROM sx_fleet_history h JOIN owned_vehicles o ON o.plate = h.subject_id",
+        "DELETE FROM `sx_fleet_vehicles` WHERE vehicle_uid = ?",
+        "SELECT * FROM sx_fleet_history WHERE id IN (SELECT id FROM users)",
+    }) do
+        lu.assertFalse((DbGuard.check(sql)), sql)
+    end
+    lu.assertTrue((DbGuard.check("SELECT data FROM sx_fleet_settings WHERE setting_key = ? FOR UPDATE")))
+    lu.assertTrue((DbGuard.check("INSERT INTO sx_fleet_state (name, data, updated_at) VALUES (?, ?, ?) "
+        .. "ON DUPLICATE KEY UPDATE data = VALUES(data)")))
+end
+
+function TestFleetDbGuard.testWrappedAdapterNeverForwardsRefusedSql()
+    local calls, logged = {}, {}
+    local function method(name)
+        return function(sql) calls[#calls + 1] = name .. ":" .. sql return { ok = true } end
+    end
+    local db = { Query = method("Query"), Single = method("Single"), Scalar = method("Scalar"),
+        Insert = method("Insert"), Update = method("Update"),
+        Transaction = function(st) calls[#calls + 1] = "Transaction:" .. #st return { ok = true } end }
+    DbGuard.wrap(db, function(name) logged[#logged + 1] = name end)
+    lu.assertTrue(db.Query("SELECT * FROM sx_fleet_history").ok)
+    local r = db.Update("UPDATE owned_vehicles SET stored = 0")
+    lu.assertFalse(r.ok)
+    lu.assertEquals(r.err.code, "forbidden")
+    local t = db.Transaction({ { "INSERT INTO sx_fleet_history (id) VALUES (?)", { "a" } },
+        { "INSERT INTO sx_fleet_vehicles (vehicle_uid) VALUES (?)", { "b" } } })
+    lu.assertFalse(t.ok, "hele transaktionen afvises")
+    lu.assertEquals(calls, { "Query:SELECT * FROM sx_fleet_history" })
+    lu.assertEquals(logged, { "owned_vehicles", "sx_fleet_vehicles" })
+    lu.assertIs(DbGuard.wrap(db, function() end), db, "pakkes kun ind én gang")
+end
+
+function TestFleetDbGuard.testBifrostStoreFunctionsAreRemoved()
+    local store = { idemGet = function() return "ok" end, vehicleCreate = function() return "ran" end }
+    DbGuard.disableBifrost(store)
+    lu.assertEquals(store.idemGet(), "ok")
+    lu.assertErrorMsgContains("hører til Bifrost", store.vehicleCreate)
+    for _, name in ipairs(DbGuard.BIFROST_STORE) do lu.assertIsFunction(store[name]) end
+end
+
+return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard }

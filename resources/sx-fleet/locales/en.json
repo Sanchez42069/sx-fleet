@@ -237,5 +237,7 @@
   "nui.theme.light": "Light",
   "nui.theme.dark": "Dark",
   "nui.err.denied": "You do not have access to fleet management.",
-  "nui.key.toggle": "Fleet management: open or close the portal"
+  "nui.key.toggle": "Fleet management: open or close the portal",
+  "dbguard.refused": "Database guard: refused a statement on the table {table}. sx-fleet only uses its own tables.",
+  "dbguard.active": "Database guard active: {n} own tables."
 }
