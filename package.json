@@ -1,0 +1,31 @@
+{
+  "name": "sx-fleet",
+  "private": true,
+  "description": "Udviklingsværktøjer for sx-fleet (SX Fleet Management). Distribueres ikke til kunder.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": "^26.14.0"
+  },
+  "scripts": {
+    "lint": "npm run lint:js && npm run lint:lua",
+    "lint:js": "eslint .",
+    "lint:lua": "luacheck .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test:js && npm run test:lua",
+    "test:js": "node --test \"tools/tests/**/*.test.mjs\"",
+    "test:lua": "node tools/run-lua-tests.mjs",
+    "check:reference": "node tools/check-reference.mjs",
+    "check:secrets": "node tools/check-secrets.mjs",
+    "build": "node tools/build/build.mjs",
+    "build:check": "node tools/build/check-dist.mjs",
+    "verify": "npm run check:reference && npm run vendor:check && npm run check:secrets && npm run format:check && npm run lint && npm run test",
+    "lint:luals": "lua-language-server --check=. --configpath=.luarc.json --checklevel=Information --check_format=pretty",
+    "build:fleet": "node tools/build/build.mjs sx-fleet",
+    "vendor:check": "node tools/sync-shared.mjs --check"
+  },
+  "devDependencies": {
+    "eslint": "10.1.0",
+    "prettier": "3.8.1"
+  }
+}

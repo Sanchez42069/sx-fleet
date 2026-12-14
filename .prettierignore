@@ -1,0 +1,24 @@
+# Prettier (ADR-0029). Formaterer JS, JSON, CSS, HTML og YAML. Lua formateres ikke af Prettier.
+
+# Låste referencer – må aldrig formateres.
+reference/
+
+# Genereret af build (ADR-0002).
+resources/*/bridge/
+
+# Tredjepartskode og genererede filer.
+packages/test-kit/vendor/
+package-lock.json
+node_modules/
+.lua/
+.luarocks/
+lua_modules/
+dist/
+dist-test/
+dist-visual/
+coverage/
+test-server/data/
+
+# Dokumentation (Markdown) formateres ikke automatisk, så ADR'er og rapporter
+# ikke ændres utilsigtet. Kan slås til senere med en særskilt beslutning.
+*.md

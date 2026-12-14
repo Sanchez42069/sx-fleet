@@ -1,0 +1,236 @@
+-- Enhedstests for sx-fleets fundament (F0): produktbeskrivelse, konfiguration, handlingskatalog, net-events,
+-- migration og locales. Kører uden build (npm run test:lua). Opstarten af den byggede pakke testes i
+-- tools/tests/build/boot_fleet.lua.
+local lu = require("luaunit")
+local REPO = arg and arg[1] or "."
+local BASE = REPO .. "/resources/sx-fleet/"
+local Validate = require("packages.bridge.core.validate")
+local Access = require("packages.bridge.core.server.access")
+
+local function read(path)
+    local f = assert(io.open(BASE .. path, "rb"))
+    local s = f:read("a")
+    f:close()
+    return s
+end
+
+local Product = dofile(BASE .. "shared/product.lua")
+local Catalog = dofile(BASE .. "server/modules/actions.lua")
+local Events = dofile(BASE .. "shared/events.lua")
+local Config = dofile(BASE .. "config/config.lua")
+
+local TestFleetFoundation = {}
+
+function TestFleetFoundation.testProductIsStandalone()
+    lu.assertEquals(Product.product, "sx-fleet")
+    lu.assertEquals(Product.required, { "onesync", "oxmysql" }, "intet andet SX-produkt er krævet")
+    lu.assertEquals(Product.adminAce, "sx-fleet.admin")
+    lu.assertEquals(Product.command, "sx-fleet:status")
+    lu.assertEquals(Product.migrations.prefix, "sx_fleet_")
+    lu.assertEquals(Product.core.prefix, "sx_fleet_")
+    lu.assertNil(Product.partners, "ingen partnerkrav i F0 (integrationer kommer i F13)")
+    lu.assertNil(Product.core.lookupSessions, "Bifrosts OPSLAG-sessioner bruges ikke")
+end
+
+function TestFleetFoundation.testShippedConfigIsValidAndComplete()
+    local value, errors, warnings = Validate.check(Product.schema, Config, "Config")
+    lu.assertEquals(errors, {})
+    lu.assertEquals(warnings, {}, "ingen ukendte felter i den leverede config")
+    lu.assertEquals(value.Profile, "balanced")
+    lu.assertEquals(value.Patrols.source, "auto")
+    lu.assertFalse(value.ExternalLog.enabled, "ekstern logning er slået fra som standard")
+    lu.assertFalse(value.Retention.days.audit, "revisionssporet slettes ikke, før standarderne er målt")
+    for _, name in ipairs(Product.optional) do lu.assertEquals(value.Integrations[name], "auto") end
+end
+
+function TestFleetFoundation.testEmptyConfigGivesDefaults()
+    local value, errors = Validate.check(Product.schema, {}, "Config")
+    lu.assertEquals(errors, {})
+    lu.assertEquals(value.Locale, "da")
+    lu.assertEquals(value.UI.Command, "fleet")
+    lu.assertEquals(value.Api.Allowed, {}, "ingen resources må kalde de følsomme API'er som standard")
+end
+
+function TestFleetFoundation.testInvalidValuesAreRejected()
+    local _, errors = Validate.check(Product.schema, { Profile = "hard", Patrols = { source = "mdt" } }, "Config")
+    local paths = {}
+    for _, e in ipairs(errors) do paths[#paths + 1] = e.path end
+    lu.assertEquals(paths, { "Config.Patrols.source", "Config.Profile" })
+end
+
+function TestFleetFoundation.testCatalogIsConsistent()
+    local modules = {}
+    for _, m in ipairs(Catalog.modules) do modules[m] = true end
+    for name, def in pairs(Catalog.actions) do
+        lu.assertTrue(modules[def.module], name .. ": ukendt modul " .. tostring(def.module))
+        lu.assertEquals(def.scope, "player", name .. ": Fleet har ingen enheds-handlinger i F0")
+        lu.assertNotNil(def.default, name)
+    end
+    -- Administration kræver altid ACE i standarden, uafhængigt af job.
+    lu.assertEquals(Catalog.actions["admin.status"].default, { ace = "sx-fleet.admin" })
+    lu.assertEquals(Catalog.actions["admin.settings"].default, { ace = "sx-fleet.admin" })
+    lu.assertTrue(Catalog.actions["admin.settings"].audit)
+    -- Rollerne er forslag, som Access.prepare godtager og kunden kan overskrive.
+    local merged, errors = Access.prepare({}, { catalog = Catalog.actions, roles = Catalog.defaultRoles,
+        device = Catalog.deviceDefaults, modules = Catalog.modules }, {}, false)
+    lu.assertEquals(errors or {}, {})
+    lu.assertEquals(merged.roles.fleet_manager.jobs, { police = 3 })
+    lu.assertEquals(merged.roles.mechanic.jobs, { mechanic = 0 })
+end
+
+function TestFleetFoundation.testNetEventsUseKnownPermissions()
+    local names = {}
+    for _, e in ipairs(Events) do
+        lu.assertStrMatches(e.name, "^sx%-fleet:[a-z]+:[a-z]+:[a-z]+$")
+        names[e.name] = true
+        if e.from == "client" then
+            lu.assertNotNil(Catalog.actions[e.permission], e.name .. ": " .. tostring(e.permission))
+            lu.assertNotNil(e.rate, e.name .. ": rate limit")
+        end
+    end
+    lu.assertTrue(names["sx-fleet:cl:sys:reply"])
+end
+
+function TestFleetFoundation.testMigrationOnlyTouchesOwnTables()
+    local sql = read("sql/migrations/0001_init.sql"):gsub("%-%-[^\n]*", "")
+    local count = 0
+    for stmt in sql:gmatch("CREATE TABLE[^(]+") do
+        count = count + 1
+        lu.assertStrMatches(stmt, "CREATE TABLE IF NOT EXISTS sx_fleet_[a-z_]+%s*")
+    end
+    lu.assertTrue(count >= 8)
+    for _, word in ipairs({ "DROP ", "DELETE ", "UPDATE ", "TRUNCATE", "owned_vehicles", "users" }) do
+        lu.assertNil(sql:find(word, 1, true), "migrationen indeholder " .. word)
+    end
+    -- Historikken har en varig operationsidentitet, så en gentagelse aldrig giver en dobbelt registrering.
+    lu.assertStrContains(sql, "UNIQUE KEY uq_history_operation (operation_id, event_type)")
+    local manifest = dofile(BASE .. "sql/migrations/manifest.lua")
+    lu.assertEquals(manifest.prefix, "sx_fleet_")
+    lu.assertEquals(manifest.migrations[1].file, "0001_init.sql")
+end
+
+function TestFleetFoundation.testLocalesHaveSameKeysAndNoOtherProducts()
+    local function keys(lang)
+        local out = {}
+        for k in read("locales/" .. lang .. ".json"):gmatch('\n%s+"([^"]+)":') do out[#out + 1] = k end
+        table.sort(out)
+        return out
+    end
+    local da, en = keys("da"), keys("en")
+    lu.assertEquals(da, en)
+    lu.assertTrue(#da > 200)
+    for _, lang in ipairs({ "da", "en" }) do
+        local text = read("locales/" .. lang .. ".json")
+        lu.assertNil(text:find("Bifrost", 1, true), lang .. ": tekst fra Bifrost")
+        lu.assertNil(text:find("sx.anpg", 1, true), lang .. ": tekst fra ANPG")
+    end
+end
+
+function TestFleetFoundation.testNuiHasNoSimulationOrAuthorityMarks()
+    for _, file in ipairs({ "web/index.html", "web/app.js", "web/portal.css", "web/frame.css" }) do
+        local text = read(file)
+        lu.assertNil(text:find("window.SIM", 1, true), file)
+        lu.assertNil(text:find("Testpanel", 1, true), file)
+        local code = text:gsub("/%*.-%*/", "")
+        lu.assertNil(code:find("light-dark(", 1, true), file .. ": light-dark() kræver Chromium 123")
+        lu.assertNil(text:lower():find("politi.dk", 1, true), file)
+        lu.assertNil(text:find("fonts.googleapis", 1, true), file .. ": ingen eksterne ressourcer")
+        -- Regression (FXServer 14. december 2026): mørkt tema på <html> gjorde spillet mørkt efter lukning.
+        lu.assertNil(code:find(":root%[data%-ui"), file .. ": temaet må ikke sidde på <html>")
+        lu.assertNil(code:find("documentElement.dataset.ui", 1, true), file .. ": temaet må ikke sidde på <html>")
+    end
+end
+
+local DbGuard = dofile(BASE .. "server/modules/dbguard.lua")
+local CoreStore = require("packages.bridge.core.server.corestore")
+
+local TestFleetDbGuard = {}
+
+local function migrationTables()
+    local out = {}
+    local manifest = dofile(BASE .. "sql/migrations/manifest.lua")
+    for _, m in ipairs(manifest.migrations) do
+        local sql = read("sql/migrations/" .. m.file):gsub("%-%-[^\n]*", "")
+        for name in sql:gmatch("CREATE TABLE IF NOT EXISTS sx_fleet_([%w_]+)") do
+            if name ~= "schema_migrations" then out[#out + 1] = name end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+function TestFleetDbGuard.testOwnTablesMatchMigrationsAndAvoidBifrostNames()
+    local own = {}
+    for i, t in ipairs(DbGuard.OWN) do own[i] = t end
+    table.sort(own)
+    lu.assertEquals(own, migrationTables(), "DbGuard.OWN skal svare til migrationernes tabeller")
+    for _, r in ipairs(DbGuard.RESERVED) do
+        for _, t in ipairs(DbGuard.OWN) do lu.assertNotEquals(t, r, "Fleet må ikke bruge Bifrost-navnet " .. r) end
+    end
+end
+
+function TestFleetDbGuard.testBifrostSqlInTheKernelIsRefused()
+    local reserved = {}
+    for _, r in ipairs(DbGuard.RESERVED) do reserved["sx_fleet_" .. r] = true end
+    local okCount, refusedCount = 0, 0
+    for key, text in pairs(CoreStore.SQL) do
+        local sql = text:gsub("{p}", "sx_fleet_")
+        local bifrost = false
+        for _, name in ipairs(DbGuard.tables(sql)) do
+            if reserved[name] then bifrost = true end
+        end
+        local ok = DbGuard.check(sql)
+        lu.assertEquals(ok, not bifrost, key)
+        if ok then okCount = okCount + 1 else refusedCount = refusedCount + 1 end
+    end
+    lu.assertTrue(okCount >= 20, "kernens egne sætninger (idempotens, revision, outbox, inbox, tilstand) virker")
+    lu.assertTrue(refusedCount >= 15, "Bifrosts sætninger afvises")
+end
+
+function TestFleetDbGuard.testForeignTablesAreRefused()
+    for _, sql in ipairs({
+        "SELECT * FROM owned_vehicles WHERE owner = ?",
+        "UPDATE users SET job = ? WHERE identifier = ?",
+        "SELECT * FROM sx_bifrost_units",
+        "INSERT INTO sx_anpg_hotlists (name) VALUES (?)",
+        "SELECT h.id FROM sx_fleet_history h JOIN owned_vehicles o ON o.plate = h.subject_id",
+        "DELETE FROM `sx_fleet_vehicles` WHERE vehicle_uid = ?",
+        "SELECT * FROM sx_fleet_history WHERE id IN (SELECT id FROM users)",
+    }) do
+        lu.assertFalse((DbGuard.check(sql)), sql)
+    end
+    lu.assertTrue((DbGuard.check("SELECT data FROM sx_fleet_settings WHERE setting_key = ? FOR UPDATE")))
+    lu.assertTrue((DbGuard.check("INSERT INTO sx_fleet_state (name, data, updated_at) VALUES (?, ?, ?) "
+        .. "ON DUPLICATE KEY UPDATE data = VALUES(data)")))
+end
+
+function TestFleetDbGuard.testWrappedAdapterNeverForwardsRefusedSql()
+    local calls, logged = {}, {}
+    local function method(name)
+        return function(sql) calls[#calls + 1] = name .. ":" .. sql return { ok = true } end
+    end
+    local db = { Query = method("Query"), Single = method("Single"), Scalar = method("Scalar"),
+        Insert = method("Insert"), Update = method("Update"),
+        Transaction = function(st) calls[#calls + 1] = "Transaction:" .. #st return { ok = true } end }
+    DbGuard.wrap(db, function(name) logged[#logged + 1] = name end)
+    lu.assertTrue(db.Query("SELECT * FROM sx_fleet_history").ok)
+    local r = db.Update("UPDATE owned_vehicles SET stored = 0")
+    lu.assertFalse(r.ok)
+    lu.assertEquals(r.err.code, "forbidden")
+    local t = db.Transaction({ { "INSERT INTO sx_fleet_history (id) VALUES (?)", { "a" } },
+        { "INSERT INTO sx_fleet_vehicles (vehicle_uid) VALUES (?)", { "b" } } })
+    lu.assertFalse(t.ok, "hele transaktionen afvises")
+    lu.assertEquals(calls, { "Query:SELECT * FROM sx_fleet_history" })
+    lu.assertEquals(logged, { "owned_vehicles", "sx_fleet_vehicles" })
+    lu.assertIs(DbGuard.wrap(db, function() end), db, "pakkes kun ind én gang")
+end
+
+function TestFleetDbGuard.testBifrostStoreFunctionsAreRemoved()
+    local store = { idemGet = function() return "ok" end, vehicleCreate = function() return "ran" end }
+    DbGuard.disableBifrost(store)
+    lu.assertEquals(store.idemGet(), "ok")
+    lu.assertErrorMsgContains("hører til Bifrost", store.vehicleCreate)
+    for _, name in ipairs(DbGuard.BIFROST_STORE) do lu.assertIsFunction(store[name]) end
+end
+
+return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard }

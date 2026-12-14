@@ -1,0 +1,19 @@
+/* Bifrost-tema (simulation V0.10, theme()). Standardvalg i V0.10: mættet grøn, rød NØD, Verdana. */
+.sx-device {
+  --bf-bezel: #151618;
+  --bf-bg: #0a3399;
+  --bf-bg-home: #0a1e5a;
+  --bf-status-bg: #0a1a4a;
+  --bf-btn: #0a0a0c;
+  --bf-btn-border: #e6e8ee;
+  --bf-text: #ffffff;
+  --bf-running: #2a56bf;
+  --bf-error-text: #ff3b30;
+  --bf-ok: #5bd12e;
+  --bf-active: #5db532;
+  --bf-active-text: #ffffff;
+  --bf-active-border: #e6e8ee;
+  --bf-nod: #c8322d;
+  /* Microsoft-skrifter distribueres ikke (nui-modulplan 5.1). FiveM kører på Windows, hvor de findes. */
+  --bf-font: Verdana, Geneva, "DejaVu Sans", Arial, sans-serif;
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="utf-8" />
+    <title>sx-fleet</title>
+    <link rel="stylesheet" href="portal.css" />
+    <link rel="stylesheet" href="frame.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div class="frame" id="frame" hidden>
+      <div class="shell" id="portal">
+        <aside class="side">
+          <div class="brand">
+            <div class="logo" id="logo"></div>
+            <div><strong id="orgName"></strong><small id="orgUnit"></small></div>
+          </div>
+          <nav class="nav" id="nav"></nav>
+          <div class="me">
+            <div class="mrow">
+              <span class="seg" id="theme"></span>
+            </div>
+            <button class="mitem" id="close" type="button"></button>
+          </div>
+        </aside>
+        <main class="content">
+          <div class="phead">
+            <div>
+              <h1 id="pT"></h1>
+              <p id="pS"></p>
+            </div>
+          </div>
+          <div class="pbody" id="pB"></div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

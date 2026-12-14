@@ -1,0 +1,8 @@
+-- Migrationer for sx-fleet i rækkefølge (ADR-0037 i sx-police). FiveM kan ikke liste mapper, så runneren læser
+-- denne liste med LoadResourceFile. En udgivet migration ændres aldrig. Rettelser er nye migrationer.
+return {
+    prefix = "sx_fleet_",
+    migrations = {
+        { version = 1, name = "init", file = "0001_init.sql" },
+    },
+}
