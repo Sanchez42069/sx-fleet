@@ -71,7 +71,7 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.7.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.8.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
@@ -136,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 7 af 7")
+    lu.assertStrContains(text, "Database: version 8 af 8")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 7).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 8).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -810,20 +810,19 @@ function TestFleetIssue.testParkingInATakenSpaceDoesNotCount()
     lu.assertEquals(rt.row.car_state, "away", "optaget plads")
 end
 
-function TestFleetIssue.testACarThatIsNotInTheWorldDoesNotHoldItsSpace()
+function TestFleetIssue.testSpacesBelongToTheStationAndCarsNeverSwap()
     local s = team()
     lu.assertTrue(take(s, 1, "Bravo 01").ok)
     local rt = driveAway(s, "Bravo 01")
     Mock.run(s, 1500)
-    -- Bravo 02 er ikke i verden (fx på værksted), men står stadig på p02 i registret.
+    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "away", nil }, "ude: ingen aktuel plads")
+    -- Bravo 02 er på værksted, men står stadig registreret på p02: den reserverer ikke pladsen.
     local other = rtOf(s, "Bravo 02")
-    s.coords[rt.entity] = { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z }
-    s.G.DeleteEntity(other.entity)
-    Mock.run(s, 200)
-    lu.assertNil(other.entity)
+    other.row.availability = "workshop"
     parkAt(s, "Bravo 01", { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z, h = 90.0 })
-    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "space", "p02" }, "pladsen er ikke optaget")
-    lu.assertEquals(other.row.space, "p01", "Bravo 02 får Bravo 01's tidligere plads")
+    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "space", "p02" })
+    lu.assertEquals({ other.row.car_state, other.row.space }, { "workshop", nil }, "ingen bytte")
+    lu.assertNil(s.db.fleet.register[other.row.vehicle_uid].space)
 end
 
 function TestFleetIssue.testKeyCanBeReturnedUnusedAndCarAwayHidesTheKey()
