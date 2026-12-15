@@ -252,8 +252,8 @@ function Workshop.new(app, g)
         end
         local order, orderStatements = newOrder(rt, actor, towId, "tow")
         for _, st in ipairs(orderStatements) do statements[#statements + 1] = st end
-        -- Bilen bjærges til stationens bjærgningspunkt eller værkstedsområde. Har stationen ingen af dem, kommer den
-        -- på en ledig plads. Den beholder ingen plads, mens den er på værksted (ADR-0011).
+        -- Bilen bjærges til stationens bjærgningspunkt eller værkstedsområde. Har stationen ingen af dem,
+        -- kommer den på en ledig plads. Den beholder ingen plads, mens den er på værksted (ADR-0011).
         local carState, space, place = towTarget(rt)
         statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, carState, r.station, space, place, now)
         local t = repo.transaction(statements)
