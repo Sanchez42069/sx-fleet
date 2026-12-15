@@ -52,11 +52,13 @@ function Creator.start(app)
 
     -- Tilstand -----------------------------------------------------------------------------------------------
     local open, testing = false, nil
-    local cam, camPos, camRot = nil, nil, nil
+    local cam = nil
+    local camPos = { x = 0.0, y = 0.0, z = 0.0 } -- kameraets position
+    local camRot = { x = 0.0, y = 0.0, z = 0.0 } -- pitch, roll og retning (grader)
+    local start = { x = 0.0, y = 0.0, z = 0.0, h = 0.0 } -- spillerens position før editoren
     local input = { keys = {}, look = { x = 0, y = 0 }, dolly = 0 }
     local scene = { items = {}, selected = nil, floorZ = nil }
     local ghosts = {} -- id → { entity, model }
-    local start -- spillerens position før editoren
 
 
     local function forward(rot)
@@ -438,7 +440,7 @@ function Creator.start(app)
         stopCamera()
         n.SetNuiFocus(false, false)
         local lo, hi = n.GetModelDimensions(hash)
-        local size = { w = hi.x - lo.x, l = hi.y - lo.y }
+        local size = lo and hi and { w = hi.x - lo.x, l = hi.y - lo.y } or { w = 2.0, l = 5.0 }
         local still, lastSend = nil, 0
         local cfg = { Tolerance = tonumber(rules.tolerance) or 0.3, MaxAngle = tonumber(rules.maxAngle) or 15 }
         local wait = (tonumber(rules.seconds) or 5) * 1000
@@ -446,7 +448,7 @@ function Creator.start(app)
             if n.DoesEntityExist(veh) then n.DeleteEntity(veh) end
             n.SetEntityCoords(ped, start.x, start.y, start.z, false, false, false, false)
             n.FreezeEntityPosition(ped, true)
-            startCamera(camPos or { x = start.x, y = start.y, z = start.z + 14.0 })
+            startCamera(camPos)
             testing = nil
             n.SetNuiFocus(true, true)
             send("gc:test:end")
