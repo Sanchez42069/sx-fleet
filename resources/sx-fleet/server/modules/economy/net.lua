@@ -75,6 +75,11 @@ function Net.start(app)
         return s.ok and s.data or {}
     end
 
+    local function label(id)
+        local a = e.accounts[id]
+        return a and a.label or "?"
+    end
+
     local function txRow(x)
         return { no = tonumber(x.tx_no), account = x.account_id, at = tonumber(x.at), type = x.tx_type,
             amount = tonumber(x.amount), balance = tonumber(x.balance_after), counter = x.counter_id, text = x.text,
@@ -135,7 +140,7 @@ function Net.start(app)
         local r = e.transfer(a, { from = d.from, to = d.to, amount = math.tointeger(d.amount), text = d.text })
         if r.ok then
             app.log:info(app:t("economy.transferred", { name = a.name or "?", amount = d.amount,
-                from = e.account(d.from).label, to = e.account(d.to).label }))
+                from = label(d.from), to = label(d.to) }))
         end
         return reply(r, req.src)
     end)
@@ -146,7 +151,7 @@ function Net.start(app)
         local r = e.adjust(a, { account = d.account, amount = math.tointeger(d.amount), text = d.text })
         if r.ok then
             app.log:info(app:t("economy.adjusted", { name = a.name or "?", amount = d.amount,
-                account = e.account(d.account).label }))
+                account = label(d.account) }))
         end
         return reply(r, req.src)
     end)

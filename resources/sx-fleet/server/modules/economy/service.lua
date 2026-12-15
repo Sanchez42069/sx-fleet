@@ -61,9 +61,10 @@ end
 ---opts: repo, clock, newId, society (Society.new), log(level, key, params)?, history(e) → statement?
 function Economy.new(opts)
     local repo, clock, newId, society = opts.repo, opts.clock, opts.newId, opts.society
-    local log = opts.log or function() end
+    local log = opts.log or function(_, _, _) end
     local e = { accounts = {}, open = {}, nextNo = 1, settings = nil, online = {} }
 
+    ---@return table
     local function acc(id) return id and e.accounts[id] or nil end
     e.account = acc
 
