@@ -368,7 +368,7 @@ function Purchase.new(opts)
     ---finansierede det (ellers stationens betaler), og historikken bevares. Vognnummeret genbruges aldrig.
     function p.sell(actor, uid, price)
         local rt, err = movable(uid)
-        if not rt then return err end
+        if not rt then return err --[[@as table]] end
         price = math.tointeger(price) or -1
         if price < 0 or price > EconomyService.MAX_AMOUNT then return fail("invalid_argument", "amount") end
         local e = eco()
@@ -404,7 +404,7 @@ function Purchase.new(opts)
     ---ikke (ADR-0014). Køretøjet forsvinder fra den gamle plads og står på den nye, når stationen indlæses.
     function p.move(actor, uid, stationId)
         local rt, err = movable(uid)
-        if not rt then return err end
+        if not rt then return err --[[@as table]] end
         local st = g.stations.get(stationId or "")
         if not st then return fail("invalid_argument", "unknown_station") end
         if stationId == rt.row.station then return fail("invalid_argument", "same_station") end

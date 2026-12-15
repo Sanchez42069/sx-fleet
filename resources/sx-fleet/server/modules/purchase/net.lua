@@ -166,6 +166,7 @@ function Net.start(app)
 
     handle("vehicle:sell", function(req)
         local r = p.sell(g.issue.actor(req.src), req.data.uid, math.tointeger(req.data.price))
+        if not r then return Result.fail("internal") end
         if not r.ok then return r end
         local d = r.data or {}
         return Result.ok({ unit = d.unit, unknown = d.unknown })
@@ -173,6 +174,7 @@ function Net.start(app)
 
     handle("vehicle:move", function(req)
         local r = p.move(g.issue.actor(req.src), req.data.uid, req.data.station)
+        if not r then return Result.fail("internal") end
         if not r.ok then return r end
         return Result.ok({ unit = (r.data or {}).unit })
     end)
