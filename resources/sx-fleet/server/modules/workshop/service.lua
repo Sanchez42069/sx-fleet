@@ -97,10 +97,17 @@ function Workshop.new(app, g)
         if r.issue_state ~= "parked" and not parked then return fail("vehicle_issued") end
         if r.archived_at ~= nil then return fail("archived") end
         local order, statements = newOrder(rt, actor, nil, reason)
+        -- En bil på værksted reserverer ingen plads: står den på en plads, kommer den på værkstedet.
+        local fromSpace = (r.car_state or "space") == "space"
+        if fromSpace then
+            statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "workshop", r.station, nil, nil,
+                core.clock())
+        end
         local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         w.open[r.vehicle_uid] = order
         r.availability = "workshop"
+        if fromSpace then r.car_state, r.space, r.last_position = "workshop", nil, nil end
         return Result.ok({ unit = r.unit, estimate = order.estimate })
     end
 
@@ -220,6 +227,7 @@ function Workshop.new(app, g)
         if rt.entity and engine.isOccupied(rt) then return fail("occupied") end
         local now = core.clock()
         local towId = core.newId()
+        local why = reason or (lost and "lost" or issued and "issued" or "away")
         local position
         if rt.entity then
             local _, p = engine.flushTrip(rt)
@@ -230,10 +238,9 @@ function Workshop.new(app, g)
         local statements = {
             repo.towInsertStatement({ id = towId, vehicleUid = r.vehicle_uid,
                 issueId = issued and g.issue and g.issue.issueOf(rt) and g.issue.issueOf(rt).issue_id or nil,
-                reason = reason or (lost and "lost" or "issued"), position = position, fee = cfg.Workshop.TowFee,
+                reason = why, position = position, fee = cfg.Workshop.TowFee,
                 by = actor.charId, name = actor.name, at = now }),
-            history(rt, towId, "workshop.towed", actor, { unit = r.unit, fee = cfg.Workshop.TowFee,
-                reason = reason or (lost and "lost" or "issued") }),
+            history(rt, towId, "workshop.towed", actor, { unit = r.unit, fee = cfg.Workshop.TowFee, reason = why }),
         }
         -- Udleveringen afsluttes kontrolleret (km, brændstof, stand, nøgler, historik) i samme transaktion.
         local finishIssue

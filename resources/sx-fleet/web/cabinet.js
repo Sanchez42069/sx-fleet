@@ -124,7 +124,9 @@ export function createCabinet({ bus, t, esc, $ }) {
     const place =
       k.place === "workshop"
         ? t("nui.cab.workshop")
-        : t("nui.cab.space", { space: k.space || "" }) + (k.station ? ` · ${k.station}` : "");
+        : k.place === "away" || !k.space
+          ? t("nui.cab.away")
+          : t("nui.cab.space", { space: k.space }) + (k.station ? ` · ${k.station}` : "");
     tip.innerHTML = `<b>${esc(k.modelLabel || k.model)}</b>${esc(k.plate)}<br><span>${esc(place)}</span>`;
     tip.hidden = false;
     const c = $("cab").getBoundingClientRect();

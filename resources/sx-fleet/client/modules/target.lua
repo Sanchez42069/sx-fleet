@@ -169,6 +169,10 @@ function Target.start(app)
             if reply.ok then
                 cb({ v = 1, ok = true, data = { cabinet = withLabels(reply.data.cabinet) } })
             else
+                -- Skabet viser ingen tekst. Kun når nøglen ikke kan afleveres, fordi bilen ikke er parkeret, får
+                -- spilleren en enkel besked i spillet.
+                local reason = reply.err and reply.err.details and reply.err.details.reason
+                if reason == "park_first" then notify(app:t("nui.park.first"), "error") end
                 cb({ v = 1, ok = false })
             end
         end)

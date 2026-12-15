@@ -51,7 +51,7 @@
     ]
   },
   "uiPage": "web/index.html",
-  "clientFiles": ["web/**", "config/config.lua", "locales/*.json", "config/sounds/*"],
+  "clientFiles": ["web/**", "config/config.lua", "locales/*.json"],
   "locales": {
     "dir": "locales",
     "reference": "da"
@@ -93,5 +93,6 @@
       "to": "docs/INSTALL.md",
       "optional": false
     }
-  ]
+  ],
+  "clientFilesLiteral": ["config/sounds/*"]
 }

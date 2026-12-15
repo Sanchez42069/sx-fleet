@@ -136,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 8 af 8")
+    lu.assertStrContains(text, "Database: version 9 af 9")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 8).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 9).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -841,9 +841,18 @@ function TestFleetIssue.testKeyCanBeReturnedUnusedAndCarAwayHidesTheKey()
     s.vehicles[rt.entity].seats[-1] = nil
     Mock.run(s, 8000)
     lu.assertEquals(rt.row.car_state, "away", "ude i byen: ikke parkeret")
-    lu.assertTrue(giveBack(s, 1).ok)
-    lu.assertFalse(hasKey(s, "Bravo 01"), "bilen er ikke til rådighed, før den står på en plads")
+    local r = giveBack(s, 1)
+    lu.assertEquals(reason(r), "park_first", "nøglen afleveres først, når bilen er parkeret")
+    lu.assertEquals(rt.row.issue_state, "issued")
+    lu.assertFalse(hasKey(s, "Bravo 01"))
     lu.assertNotNil(s.db.fleet.register[rt.row.vehicle_uid].last_position)
+end
+
+-- En glemt nøgle tilbagekaldes, mens bilen står ude: nøglen hænger, og bilen kan hentes og parkeres.
+local function revoke(s, unit)
+    s.aces["3"] = { ["sx-fleet.admin"] = true }
+    local r = rpc(s, 3, "portal:revoke", { unit = unit })
+    lu.assertTrue(r.ok, tostring(reason(r)))
 end
 
 function TestFleetIssue.testKeysCanBeMovedBetweenHooks()
@@ -961,7 +970,8 @@ function TestFleetIssue.testCarParkedAwayStaysWhereItIsAfterRestart()
     local rt = driveAway(s, "Bravo 01", 30)
     s.vehicles[rt.entity].seats[-1] = nil
     Mock.run(s, 8000)
-    lu.assertTrue(giveBack(s, 1).ok)
+    revoke(s, "Bravo 01")
+    lu.assertTrue(hasKey(s, "Bravo 01"), "nøglen hænger, og bilen kan hentes")
     local where = { x = s.coords[rt.entity].x, y = s.coords[rt.entity].y }
     Mock.stop(s, RES)
     for e in pairs(s.vehicles) do s.vehicles[e], s.coords[e] = nil, nil end
@@ -1268,7 +1278,8 @@ function TestFleetWorkshop.testCarLeftInTownWithKeyReturnedCanBeTowed()
     local rt = driveAway(s, "Bravo 01", 30)
     s.vehicles[rt.entity].seats[-1] = nil
     Mock.run(s, 8000)
-    lu.assertTrue(giveBack(s, 1).ok)
+    s.aces["3"] = { ["sx-fleet.admin"] = true }
+    lu.assertTrue(rpc(s, 3, "portal:revoke", { unit = "Bravo 01" }).ok)
     lu.assertEquals(rt.row.car_state, "away")
     local t = car(s, 5, "vehicle:tow", "Bravo 01")
     lu.assertTrue(t.ok, reason(t))

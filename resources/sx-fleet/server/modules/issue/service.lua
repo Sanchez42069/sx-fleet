@@ -28,7 +28,7 @@ local function fail(reason, details)
     details = details or {}
     details.reason = reason
     local conflicts = { vehicle_issued = true, holder_has_issue = true, target_has_issue = true, not_holder = true,
-        hook_empty = true, hook_taken = true, no_key = true }
+        hook_empty = true, hook_taken = true, no_key = true, park_first = true }
     return Result.fail(conflicts[reason] and "conflict" or "invalid_argument", { details = details })
 end
 
@@ -158,7 +158,7 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
-        if (r.car_state or "space") == "away" then return fail("car_away") end
+        -- En bil, der står ude med nøglen i skabet (fx efter en tilbagekaldt nøgle), kan tages ud igen og parkeres.
         local block = svc.blockOf(rt)
         if block then return fail(block) end
         if svc.byHolder[actor.charId] then return fail("holder_has_issue") end
@@ -284,13 +284,12 @@ function Issue.new(app, g)
     local function carState(rt) return rt.row.car_state or "space" end
     local function keyStation(rt) return rt.row.cab_station or rt.row.station end
 
-    ---Hænger nøglen synligt i skabet? Kun når bilen er til rådighed: nøglen er afleveret, bilen står på en plads
-    ---eller er frigivet på værkstedet, og den ellers er driftsklar.
+    ---Hænger nøglen synligt i skabet? Kun når bilen er til rådighed: nøglen er afleveret, og bilen er driftsklar.
+    ---En bil, der står ude med nøglen i skabet (tilbagekaldt nøgle), vises også, så den kan hentes.
     function svc.keyVisible(rt)
         local r = rt.row
         return r.archived_at == nil and r.issue_state == "parked" and not svc.active[r.vehicle_uid]
-            and r.availability == "ready" and rt.state ~= "clarify" and carState(rt) ~= "away"
-            and not svc.blockOf(rt)
+            and r.availability == "ready" and rt.state ~= "clarify" and not svc.blockOf(rt)
     end
 
     ---Det nøgleskab, spilleren står ved (stationens id og skab).
@@ -356,7 +355,7 @@ function Issue.new(app, g)
                 local r = rt.row
                 local home = g.stations.get(r.station)
                 keys[#keys + 1] = { hook = h, unit = r.unit, model = r.model, plate = r.plate,
-                    place = carState(rt) == "workshop" and "workshop" or "space", space = r.space,
+                    place = carState(rt), space = r.space,
                     station = r.station ~= stationId and (home and home.label or r.station) or nil }
             end
         end
@@ -383,6 +382,8 @@ function Issue.new(app, g)
         local hooks, at = layout(stationId)
         if hook < 1 or hook > hooks then return fail("hook_empty") end
         if at[hook] then return fail("hook_taken") end
+        -- Nøglen afleveres først, når bilen er parkeret på en plads (eller står i et værkstedsområde).
+        if carState(rt) == "away" then return fail("park_first") end
         local now = core.clock()
         return finish(rt, actor, "returned", nil, nil,
             { repo.setKeyStatement(rt.row.vehicle_uid, stationId, hook, now) },

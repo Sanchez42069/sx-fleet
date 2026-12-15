@@ -42,8 +42,8 @@ function Creator.start(app)
     end
     local function strings()
         local out, loc = {}, app.locale
-        if loc and loc.keys then
-            for _, key in ipairs(loc:keys()) do
+        for _, source in ipairs({ loc.fallback or {}, loc.strings or {} }) do
+            for key in pairs(source) do
                 if key:sub(1, 4) == "nui." then out[key] = loc:raw(key) end
             end
         end
