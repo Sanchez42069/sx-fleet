@@ -167,13 +167,14 @@ function Net.start(app)
     handle("vehicle:sell", function(req)
         local r = p.sell(g.issue.actor(req.src), req.data.uid, math.tointeger(req.data.price))
         if not r.ok then return r end
-        return Result.ok({ unit = r.data.unit, unknown = r.data.unknown })
+        local d = r.data or {}
+        return Result.ok({ unit = d.unit, unknown = d.unknown })
     end)
 
     handle("vehicle:move", function(req)
         local r = p.move(g.issue.actor(req.src), req.data.uid, req.data.station)
         if not r.ok then return r end
-        return Result.ok({ unit = r.data.unit })
+        return Result.ok({ unit = (r.data or {}).unit })
     end)
 
     -- Levering: klar ordrer leveres, når der er en ledig plads og krog.

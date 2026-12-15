@@ -205,6 +205,7 @@ function Purchase.new(opts)
         end
         -- Reservationen og ordren skrives i samme transaktion. Betalingen har ordrens id.
         if order.payment then
+            ---@cast e -nil
             r = e.reserve(actor, { account = order.account, amount = total, kind = "purchase",
                 text = Equipment.label(cfg, model), refType = "order", refId = order.id, paymentId = order.id,
                 extra = { repo.orderInsertStatement({ id = order.id, no = order.no, department = order.department,
@@ -250,6 +251,7 @@ function Purchase.new(opts)
         local r
         local state = economy and economy.paymentState(o.payment_id)
         if state == "reserved" then
+            ---@cast economy -nil
             r = economy.release(actor, o.payment_id, "cancelled", { st })
         elseif state == "pending" or state == "unknown" then
             return fail("conflict", "awaiting_reconciliation")
@@ -308,6 +310,7 @@ function Purchase.new(opts)
             { vehicleUid = v.vehicleUid, unit = v.unit })
         local r
         if o.payment_id and not paid then
+            ---@cast economy -nil
             r = economy.capture(actor, o.payment_id, { amount = o.price, type = "purchase", text = v.unit,
                 extra = statements })
             if not r.ok then
