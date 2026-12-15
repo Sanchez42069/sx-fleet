@@ -89,10 +89,12 @@ function Workshop.new(app, g)
         return order, statements
     end
 
-    function w.checkIn(actor, rt, reason)
+    ---Indlevering. parked = true: bilen er parkeret og forladt i værkstedsområdet (F5b). Nøglen kan stadig
+    ---være ude.
+    function w.checkIn(actor, rt, reason, parked)
         local r = rt.row
         if w.open[r.vehicle_uid] then return fail("in_workshop") end
-        if r.issue_state ~= "parked" then return fail("vehicle_issued") end
+        if r.issue_state ~= "parked" and not parked then return fail("vehicle_issued") end
         if r.archived_at ~= nil then return fail("archived") end
         local order, statements = newOrder(rt, actor, nil, reason)
         local t = repo.transaction(statements)
@@ -191,7 +193,8 @@ function Workshop.new(app, g)
         if w.open[r.vehicle_uid] then return fail("in_workshop") end
         local issued = r.issue_state == "issued"
         local lost = rt.state == "clarify"
-        if not issued and not lost then return fail("nothing_to_tow") end
+        local away = (r.car_state or "space") == "away"
+        if not issued and not lost and not away then return fail("nothing_to_tow") end
         if rt.entity and engine.isOccupied(rt) then return fail("occupied") end
         local now = core.clock()
         local towId = core.newId()
@@ -220,11 +223,18 @@ function Workshop.new(app, g)
         end
         local order, orderStatements = newOrder(rt, actor, towId, "tow")
         for _, st in ipairs(orderStatements) do statements[#statements + 1] = st end
+        -- Bilen bjærges til stationens værkstedsområde (F5b). Har stationen intet, kommer den hjem på sin plads.
+        local zone = (g.stations.get(r.station) or {}).workshops
+        zone = zone and zone[1]
+        local place = zone and { x = zone.x, y = zone.y, z = zone.z, h = 0.0 } or nil
+        statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, place and "workshop" or "space", r.station,
+            r.space, place, now)
         local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         if finishIssue then finishIssue() end
         w.open[r.vehicle_uid] = order
         r.availability = "workshop"
+        r.car_state, r.last_position = place and "workshop" or "space", place
         engine.towHome(rt)
         return Result.ok({ unit = r.unit, fee = cfg.Workshop.TowFee })
     end

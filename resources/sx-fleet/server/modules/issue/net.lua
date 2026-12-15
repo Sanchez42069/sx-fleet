@@ -1,4 +1,4 @@
--- Net-anmodninger for udlevering, aflevering, overdragelse, adgang og lås (F2). Samme kontrakt som resten af
+-- Net-anmodninger for nøgleskab, ved bilen, værksted, bjærgning og lås (F2-F5b). Samme kontrakt som resten af
 -- sx-fleet (bridgens Rpc): konvolut, skema, rate limit, indlæst, rettighed (Permissions), idempotens og én kø pr.
 -- køretøj. Forretningsreglerne ligger i service.lua.
 
@@ -64,100 +64,53 @@ function Net.start(app)
         log = function(level, key, params) app.log:write(level, app:t(key, params)) end,
     })
 
-    local function byUnit(unit)
-        for _, rt in pairs(g.engine.vehicles) do
-            if rt.row.unit == unit then return rt end
-        end
-    end
-
-    -- Kontekst: spilleren skal stå ved en terminal. Køen er stationen, så handlinger på samme station
-    -- behandles én ad gangen.
-    local function atTerminal(src)
-        local station = svc.terminalAt(src)
-        if not station then return Result.fail("forbidden", { details = { reason = "not_at_terminal" } }) end
+    -- Nøgleskabet (F5b) --------------------------------------------------------------------------------
+    -- Kontekst: spilleren står ved stationens skab. Køen er stationen, så handlinger i samme skab behandles én ad
+    -- gangen.
+    local function atCabinet(src)
+        local station = svc.cabinetAt(src)
+        if not station then return Result.fail("forbidden", { details = { reason = "not_at_cabinet" } }) end
         return Result.ok({ station = station })
     end
     local function stationKey(ctx) return "station:" .. ctx.station end
 
-    local function view(src, station, extra)
-        local out = { view = svc.view(src, station) }
-        for k, v in pairs(extra or {}) do out[k] = v end
-        return Result.ok(out)
+    local function cabinet(req, r)
+        if r and not r.ok then return r end
+        return Result.ok({ cabinet = svc.cabinetView(req.src, req.ctx.station), done = r and r.data or nil })
     end
 
-    local function onStation(req, fn)
-        local rt = byUnit(req.data.unit)
-        if not rt or rt.row.station ~= req.ctx.station then
-            return Result.fail("not_found", { details = { reason = "unknown_vehicle" } })
+    rpc.handle(res .. ":sv:cabinet:open", {
+        context = atCabinet, key = stationKey,
+        run = function(req) return cabinet(req) end,
+    })
+    rpc.handle(res .. ":sv:cabinet:take", {
+        context = atCabinet, key = stationKey,
+        run = function(req) return cabinet(req, svc.takeKey(req.src, req.ctx.station, req.data.hook)) end,
+    })
+    rpc.handle(res .. ":sv:cabinet:return", {
+        context = atCabinet, key = stationKey,
+        run = function(req) return cabinet(req, svc.returnKey(req.src, req.ctx.station, req.data.hook)) end,
+    })
+    rpc.handle(res .. ":sv:cabinet:move", {
+        context = atCabinet, key = stationKey,
+        run = function(req)
+            return cabinet(req, svc.moveKey(req.src, req.ctx.station, req.data.from, req.data.to))
+        end,
+    })
+
+    -- Automatisk parkering: hvert sekund.
+    n.CreateThread(function()
+        while not g.stopped do
+            n.Wait(1000)
+            local ok, err = pcall(svc.parkingTick)
+            if not ok then app.log:error(app:t("issue.parking_failed", { error = tostring(err) })) end
         end
-        local r = fn(rt)
-        if not r.ok then return r end
-        return view(req.src, req.ctx.station, { done = r.data })
-    end
+    end)
 
-    rpc.handle(res .. ":sv:terminal:points", {
-        context = function() return Result.ok({}) end,
-        key = function() return "points" end,
-        run = function()
-            local points = {}
-            for _, st in pairs(g.stations.all()) do
-                for _, t in ipairs(st.terminals or {}) do points[#points + 1] = { x = t.x, y = t.y, z = t.z } end
-            end
-            return Result.ok({ points = points })
-        end,
-    })
-
-    rpc.handle(res .. ":sv:terminal:open", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req) return view(req.src, req.ctx.station) end,
-    })
-
-    rpc.handle(res .. ":sv:vehicle:issue", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req) return onStation(req, function(rt) return svc.issue(req.src, rt) end) end,
-    })
-
-    rpc.handle(res .. ":sv:vehicle:return", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req)
-            local fault, why = g.condition.cleanFault(req.data.faultKind, req.data.faultText)
-            if why then return Result.fail("invalid_argument", { details = { reason = why } }) end
-            return onStation(req, function(rt) return svc.returnVehicle(req.src, rt, fault) end)
-        end,
-    })
-
-    rpc.handle(res .. ":sv:vehicle:clear", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req)
-            return onStation(req, function(rt) return g.condition.clearFaults(svc.actor(req.src), rt) end)
-        end,
-    })
-
-    rpc.handle(res .. ":sv:vehicle:service", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        run = function(req)
-            return onStation(req, function(rt) return g.condition.serviceDone(svc.actor(req.src), rt) end)
-        end,
-    })
-
-    -- Værksted og bjærgning (F4).
-    local function workshopAction(name, fn)
-        rpc.handle(res .. ":sv:workshop:" .. name, {
-            context = function(src) return atTerminal(src) end, key = stationKey,
-            run = function(req)
-                if not g.workshop then return Result.fail("unavailable") end
-                return onStation(req, function(rt) return fn(req, rt) end)
-            end,
-        })
-    end
-    workshopAction("checkin", function(req, rt) return g.workshop.checkIn(svc.actor(req.src), rt, req.data.reason) end)
-    workshopAction("repair", function(req, rt) return g.workshop.repair(req.src, svc.actor(req.src), rt) end)
-    workshopAction("release", function(req, rt) return g.workshop.release(req.src, svc.actor(req.src), rt) end)
-    workshopAction("tow", function(req, rt) return g.workshop.tow(svc.actor(req.src), rt) end)
-
-    -- Køretøjsinteraktion og værksted via ox_target (F5) -----------------------------------------------------
+    -- Ved bilen og værkstedet via ox_target (F5 og F5b) ---------------------------------------------------
     -- Spilleren skal stå ved bilen. Værkstedshandlingerne kræver desuden, at bilen står i et værkstedsområde.
-    local TARGET_CAN = { "equipment.report", "equipment.install" }
+    local TARGET_CAN = { "vehicle.fault.report", "equipment.report", "equipment.install", "vehicle.repair",
+        "vehicle.release", "vehicle.fault.clear", "vehicle.service", "vehicle.tow" }
 
     local function coordsOf(entity)
         local c = n.GetEntityCoords(entity)
@@ -185,8 +138,15 @@ function Net.start(app)
         local can = app.access.Summary(src, TARGET_CAN, {})
         local r = rt.row
         local p = { unit = r.unit, model = r.model, plate = r.plate, mode = mode, workshop = workshop ~= nil,
-            issued = svc.active[r.vehicle_uid] ~= nil, can = can.ok and can.data or {} }
-        for k, v in pairs(g.equipment.view(rt)) do p[k] = v end
+            issued = svc.active[r.vehicle_uid] ~= nil, can = can.ok and can.data or {},
+            profile = app.config.Profile, availability = r.availability }
+        for k, v in pairs(g.condition.view(rt)) do p[k] = v end
+        if g.workshop then
+            for k, v in pairs(g.workshop.view(rt)) do p[k] = v end
+        end
+        if g.equipment then
+            for k, v in pairs(g.equipment.view(rt)) do p[k] = v end
+        end
         return Result.ok({ panel = p, done = done })
     end
 
@@ -200,22 +160,24 @@ function Net.start(app)
         context = function() return Result.ok({}) end,
         key = function() return "target" end,
         run = function(req)
-            local zones = {}
-            for _, st in pairs(g.stations.all()) do
+            local zones, cabinets = {}, {}
+            for id, st in pairs(g.stations.all()) do
                 for _, w in ipairs(st.workshops or {}) do
                     zones[#zones + 1] = { x = w.x, y = w.y, z = w.z, radius = w.radius }
                 end
+                local c = g.stations.cabinet(id)
+                if c then cabinets[#cabinets + 1] = { x = c.x, y = c.y, z = c.z } end
             end
             local can = app.access.Summary(req.src, TARGET_CAN, {})
-            return Result.ok({ enabled = g.equipment ~= nil, workshops = zones, can = can.ok and can.data or {} })
+            return Result.ok({ equipment = g.equipment ~= nil, workshops = zones, cabinets = cabinets,
+                can = can.ok and can.data or {} })
         end,
     })
 
     rpc.handle(res .. ":sv:vehicle:panel", {
         context = atVehicle, key = vehicleKey,
-        permission = function(data) return data.mode == "workshop" and "equipment.install" or "equipment.report" end,
+        permission = function(data) return data.mode == "workshop" and "vehicle.repair" or "vehicle.fault.report" end,
         run = function(req)
-            if not g.equipment then return Result.fail("unavailable") end
             if req.data.mode == "workshop" then
                 local bad = needWorkshop(req.ctx)
                 if bad then return bad end
@@ -224,33 +186,76 @@ function Net.start(app)
         end,
     })
 
-    local function vehicleAction(name, workshopOnly, fn)
+    local function vehicleAction(name, mode, fn)
         rpc.handle(res .. ":sv:" .. name, {
             context = atVehicle, key = vehicleKey,
             run = function(req)
-                if not g.equipment then return Result.fail("unavailable") end
-                if workshopOnly then
+                if mode == "workshop" then
                     local bad = needWorkshop(req.ctx)
                     if bad then return bad end
                 end
                 local r = fn(req, svc.actor(req.src), req.ctx.rt)
                 if not r.ok then return r end
-                return panel(req.src, req.ctx.rt, workshopOnly and "workshop" or "check", req.ctx.workshop, r.data)
+                return panel(req.src, req.ctx.rt, mode, req.ctx.workshop, r.data)
             end,
         })
     end
-    vehicleAction("equipment:install", true, function(req, a, rt) return g.equipment.install(a, rt, req.data.item) end)
-    vehicleAction("equipment:remove", true, function(req, a, rt) return g.equipment.remove(a, rt, req.data.item) end)
-    vehicleAction("equipment:repair", true, function(req, a, rt) return g.equipment.repair(a, rt, req.data.item) end)
-    vehicleAction("equipment:fault", false, function(req, a, rt)
-        return g.equipment.report(a, rt, req.data.item, req.data.text)
-    end)
+    local function equipment(fn)
+        return function(req, a, rt)
+            if not g.equipment then return Result.fail("unavailable") end
+            return fn(req, a, rt)
+        end
+    end
+    local function workshop(fn)
+        return function(req, a, rt)
+            if not g.workshop then return Result.fail("unavailable") end
+            return fn(req, a, rt)
+        end
+    end
 
-    rpc.handle(res .. ":sv:access:grant", {
-        context = function(src) return atTerminal(src) end, key = stationKey,
-        permission = function(data) return data.kind == "tow" and "access.tow" or "access.mechanic" end,
+    -- Ved bilen: fejl på bilen (kan køre / kan ikke køre) og på udstyr.
+    vehicleAction("vehicle:fault", "check", function(req, a, rt)
+        local kind = req.data.blocking and "blocking" or "normal"
+        local fault = { kind = kind, text = (req.data.text and req.data.text ~= "") and req.data.text
+            or app:t(kind == "blocking" and "issue.fault_blocking" or "issue.fault_normal") }
+        local issue = svc.issueOf(rt)
+        local statements, after = g.condition.faultStatements(rt, issue and issue.issue_id or nil, a, fault)
+        local t = g.registry.repo.transaction(statements)
+        if not t.ok then return Result.fail("conflict", { details = { reason = "conflict_db" } }) end
+        after()
+        return Result.ok({ unit = rt.row.unit })
+    end)
+    vehicleAction("equipment:fault", "check", equipment(function(req, a, rt)
+        return g.equipment.report(a, rt, req.data.item, req.data.text)
+    end))
+
+    -- Værkstedet (bilen står i værkstedsområdet).
+    vehicleAction("workshop:repair", "workshop", workshop(function(req, a, rt)
+        return g.workshop.repair(req.src, a, rt)
+    end))
+    vehicleAction("workshop:release", "workshop", workshop(function(req, a, rt)
+        return g.workshop.release(req.src, a, rt)
+    end))
+    vehicleAction("vehicle:clear", "workshop", function(_, a, rt) return g.condition.clearFaults(a, rt) end)
+    vehicleAction("vehicle:service", "workshop", function(_, a, rt) return g.condition.serviceDone(a, rt) end)
+    vehicleAction("equipment:install", "workshop", equipment(function(req, a, rt)
+        return g.equipment.install(a, rt, req.data.item)
+    end))
+    vehicleAction("equipment:remove", "workshop", equipment(function(req, a, rt)
+        return g.equipment.remove(a, rt, req.data.item)
+    end))
+    vehicleAction("equipment:repair", "workshop", equipment(function(req, a, rt)
+        return g.equipment.repair(a, rt, req.data.item)
+    end))
+
+    -- Bjærgning: target på bilen hvor som helst.
+    rpc.handle(res .. ":sv:vehicle:tow", {
+        context = atVehicle, key = vehicleKey,
         run = function(req)
-            return onStation(req, function(rt) return svc.grantTemporary(req.src, rt, req.data.kind) end)
+            if not g.workshop then return Result.fail("unavailable") end
+            local r = g.workshop.tow(svc.actor(req.src), req.ctx.rt)
+            if not r.ok then return r end
+            return Result.ok({ done = r.data })
         end,
     })
 

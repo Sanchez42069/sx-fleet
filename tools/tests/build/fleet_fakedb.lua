@@ -70,7 +70,7 @@ function FleetDb.attach(fake, SQL)
             local r = { vehicle_uid = p[1], vin = p[2], unit = p[3], category = p[4], model = p[5], plate = p[6],
                 station = p[7], space = p[8], availability = "ready", physical = "intact", issue_state = "parked",
                 condition_version = 0, version = 1, created_by = p[9], created_at = p[10], updated_at = p[11],
-                odometer_m = 0 }
+                odometer_m = 0, car_state = "space" }
             unique(r)
             data.register[r.vehicle_uid] = r
             return 1
@@ -98,6 +98,25 @@ function FleetDb.attach(fake, SQL)
             local r = data.register[p[3]]
             if not r then return 0 end
             r.issue_state, r.updated_at, r.version = p[1], p[2], r.version + 1
+            return 1
+        end,
+        setPlace = function(p)
+            local r = data.register[p[6]]
+            if not r then return 0 end
+            local before = { r.car_state, r.station, r.space, r.last_position }
+            r.car_state, r.station, r.space, r.last_position = p[1], p[2], p[3], p[4]
+            local ok, err = pcall(unique, r)
+            if not ok then
+                r.car_state, r.station, r.space, r.last_position = before[1], before[2], before[3], before[4]
+                error(err, 0)
+            end
+            r.updated_at, r.version = p[5], r.version + 1
+            return 1
+        end,
+        setKey = function(p)
+            local r = data.register[p[4]]
+            if not r then return 0 end
+            r.cab_station, r.cab_hook, r.updated_at = p[1], p[2], p[3]
             return 1
         end,
         saveTrip = function(p)

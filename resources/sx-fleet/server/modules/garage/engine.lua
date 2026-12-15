@@ -76,6 +76,15 @@ function Engine.validSample(s)
     return out
 end
 
+---Modellens grundflade fra ejeren { w, l } i meter (parkeringskontrollen), ellers nil.
+function Engine.validSize(s)
+    if type(s) ~= "table" then return nil end
+    local w, l = s.w, s.l
+    if type(w) ~= "number" or type(l) ~= "number" or w ~= w or l ~= l then return nil end
+    if w < 0.3 or w > 6 or l < 0.8 or l > 25 then return nil end
+    return { w = w, l = l }
+end
+
 ---Fysisk tilstand ud fra en måling: "destroyed", "damaged" eller "intact".
 function Engine.physicalOf(s, c)
     if s.engine <= c.DestroyedEngine then return "destroyed" end
@@ -103,7 +112,8 @@ end
 ---  send: fun(src, name, payload), resource: string, newToken: fun(): string, categories: table }
 function Engine.new(o)
     local n, garage = o.n, o.garage
-    local e = { vehicles = {} }
+    -- sizes: modellens grundflade { w, l } i meter, målt af ejeren (parkeringskontrollen, F5b).
+    local e = { vehicles = {}, sizes = {} }
     local byEntity, byToken, pendingDeletes, queue = {}, {}, {}, {}
     local stats = { spawned = 0, removed = 0, losses = 0, postponed = 0, failures = 0 }
     local absentSince = {}
@@ -121,6 +131,7 @@ function Engine.new(o)
     local function present(rt)
         local r = rt.row
         return r.archived_at == nil and r.station ~= nil and r.space ~= nil
+            and (r.car_state or "space") == "space" -- bilen står på sin plads (F5b)
             and o.stations.space(r.station, r.space) ~= nil
             and (r.availability == "ready" or r.availability == "not_ready" or r.availability == "blocked"
                 or r.availability == "workshop") -- værkstedet er på stationen: køretøjet står på sin plads
@@ -251,7 +262,10 @@ function Engine.new(o)
             return false
         end
         local c = sp.coords
-        local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z,
+        -- Et parkeringsfelt ligger på jorden: bilen skabes lidt over det og lander selv (en gemt position er
+        -- bilens egen og bruges uændret).
+        local lift = rawget(sp, "id") ~= nil and 0.6 or 0
+        local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z + lift,
             (c.h or 0) + 0.0)
         if not entity or entity == 0 or not n.DoesEntityExist(entity) then
             stats.failures = stats.failures + 1
@@ -428,7 +442,8 @@ function Engine.new(o)
             end
             if inside then absentSince[id] = nil elseif not absentSince[id] then absentSince[id] = now end
             for _, rt in pairs(e.vehicles) do
-                if rt.row.station == id and rt.row.issue_state == "parked" then
+                if rt.row.station == id and rt.row.issue_state == "parked"
+                    and (rt.row.car_state or "space") == "space" then
                     if present(rt) and (model == "permanent" or (model == "dynamic" and near)) then
                         if rt.removing then rt.removing = nil end -- en spiller er kommet tilbage
                         enqueue(rt)
@@ -444,10 +459,11 @@ function Engine.new(o)
             end
         end
 
-        -- Udleverede køretøjer uden entity (fx efter en servergenstart) genskabes på senest gyldige position, når
-        -- en spiller er i nærheden. De fjernes aldrig af motoren.
+        -- Udleverede køretøjer og biler, der ikke står på en plads (værksted, ude), genskabes på senest gyldige
+        -- position, når en spiller er i nærheden. De fjernes aldrig af motoren.
         for _, rt in pairs(e.vehicles) do
-            if rt.row.issue_state == "issued" and rt.state == "unloaded" and rt.row.archived_at == nil then
+            local roaming = rt.row.issue_state == "issued" or (rt.row.car_state or "space") ~= "space"
+            if roaming and rt.state == "unloaded" and rt.row.archived_at == nil then
                 local a = e.anchor(rt)
                 if a then
                     local l2 = garage.LoadDistance * garage.LoadDistance
@@ -532,11 +548,17 @@ function Engine.new(o)
         return true
     end
 
-    function e.onSample(src, netId, token, sample)
+    function e.onSample(src, netId, token, sample, size)
         local rt = resolve(src, netId, token)
         if not rt or not rt.applied then return false end
         local clean = Engine.validSample(sample)
         if not clean then return false end
+        -- Modellens faktiske mål gemmes pr. model, så alle biler af samme model bruger dem.
+        local measured = Engine.validSize(size)
+        if measured then
+            rt.size = measured
+            e.sizes[rt.row.model] = measured
+        end
         rt.sample = clean
         rt.sampleAt = o.clock()
         -- Fysisk tilstand: kun fra ejerens målinger. Ødelagt kræver to målinger i træk.
@@ -551,7 +573,7 @@ function Engine.new(o)
             end
             if p ~= rt.row.physical then
                 local from = rt.row.physical
-                if o.registry.setPhysical(rt.row.vehicle_uid, p, from).ok then rt.row.physical = p end
+                if o.registry.setPhysical(rt.row.vehicle_uid, p, from, rt.row.unit).ok then rt.row.physical = p end
             end
         end
         if rt.removing then removeNow(rt, rt.removing.reason) end
@@ -614,6 +636,14 @@ function Engine.new(o)
                         and trimPlate(n.GetVehicleNumberPlateText(ent)) == trimPlate(rt.row.plate) then
                         bind(rt, ent, true)
                         rebound = rebound + 1
+                        -- Er pladsen flyttet i garage.lua, flyttes en bil, der aldrig er kørt fra den, til det nye
+                        -- felt: den fjernes og skabes igen dér af den almindelige indlæsning.
+                        local a = rt.row.last_position == nil and rt.row.issue_state ~= "issued" and present(rt)
+                            and e.anchor(rt)
+                        if a then
+                            local x, y = xyz(n.GetEntityCoords(ent))
+                            if dist2(x, y, 0, a.coords.x, a.coords.y, 0) > 1.0 then removeNow(rt, "space_moved") end
+                        end
                     end
                 end
             end
@@ -636,11 +666,12 @@ function Engine.new(o)
         return rebound, unclear
     end
 
-    ---Hvor køretøjet skal stå: udleverede på senest gyldige position (ellers hjemmepladsen), parkerede på pladsen.
+    ---Hvor køretøjet skal stå: på senest gyldige position, også på en plads (bilen står, hvor den blev parkeret,
+    ---F5b). Uden position: på pladsen.
     ---@return { coords: table }?
     function e.anchor(rt)
         local p = rt.row.last_position
-        if rt.row.issue_state == "issued" and type(p) == "table" and tonumber(p.x) then
+        if type(p) == "table" and tonumber(p.x) then
             return { coords = { x = tonumber(p.x), y = tonumber(p.y), z = tonumber(p.z) or 0, h = tonumber(p.h) or 0 } }
         end
         return o.stations.space(rt.row.station, rt.row.space)

@@ -71,12 +71,24 @@ function Entities.start(app)
 
     local function key(s) return n.json.encode(s) end
 
+    -- Modellens grundflade (bredde og længde i meter) til parkeringskontrollen (F5b). Kun klienten kender den.
+    local sizes = {}
+    local function sizeOf(veh)
+        local model = n.GetEntityModel(veh)
+        if sizes[model] == nil and n.GetModelDimensions then
+            local lo, hi = n.GetModelDimensions(model)
+            sizes[model] = lo and hi and { w = round(hi.x - lo.x), l = round(hi.y - lo.y) } or false
+        end
+        return sizes[model] or nil
+    end
+
     local function send(netId, w, veh)
         local s = sample(veh)
         local k = key(s)
         if k == w.last then return end
         w.last = k
-        n.TriggerServerEvent(res .. ":sv:garage:sample", { netId = netId, token = w.token, condition = s })
+        n.TriggerServerEvent(res .. ":sv:garage:sample", { netId = netId, token = w.token, condition = s,
+            size = sizeOf(veh) })
     end
 
     local function loop()
@@ -154,14 +166,20 @@ function Entities.start(app)
         if type(text) == "string" then print(text) end
     end)
 
-    -- Hjælp til config/garage.lua: skriver spillerens position som en pladslinje i F8-konsollen.
+    -- Hjælp til config/garage.lua: skriver en pladslinje i F8-konsollen. Sidder spilleren i en bil, der holder lige
+    -- midt i båsen, bliver feltet bilens midtpunkt på jorden og retning, og størrelsen bilens mål plus lidt luft.
     n.RegisterCommand("fleetpos", function()
         local ped = n.PlayerPedId()
         local target = n.GetVehiclePedIsIn(ped, false)
         local ent = target ~= 0 and target or ped
         local c = n.GetEntityCoords(ent)
-        local line = ('{ id = "pXX", coords = { x = %.1f, y = %.1f, z = %.1f, h = %.1f } },'):format(c.x, c.y, c.z,
+        local z = c.z - (n.GetEntityHeightAboveGround and n.GetEntityHeightAboveGround(ent) or 0)
+        local line = ('{ id = "pXX", coords = { x = %.2f, y = %.2f, z = %.2f, h = %.1f } },'):format(c.x, c.y, z,
             n.GetEntityHeading(ent))
+        local size = target ~= 0 and sizeOf(target)
+        if size then
+            line = line:sub(1, -4) .. (", size = { w = %.1f, l = %.1f } },"):format(size.w + 0.8, size.l + 0.6)
+        end
         print(line)
         if app.notify then app.notify.Show({ text = app:t("nui.fleetpos", { line = line }), type = "info" }) end
     end, false)

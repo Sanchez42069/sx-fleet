@@ -1,5 +1,23 @@
 # Ændringslog – sx-fleet
 
+## 0.7.0 (pre-alpha) – F5b Nøgleskab og automatisk parkering
+
+- Nøgleskabet erstatter terminalen (ox_target på skabet, design fra simulation S15). Kun ledige biler hænger. Tag,
+  aflever og flyt nøgler. Hover viser model, nummerplade og plads. Nøglelyd ved hver handling.
+- Automatisk aflevering med parkeringsfelter (roterede rektangler, ADR-0011): hele bilen skal stå i en ledig,
+  kompatibel plads på rette etage, lige eller baglæns, stille og forladt. Ellers "Ret parkeringen". Bilen bliver
+  stående, hvor den er, og den faktiske position og retning gemmes. Pladser er ikke fast tildelt. Parkering i
+  værkstedsområdet er indlevering.
+- Ved bilen: kun "Meld fejl" (Kan køre / Kan ikke køre). Værkstedshandlinger på target i værkstedsområdet.
+  "Bjærg til værksted" på bilen ude i byen.
+- Parkeringskontrollen bruger hver models faktiske mål (målt i spillet og gemt pr. model). `/fleetpos` i en bil
+  giver en pladslinje med feltets midte på jorden, retning og størrelse.
+- En bil, der ikke er i verden (fx på værksted), holder ikke sin plads: en anden bil kan parkere der, og den får
+  den parkerende bils tidligere plads. Rettes en plads i `garage.lua`, flyttes en bil, der aldrig er kørt fra den,
+  til det nye felt ved genstart. Portalens køretøjsliste viser pladsen.
+- Portalen: tilbagekald en glemt nøgle (`issue.revoke`).
+- Migration 0007: `car_state`, `cab_station`, `cab_hook`.
+
 ## 0.6.0 (pre-alpha) – F5 Katalog og udstyr (valgfrit modul)
 
 - Valgfrit modul `Modules.Equipment`, slået fra som standard.

@@ -67,14 +67,25 @@ fields.Register = { type = "table", default = {}, fields = {
 
 -- Udlevering (F2). Afstande i meter.
 fields.Issue = { type = "table", default = {}, fields = {
-    TerminalDistance = { type = "number", default = 2.5 },
-    ReturnDistance = { type = "number", default = 60.0 },
+    TerminalDistance = { type = "number", default = 2.5 }, -- afstand til nøgleskabet (meter)
+    ReturnDistance = { type = "number", default = 60.0 }, -- ikke brugt siden F5b (automatisk parkering)
 } }
 
 -- Interaktion med køretøjet via ox_target (F5): materiel og udstyr ved bilen, værkstedet i værkstedsområdet.
 -- Distance i meter. Uden ox_target er interaktionen ikke tilgængelig (resten af Fleet virker).
 fields.Target = { type = "table", default = {}, fields = {
     Distance = { type = "number", min = 1.0, max = 6.0, default = 3.0 },
+} }
+
+-- Automatisk aflevering (F5b, ADR-0011): parkeringsfelter som roterede rektangler. Se config/config.lua.
+fields.Parking = { type = "table", default = {}, fields = {
+    Seconds = { type = "integer", min = 2, max = 60, default = 5 },
+    Tolerance = { type = "number", min = 0.0, max = 1.0, default = 0.3 },
+    MaxAngle = { type = "number", min = 1.0, max = 45.0, default = 15.0 },
+    SpaceWidth = { type = "number", min = 0.8, max = 6.0, default = 2.8 },
+    SpaceLength = { type = "number", min = 1.5, max = 15.0, default = 5.6 },
+    HeightTolerance = { type = "number", min = 0.3, max = 5.0, default = 1.5 },
+    LeaveMargin = { type = "number", min = 0.0, max = 10.0, default = 1.0 },
 } }
 
 -- Virtuelle nøgler og lås (F2). PatrolAccess: patruljens øvrige medlemmer må bruge patruljens udleverede
@@ -193,7 +204,6 @@ return {
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
         "server.modules.issue.net", "server.modules.admin.commands" },
-    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.terminal",
-        "client.modules.target" },
+    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.target" },
     schema = schema,
 }

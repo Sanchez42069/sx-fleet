@@ -55,7 +55,7 @@ function Garage.start(app)
         validate = function(p)
             return type(p) == "table" and intOk(p.netId) and tokenOk(p.token) and type(p.condition) == "table"
         end,
-    }, function(src, p) engine.onSample(src, p.netId, p.token, p.condition) end)
+    }, function(src, p) engine.onSample(src, p.netId, p.token, p.condition, p.size) end)
 
     n.CreateThread(function()
         while not Garage.current.stopped do

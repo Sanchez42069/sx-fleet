@@ -220,4 +220,21 @@ function TestFleetDb.testEquipmentAndKitPerVehicle()
     lu.assertEquals(tonumber(repo.get(U1).data.equipment_at), 10)
 end
 
+function TestFleetDb.testCarPlaceAndKeyHook()
+    local repo = make()
+    lu.assertTrue(repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001",
+        "p01"), 10) }).ok)
+    lu.assertEquals(repo.get(U1).data.car_state, "space")
+    lu.assertTrue(repo.transaction({ repo.setPlaceStatement(U1, "away", "vestby", "p01",
+        { x = 1, y = 2, z = 3, h = 0 }, 20), repo.setKeyStatement(U1, "vestby", 7, 20) }).ok)
+    local row = repo.get(U1).data
+    lu.assertEquals(row.car_state, "away")
+    lu.assertNotNil(row.last_position)
+    lu.assertEquals({ row.cab_station, tonumber(row.cab_hook) }, { "vestby", 7 })
+    lu.assertTrue(repo.transaction({ repo.setPlaceStatement(U1, "space", "vestby", "p03", nil, 30) }).ok)
+    row = repo.get(U1).data
+    lu.assertEquals({ row.car_state, row.space }, { "space", "p03" })
+    lu.assertNil(row.last_position)
+end
+
 return { TestFleetDb = TestFleetDb }

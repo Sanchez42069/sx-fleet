@@ -70,16 +70,28 @@ sx-fleet:vehicle clarify FL00001 remove    # slet det fundne køretøj, flådek�
 sx-fleet:vehicle clarify FL00001 release   # intet findes længere
 ```
 
+## Parkeringsfelter (F5b)
+
+Hver plads i `config/garage.lua` er et felt: midten på jorden (`coords = { x, y, z, h }`, h = retning), valgfri
+`size = { w, l }` (standard `Parking.SpaceWidth` × `Parking.SpaceLength`, 2,8 × 5,6 m) og `heightTolerance`
+(standard 1,5 m, så felter på forskellige etager ikke blandes sammen). `categories` begrænser, hvilke køretøjer der
+må stå på pladsen. Fra F5c oprettes og justeres felterne i spillet med Garage Creator.
+
 ## Udlevering, aflevering og nøgler (F2)
 
-Hver station har en eller flere udleveringsterminaler (`terminals` i `config/garage.lua`). Betjente trykker
-**E** ved terminalen og ser stationens køretøjer:
+Hver station har ét nøgleskab (`cabinet = { x, y, z, hooks }` i `config/garage.lua`, standard 20 kroge). Uden
+`cabinet` bruges den første `terminals`-position. Skabet åbnes med ox_target ("Åbn nøgleskab"):
 
-- **Udlever:** betjenten får køretøjet og nøglen. Bilen låses op. Én udlevering pr. betjent.
-- **Aflever:** bilen skal stå tom ved stationen (`Issue.ReturnDistance`). Kilometertal og stand gemmes, og bilen
-  vender tilbage til sin plads.
-- **Værkstedsadgang / Bjærgningsadgang:** mekanikere (og flådeansvarlige) får midlertidig adgang
-  (`Keys.TempAccessMinutes`). Det logges.
+- Kun nøgler til ledige biler hænger i skabet. Hover viser model, nummerplade og plads.
+- **Tag en nøgle:** tryk på den. Bilen er udleveret til dig og låst op. Én nøgle pr. betjent.
+- **Parkér:** stil bilen lige i en ledig, kompatibel plads og gå fra den. Efter `Parking.Seconds` er den parkeret,
+  hvis hele bilen står i feltet (`Parking.Tolerance`), og retningen passer (`Parking.MaxAngle`, forlæns eller
+  baglæns). Står den skævt eller ud over kanten, står der "Ret parkeringen". Bilen bliver stående, hvor den er.
+  Pladsen er ikke fast: bilen bruger den plads, den sidst blev parkeret på. At køre igennem tæller ikke.
+- **Aflever nøglen:** tryk på en tom krog. Bilen er ledig igen, når den er parkeret og nøglen hænger. En ubrugt
+  nøgle kan afleveres med det samme.
+- **Flyt nøgler:** træk en nøgle til en anden krog (byt med en anden nøgle).
+- En glemt nøgle tilbagekaldes i portalen (flådeansvarlig og administrator).
 
 Tryk **L** ved eller i en flådebil for at låse eller låse op. Det kræver Fleet-adgang: egen udlevering, patruljens
 udlevering (med sx-bifrost som patruljekilde), mekaniker-/bjærgningsadgang eller ACE `sx-fleet.admin`. Begge
@@ -91,24 +103,24 @@ taster kan ændres i FiveMs tastindstillinger.
   Niveauet gemmes og sættes igen. Fleet optanker aldrig.
 - **Fysisk tilstand** (intakt, beskadiget, ødelagt) måles af bilens netværksejer. Et ødelagt køretøj kan ikke
   udleveres. Grænserne står i `Condition`.
-- **Fejlmelding ved aflevering:** "Fejl" er en bemærkning. "Spærrende fejl" gør køretøjet "ikke klar", til en
-  mekaniker eller flådeansvarlig trykker **Ophæv fejl** i terminalen.
+- **Meld fejl** (target på bilen): "Kan køre" er en bemærkning. "Kan ikke køre" gør køretøjet "ikke klar", til en
+  mekaniker eller flådeansvarlig trykker **Ophæv fejl** i værkstedet.
 - **Service:** `Service.IntervalKm` (standard 15.000 km). `Service.Mode = "auto"` følger profilen: simple = fra,
-  balanced = påmindelse, realistic = spærring. **Service udført** i terminalen (mekaniker eller flådeansvarlig).
+  balanced = påmindelse, realistic = spærring. **Service udført** i værkstedet (mekaniker eller flådeansvarlig).
 
 ## Værksted og bjærgning (F4)
 
-Værkstedet er på stationen: køretøjet står på sin plads, mens det er "På værksted", og kan ikke udleveres.
+Værkstedet er et område pr. station (`workshops = { { id, x, y, z, radius } }` i `config/garage.lua`). Handlingerne
+ligger på target "Værksted" på en flådebil i området.
 
-- **Indlever til værksted** (betjent, mekaniker, flådeansvarlig): et parkeret, beskadiget køretøj får en
-  arbejdsordre med overslag.
+- **Indlevering:** parkér bilen i værkstedsområdet. Den får en arbejdsordre med overslag og kan ikke udleveres.
 - **Reparér** (mekaniker, flådeansvarlig): skader væk, brændstof og kilometer uændret. Over
   `Workshop.RepairLimit` kræves flådeansvarlig eller ledelse (ikke i Simpel). I Simpel er "Reparér" én handling
   direkte på et parkeret køretøj.
 - **Frigiv**: køretøjet er klar igen, åbne fejl lukkes. I Realistisk (ordrens profil) kun flådeansvarlig og
   administrator.
-- **Bjærg** (mekaniker, flådeansvarlig): et udleveret eller tabt køretøj fjernes, hvor det står, udleveringen
-  afsluttes (km, brændstof, stand, nøgle, historik), og køretøjet kommer på værksted på sin plads. Køretøjer med
+- **Bjærg til værksted** (target på bilen uden for området, mekaniker, flådeansvarlig): udleveringen afsluttes
+  (km, brændstof, stand, nøgle, historik), og bilen flyttes til stationens værkstedsområde. Køretøjer med
   personer i bjærges aldrig. Gebyret (`Workshop.TowFee`) registreres og bogføres med økonomien (F6).
 
 Intet repareres eller optankes automatisk, heller ikke ved aflevering eller genstart.

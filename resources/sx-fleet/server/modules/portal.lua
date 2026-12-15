@@ -9,7 +9,7 @@ local Equipment = require("server.modules.equipment.service")
 local Portal = {}
 
 -- Handlinger, hvis afgørelse sendes til portalen (kun visning af menupunkter).
-Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view" }
+Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view", "issue.revoke" }
 
 ---@param app table
 function Portal.start(app)
@@ -40,32 +40,54 @@ function Portal.start(app)
         return g
     end
 
+    local function vehicleList(g)
+        local cfg, list = app.config, {}
+        for _, rt in pairs(g.engine.vehicles) do
+            local r = rt.row
+            if r.archived_at == nil then
+                local st = r.station and g.stations.get(r.station)
+                local issue = g.issue.active[r.vehicle_uid]
+                local cat = cfg.Categories[r.category or ""]
+                local item = { unit = r.unit, vin = r.vin, plate = r.plate, model = r.model,
+                    category = cat and cat.label or r.category, station = st and st.label or r.station,
+                    space = r.space, place = r.car_state or "space", status = g.issue.statusOf(rt, nil),
+                    holder = issue and issue.holder_name, physical = r.physical,
+                    fuel = (g.engine.bestCondition(rt) or {}).fuel,
+                    odometerKm = math.floor((r.odometer_m or 0) / 100) / 10 }
+                if g.equipment then
+                    for k, v in pairs(g.equipment.view(rt)) do item[k] = v end
+                end
+                list[#list + 1] = item
+            end
+        end
+        table.sort(list, function(a, b) return a.unit < b.unit end)
+        return list
+    end
+
     rpc.handle(app.resource .. ":sv:portal:vehicles", {
         context = function() return Result.ok({}) end,
         key = function() return "portal" end,
         run = function()
             local g = garage()
             if not g then return Result.fail("unavailable") end
-            local cfg, list = app.config, {}
-            for _, rt in pairs(g.engine.vehicles) do
-                local r = rt.row
-                if r.archived_at == nil then
-                    local st = r.station and g.stations.get(r.station)
-                    local issue = g.issue.active[r.vehicle_uid]
-                    local cat = cfg.Categories[r.category or ""]
-                    local item = { unit = r.unit, vin = r.vin, plate = r.plate, model = r.model,
-                        category = cat and cat.label or r.category, station = st and st.label or r.station,
-                        space = r.space, status = g.issue.statusOf(rt, nil), holder = issue and issue.holder_name,
-                        physical = r.physical, fuel = (g.engine.bestCondition(rt) or {}).fuel,
-                        odometerKm = math.floor((r.odometer_m or 0) / 100) / 10 }
-                    if g.equipment then
-                        for k, v in pairs(g.equipment.view(rt)) do item[k] = v end
-                    end
-                    list[#list + 1] = item
-                end
+            return Result.ok({ vehicles = vehicleList(g) })
+        end,
+    })
+
+    rpc.handle(app.resource .. ":sv:portal:revoke", {
+        context = function() return Result.ok({}) end,
+        key = function() return "portal" end,
+        run = function(req)
+            local g = garage()
+            if not g then return Result.fail("unavailable") end
+            local rt
+            for _, x in pairs(g.engine.vehicles) do
+                if x.row.unit == req.data.unit then rt = x end
             end
-            table.sort(list, function(a, b) return a.unit < b.unit end)
-            return Result.ok({ vehicles = list })
+            if not rt then return Result.fail("not_found", { details = { reason = "unknown_vehicle" } }) end
+            local r = g.issue.revokeKey(g.issue.actor(req.src), rt)
+            if not r.ok then return r end
+            return Result.ok({ vehicles = vehicleList(g) })
         end,
     })
 
