@@ -421,7 +421,7 @@ function Creator.start(app)
         local to = { x = camPos.x + dirx / len * 200.0, y = camPos.y + diry / len * 200.0,
             z = camPos.z + dirz / len * 200.0 }
         local ray = n.StartExpensiveSynchronousShapeTestLosProbe(camPos.x, camPos.y, camPos.z, to.x, to.y, to.z,
-            1 + 16, n.PlayerPedId(), 7)
+            -1, n.PlayerPedId(), 7)
         local _, hit, at, normal = n.GetShapeTestResult(ray)
         if hit ~= 1 and hit ~= true then return cb({ v = 1, ok = false }) end
         cb({ v = 1, ok = true, data = { x = at.x, y = at.y, z = at.z, nx = normal.x, ny = normal.y,

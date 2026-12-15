@@ -120,6 +120,13 @@ try {
                 Copy-Item -LiteralPath $_.FullName -Destination $new -Force
                 Write-Host "     config/$($_.Name) bevaret fra den installerede version"
             }
+            # Undermapper (fx config/sounds/ med kundens egen nøglelyd) bevares også.
+            Get-ChildItem -LiteralPath $oldDir -Directory | ForEach-Object {
+                $sub = Join-Path $newDir $_.Name
+                if (-not (Test-Path -LiteralPath $sub)) { New-Item -ItemType Directory -Path $sub | Out-Null }
+                Copy-Item -Path (Join-Path $_.FullName "*") -Destination $sub -Recurse -Force
+                Write-Host "     config/$($_.Name)/ bevaret fra den installerede version"
+            }
         }
         Add-Content -LiteralPath (Join-Path $target ".sx-deployed") -Value "$stamp`t$p`t$version`t$actual"
         $installed += $p

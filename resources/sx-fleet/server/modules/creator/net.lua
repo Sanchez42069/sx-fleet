@@ -49,6 +49,10 @@ function Creator.start(app)
         local merged = Stations.merge(g.raw, g.setups)
         local list = {}
         for id, st in pairs(merged.Stations) do
+            -- En etage gemt med en tekstnøgle (fejl i 0.8.0 før rettelsen) vises med teksten.
+            for _, f in ipairs(type(st.floors) == "table" and st.floors or {}) do
+                if type(f.label) == "string" and f.label:sub(1, 4) == "nui." then f.label = app:t(f.label) end
+            end
             list[#list + 1] = { id = id, setup = st, source = g.setups[id] and "creator" or "config" }
         end
         table.sort(list, function(a, b) return a.id < b.id end)

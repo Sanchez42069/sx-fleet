@@ -414,33 +414,52 @@ export function createCreator({ resource, t, esc, $ }) {
     render();
   }
 
+  // Overfladen under musen (væg, gulv eller genstand) fra klienten: position og retning ud fra væggen.
+  const POINTS = ["cabinet", "computer", "tow"];
+  async function surface(px, py) {
+    const r = await send("gc:hit", { px, py });
+    if (!r.ok || !r.data) return null;
+    const d = r.data;
+    const wall = Math.abs(d.nz) < 0.7;
+    const h = wall
+      ? ((Math.round((Math.atan2(-d.nx, d.ny) * 180) / Math.PI) % 360) + 360) % 360
+      : null;
+    return { x: d.x, y: d.y, z: d.z, ...(h === null ? {} : { h }), wall };
+  }
+  let surfaceBusy = false;
+  function followSurface(px, py, apply) {
+    if (surfaceBusy) return;
+    surfaceBusy = true;
+    surface(px, py).then((hit) => {
+      surfaceBusy = false;
+      if (hit) apply(hit);
+    });
+  }
+
   async function place(type, x, y, px, py) {
     if (type === "area" && gc.work.objects.some((o) => o.type === "area"))
       return toast(t("nui.gc.one_area"));
-    if (type === "cabinet" && gc.work.objects.some((o) => o.type === "cabinet"))
-      return toast(t("nui.gc.one_cabinet"));
     if (type === "area") return polyClick(x, y);
     // Nøgleskab, computer og bjærgningspunkt sidder, hvor man klikker, også på en væg (vender ud fra væggen).
     if (type === "cabinet" || type === "computer" || type === "tow") {
-      const hit = await send("gc:hit", { px, py });
-      if (hit.ok && hit.data) {
-        const d = hit.data;
-        const wall = Math.abs(d.nz) < 0.7;
-        const o = {
-          oid: nid(),
-          type,
-          x: d.x,
-          y: d.y,
-          z: d.z,
-          h: wall ? ((Math.round((Math.atan2(-d.nx, d.ny) * 180) / Math.PI) % 360) + 360) % 360 : 0,
-          floor: gc.floor,
-        };
-        if (type === "cabinet") o.hooks = 20;
-        gc.work.objects.push(o);
+      const hit = await surface(px, py);
+      if (hit) {
+        // Stationen har ét nøgleskab: et nyt klik flytter det.
+        let o = type === "cabinet" && gc.work.objects.find((x) => x.type === "cabinet");
+        if (!o) {
+          o = { oid: nid(), type, floor: gc.floor };
+          if (type === "cabinet") o.hooks = 20;
+          gc.work.objects.push(o);
+        }
+        Object.assign(o, hit);
+        delete o.wall;
         gc.sel = o.oid;
         gc.tool = null;
+        cursor = null;
         return commit();
       }
+      if (type === "cabinet" && gc.work.objects.some((x) => x.type === "cabinet"))
+        return toast(t("nui.gc.one_cabinet"));
     }
     const z = await groundAt(x, y, floorZ());
     const o = {
@@ -996,7 +1015,13 @@ export function createCreator({ resource, t, esc, $ }) {
         return;
       }
     }
-    const o = pick(w[0], w[1]);
+    // Punkter (fx et nøgleskab på væggen) vælges i deres egen højde.
+    let o = gc.work.objects.find((p) => {
+      if (!POINTS.includes(p.type) || !onFloor(p)) return false;
+      const at = ray(e.clientX, e.clientY, p.z);
+      return at && Math.hypot(at[0] - p.x, at[1] - p.y) < 0.6;
+    });
+    o = o || pick(w[0], w[1]);
     if (o) {
       gc.sel = o.oid;
       drag = { o, dx: w[0] - o.x, dy: w[1] - o.y, last: w };
@@ -1012,7 +1037,14 @@ export function createCreator({ resource, t, esc, $ }) {
     if (w) {
       $("gcCoords").textContent =
         `x ${fmt(w[0])}  y ${fmt(w[1])}  z ${fmt(drag?.o ? drag.o.z : floorZ())}`;
-      if (gc.tool) {
+      if (gc.tool && POINTS.includes(gc.tool)) {
+        followSurface(e.clientX / window.innerWidth, e.clientY / window.innerHeight, (hit) => {
+          cursor = { x: hit.x, y: hit.y, z: hit.z };
+          $("gcCoords").textContent =
+            `x ${fmt(hit.x)}  y ${fmt(hit.y)}  z ${fmt(hit.z)}${hit.wall ? `  · ${t("nui.gc.wall")}` : ""}`;
+          pushScene();
+        });
+      } else if (gc.tool) {
         cursor = { x: w[0], y: w[1], z: floorZ() };
         pushScene();
       }
@@ -1045,6 +1077,13 @@ export function createCreator({ resource, t, esc, $ }) {
           drag.last = w;
         }
         [o.x, o.y] = centroid(o.pts);
+      } else if (POINTS.includes(o.type)) {
+        // Punkter trækkes hen over vægge og gulve.
+        followSurface(e.clientX / window.innerWidth, e.clientY / window.innerHeight, (hit) => {
+          Object.assign(o, hit);
+          delete o.wall;
+          pushScene();
+        });
       } else {
         o.x = snap(w[0] - drag.dx);
         o.y = snap(w[1] - drag.dy);

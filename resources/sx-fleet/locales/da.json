@@ -551,5 +551,6 @@
   "nui.gc.area_note": "{n} hjørner. Træk et hjørne for at flytte det, eller træk i en kant for at flytte hele området.",
   "nui.gc.help.corner": "Sæt et hjørne",
   "nui.gc.help.close": "Klik på det første hjørne for at lukke området",
-  "nui.gc.help.undo_corner": "Fjern sidste hjørne"
+  "nui.gc.help.undo_corner": "Fjern sidste hjørne",
+  "nui.gc.wall": "væg"
 }

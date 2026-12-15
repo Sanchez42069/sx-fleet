@@ -16,7 +16,8 @@
   bjærgningspunktet.
 - Ny nøglelyd (egen, `web/sounds`). Egen lyd kan vælges med `UI.KeySound` (filen i `config/sounds/`).
 - Garageområdet er en polygon: hjørnerne sættes ét ad gangen, og et klik på det første hjørne lukker området.
-  Nøgleskab, computer og bjærgningspunkt sidder, hvor man klikker, også på en væg.
+  Nøgleskab, computer og bjærgningspunkt følger overfladen under musen og sidder, hvor man klikker, også på en
+  væg. Et nyt klik med "Nøgleskab" flytter stationens skab.
 - Nøglen kan kun afleveres, når bilen er parkeret (ellers "Parkér bilen på en ledig plads, før nøglen afleveres").
   En bil, der står ude med nøglen i skabet (tilbagekaldt nøgle), kan tages ud igen.
 - Migration 0009: biler på værksted står ikke længere på en plads.

@@ -551,5 +551,6 @@
   "nui.gc.area_note": "{n} corners. Drag a corner to move it, or drag an edge to move the whole area.",
   "nui.gc.help.corner": "Place a corner",
   "nui.gc.help.close": "Click the first corner to close the area",
-  "nui.gc.help.undo_corner": "Remove last corner"
+  "nui.gc.help.undo_corner": "Remove last corner",
+  "nui.gc.wall": "wall"
 }
