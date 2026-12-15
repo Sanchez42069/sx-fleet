@@ -150,9 +150,9 @@ function Net.start(app)
         local a = actor(req.src)
         local r = e.adjust(a, { account = d.account, amount = math.tointeger(d.amount), text = d.text })
         if r.ok then
-            local n = math.tointeger(d.amount) or 0
-            app.log:info(app:t(n < 0 and "economy.withdrawn" or "economy.adjusted", { name = a.name or "?",
-                amount = math.abs(n), account = label(d.account) }))
+            local amount = math.tointeger(d.amount) or 0
+            app.log:info(app:t(amount < 0 and "economy.withdrawn" or "economy.adjusted", { name = a.name or "?",
+                amount = math.abs(amount), account = label(d.account) }))
         end
         return reply(r, req.src)
     end)
