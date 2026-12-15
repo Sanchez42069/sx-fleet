@@ -48,6 +48,18 @@ function overlap(a, b) {
     }
   return true;
 }
+// Garageområdet er en polygon: [[x, y], ...].
+const centroid = (pts) => [
+  pts.reduce((a, p) => a + p[0], 0) / pts.length,
+  pts.reduce((a, p) => a + p[1], 0) / pts.length,
+];
+function segDist(px, py, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = dx * dx + dy * dy || 1;
+  const k = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / len));
+  return Math.hypot(px - (a[0] + k * dx), py - (a[1] + k * dy));
+}
 const slug = (s) =>
   String(s)
     .toLowerCase()
@@ -96,7 +108,7 @@ export function createCreator({ resource, t, esc, $ }) {
     const s = copy(setup || {});
     const floors =
       Array.isArray(s.floors) && s.floors.length
-        ? s.floors
+        ? s.floors.map((f) => ({ ...f, label: f.label?.startsWith("nui.") ? t(f.label) : f.label }))
         : [{ id: 0, label: t("nui.gc.floor_ground"), z: gc.here.z }];
     const nearestFloor = (z) =>
       floors.reduce((best, f) => (Math.abs(f.z - z) < Math.abs(best.z - z) ? f : best), floors[0])
@@ -131,7 +143,18 @@ export function createCreator({ resource, t, esc, $ }) {
         floor: nearestFloor(p.z),
         ...extra,
       });
-    if (s.area) point("area", s.area, { w: s.area.w, l: s.area.l });
+    if (s.area) {
+      const pts = Array.isArray(s.area.points)
+        ? s.area.points.map((p) => [p.x, p.y])
+        : [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+          ].map(([a, b]) => toWorld2(s.area, (a * s.area.w) / 2, (b * s.area.l) / 2));
+      const c = centroid(pts);
+      point("area", { x: c[0], y: c[1], z: s.area.z }, { pts });
+    }
     if (s.cabinet) point("cabinet", s.cabinet, { hooks: s.cabinet.hooks || 20 });
     for (const c of s.computers || []) point("computer", c);
     for (const w of s.workshops || []) point("workshop", w, { r: w.radius || 6, wid: w.id });
@@ -178,7 +201,8 @@ export function createCreator({ resource, t, esc, $ }) {
       });
     const of = (type) => w.objects.filter((o) => o.type === type);
     const area = of("area")[0];
-    if (area) s.area = { ...xyz(area), w: r2(area.w), l: r2(area.l) };
+    if (area)
+      s.area = { z: r2(area.z), points: area.pts.map(([x, y]) => ({ x: r2(x), y: r2(y) })) };
     const cab = of("cabinet")[0];
     if (cab) s.cabinet = { ...xyz(cab), hooks: cab.hooks };
     s.computers = of("computer").map(xyz);
@@ -249,12 +273,14 @@ export function createCreator({ resource, t, esc, $ }) {
           Object.assign(it, { w: o.w, l: o.l, label: o.num, model: modelFor(o) });
           if (occupiedBy(o)) it.occupied = true;
         }
-        if (o.type === "area") Object.assign(it, { w: o.w, l: o.l });
+        if (o.type === "area") it.pts = o.pts;
         if (o.type === "workshop") Object.assign(it, { r: o.r, label: typeLabel("workshop") });
         if (o.type === "cabinet" || o.type === "computer" || o.type === "tow")
           it.label = typeLabel(o.type);
         return it;
       });
+      if (gc.poly)
+        items.push({ id: "poly", type: "poly", pts: gc.poly.pts, z: gc.poly.z, x: 0, y: 0, h: 0 });
       send("gc:scene", { items, cursor: gc.tool ? cursor : null });
     });
   }
@@ -331,14 +357,9 @@ export function createCreator({ resource, t, esc, $ }) {
       }
     for (const o of on) if (o.type === "workshop" && Math.hypot(x - o.x, y - o.y) <= o.r) return o;
     for (const o of on)
-      if (o.type === "area") {
-        const l = toLocal(o, x, y);
-        if (
-          (Math.abs(Math.abs(l[0]) - o.w / 2) < 0.8 && Math.abs(l[1]) <= o.l / 2) ||
-          (Math.abs(Math.abs(l[1]) - o.l / 2) < 0.8 && Math.abs(l[0]) <= o.w / 2)
-        )
-          return o;
-      }
+      if (o.type === "area")
+        for (let i = 0; i < o.pts.length; i++)
+          if (segDist(x, y, o.pts[i], o.pts[(i + 1) % o.pts.length]) < 0.8) return o;
     return null;
   }
 
@@ -367,11 +388,60 @@ export function createCreator({ resource, t, esc, $ }) {
     const r = await send("gc:ground", { x, y, z });
     return r.ok && typeof r.data?.z === "number" ? r.data.z : z;
   }
-  async function place(type, x, y) {
+  // Garageområdet tegnes hjørne for hjørne. Et klik på det første hjørne lukker området.
+  function polyClick(x, y) {
+    if (!gc.poly) gc.poly = { pts: [], z: floorZ() };
+    const pts = gc.poly.pts;
+    if (pts.length >= 3 && Math.hypot(x - pts[0][0], y - pts[0][1]) < 0.8) {
+      const c = centroid(pts);
+      const o = {
+        oid: nid(),
+        type: "area",
+        x: c[0],
+        y: c[1],
+        z: gc.poly.z,
+        h: 0,
+        floor: gc.floor,
+        pts,
+      };
+      gc.poly = null;
+      gc.tool = null;
+      gc.work.objects.push(o);
+      gc.sel = o.oid;
+      return commit();
+    }
+    pts.push([snap(x), snap(y)]);
+    render();
+  }
+
+  async function place(type, x, y, px, py) {
     if (type === "area" && gc.work.objects.some((o) => o.type === "area"))
       return toast(t("nui.gc.one_area"));
     if (type === "cabinet" && gc.work.objects.some((o) => o.type === "cabinet"))
       return toast(t("nui.gc.one_cabinet"));
+    if (type === "area") return polyClick(x, y);
+    // Nøgleskab, computer og bjærgningspunkt sidder, hvor man klikker, også på en væg (vender ud fra væggen).
+    if (type === "cabinet" || type === "computer" || type === "tow") {
+      const hit = await send("gc:hit", { px, py });
+      if (hit.ok && hit.data) {
+        const d = hit.data;
+        const wall = Math.abs(d.nz) < 0.7;
+        const o = {
+          oid: nid(),
+          type,
+          x: d.x,
+          y: d.y,
+          z: d.z,
+          h: wall ? ((Math.round((Math.atan2(-d.nx, d.ny) * 180) / Math.PI) % 360) + 360) % 360 : 0,
+          floor: gc.floor,
+        };
+        if (type === "cabinet") o.hooks = 20;
+        gc.work.objects.push(o);
+        gc.sel = o.oid;
+        gc.tool = null;
+        return commit();
+      }
+    }
     const z = await groundAt(x, y, floorZ());
     const o = {
       oid: nid(),
@@ -391,7 +461,6 @@ export function createCreator({ resource, t, esc, $ }) {
         ht: gc.rules.heightTolerance,
         cats: [],
       });
-    if (type === "area") Object.assign(o, { w: 24, l: 16, h: 0 });
     if (type === "workshop") o.r = 5;
     if (type === "cabinet") o.hooks = 20;
     gc.work.objects.push(o);
@@ -545,6 +614,8 @@ export function createCreator({ resource, t, esc, $ }) {
     let h;
     if (gc.testing)
       h = `${k("↑")}${k("↓")}${k("←")}${k("→")} ${esc(t("nui.gc.help.drive"))}<br>${k("F")} ${esc(t("nui.gc.help.exit"))} · ${k("Backspace")} ${esc(t("nui.gc.help.back"))}`;
+    else if (gc.tool === "area")
+      h = `${k(t("nui.gc.key.lmb"))} ${esc(t("nui.gc.help.corner"))}<br>${esc(t("nui.gc.help.close"))}<br>${k("Backspace")} ${esc(t("nui.gc.help.undo_corner"))} · ${k("Esc")} ${esc(t("nui.gc.help.cancel"))}`;
     else if (gc.tool)
       h = `${k(t("nui.gc.key.lmb"))} ${esc(t("nui.gc.help.place", { what: typeLabel(gc.tool).toLowerCase() }))}<br>${k("Esc")} ${esc(t("nui.gc.help.cancel"))}`;
     else if (gc.sel)
@@ -634,9 +705,12 @@ export function createCreator({ resource, t, esc, $ }) {
     if (unit) h += `<div class="gcinfo">${esc(t("nui.gc.occupied", { unit }))}</div>`;
     if (o.type === "space")
       h += `<div class="gcf"><label>${esc(t("nui.gc.number"))}</label><input data-k="num" value="${esc(o.num)}" ${unit ? "disabled" : ""}></div>`;
-    if (o.type !== "workshop") h += numField("nui.gc.rotation", "h", o, 1, "°");
+    if (o.type !== "workshop" && o.type !== "area")
+      h += numField("nui.gc.rotation", "h", o, 1, "°");
     h += numField("nui.gc.height", "z", o, 0.05, "m");
-    if (o.type === "space" || o.type === "area") {
+    if (o.type === "area")
+      h += `<p class="gcnote">${esc(t("nui.gc.area_note", { n: o.pts.length }))}</p>`;
+    if (o.type === "space") {
       h += numField("nui.gc.width", "w", o, 0.1, "m", 0.8);
       h += numField("nui.gc.length", "l", o, 0.1, "m", 1.5);
     }
@@ -725,6 +799,7 @@ export function createCreator({ resource, t, esc, $ }) {
     if (b.dataset.tool) {
       if (!w) return;
       gc.tool = gc.tool === b.dataset.tool ? null : b.dataset.tool;
+      gc.poly = null;
       if (gc.tool) gc.sel = null;
       return render();
     }
@@ -904,11 +979,27 @@ export function createCreator({ resource, t, esc, $ }) {
     }
     const w = ray(e.clientX, e.clientY, floorZ());
     if (!w) return;
-    if (gc.tool) return place(gc.tool, w[0], w[1]);
+    if (gc.tool)
+      return place(
+        gc.tool,
+        w[0],
+        w[1],
+        e.clientX / window.innerWidth,
+        e.clientY / window.innerHeight,
+      );
+    // Et hjørne af det valgte garageområde trækkes for sig.
+    const sel = byOid(gc.sel);
+    if (sel?.type === "area") {
+      const i = sel.pts.findIndex((p) => Math.hypot(w[0] - p[0], w[1] - p[1]) < 0.6);
+      if (i >= 0) {
+        drag = { o: sel, vertex: i };
+        return;
+      }
+    }
     const o = pick(w[0], w[1]);
     if (o) {
       gc.sel = o.oid;
-      drag = { o, dx: w[0] - o.x, dy: w[1] - o.y };
+      drag = { o, dx: w[0] - o.x, dy: w[1] - o.y, last: w };
       return render();
     }
     if (gc.sel) {
@@ -944,8 +1035,20 @@ export function createCreator({ resource, t, esc, $ }) {
       return;
     }
     if (w) {
-      drag.o.x = snap(w[0] - drag.dx);
-      drag.o.y = snap(w[1] - drag.dy);
+      const o = drag.o;
+      if (o.type === "area") {
+        if (drag.vertex !== undefined) o.pts[drag.vertex] = [snap(w[0]), snap(w[1])];
+        else {
+          const dx = w[0] - drag.last[0];
+          const dy = w[1] - drag.last[1];
+          o.pts = o.pts.map((p) => [p[0] + dx, p[1] + dy]);
+          drag.last = w;
+        }
+        [o.x, o.y] = centroid(o.pts);
+      } else {
+        o.x = snap(w[0] - drag.dx);
+        o.y = snap(w[1] - drag.dy);
+      }
       drag.moved = true;
       pushScene();
     }
@@ -974,7 +1077,13 @@ export function createCreator({ resource, t, esc, $ }) {
     if (mod && key === "z") return (e.preventDefault(), undo());
     if (mod && key === "y") return (e.preventDefault(), redo());
     if (mod && key === "d") return (e.preventDefault(), duplicate());
+    if (gc.poly && e.key === "Backspace") {
+      gc.poly.pts.pop();
+      if (!gc.poly.pts.length) gc.poly = null;
+      return render();
+    }
     if (key === "escape") {
+      gc.poly = null;
       gc.tool = null;
       gc.sel = null;
       cursor = null;

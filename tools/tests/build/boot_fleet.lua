@@ -1606,7 +1606,8 @@ local NORD = { label = "Nordby Station", district = "Nordby Politikreds",
     cabinet = { x = 100.0, y = 200.0, z = 30.0, h = 90.0, hooks = 12 },
     computers = { { x = 102.0, y = 200.0, z = 30.0, h = 90.0 } },
     tows = { { x = 120.0, y = 190.0, z = 30.0, h = 0.0 } },
-    area = { x = 110.0, y = 195.0, z = 30.0, h = 0.0, w = 30.0, l = 20.0 },
+    area = { z = 30.0, points = { { x = 95.0, y = 185.0 }, { x = 125.0, y = 185.0 }, { x = 125.0, y = 205.0 },
+        { x = 100.0, y = 210.0 }, { x = 95.0, y = 200.0 } } },
     floors = { { id = 0, label = "Gade", z = 30.0 }, { id = -1, label = "Kælder -1", z = 26.4 } },
     spaces = {
         { id = "n01", coords = { x = 105.0, y = 190.0, z = 30.0, h = 0.0 }, size = { w = 2.8, l = 5.6 }, floor = 0 },
@@ -1639,6 +1640,8 @@ function TestFleetCreator.testNewStationWorksImmediatelyAndAfterRestart()
     lu.assertNotNil(st, "gælder uden genstart")
     lu.assertEquals(#st.spaces, 3)
     lu.assertEquals(Garage(s).stations.cabinet("nordby").hooks, 12)
+    lu.assertEquals(#st.area.points, 5, "garageområdet er en polygon")
+    lu.assertTrue(math.abs(st.center.x - 108.0) < 0.01, "midten af hjørnerne")
     lu.assertEquals(#events(s, "stations:changed", -1), 1, "alle klienter får besked")
     lu.assertEquals(s.db.fleet.setups.nordby.version, 1)
     -- Efter genstart læses stationen fra databasen.
@@ -1657,6 +1660,8 @@ function TestFleetCreator.testInvalidStationIsRejectedWithProblems()
     lu.assertFalse(r.ok)
     lu.assertEquals(reason(r), "invalid")
     lu.assertStrContains(r.err.details.problems[1], "findes allerede")
+    local open = { label = "Y", area = { z = 1.0, points = { { x = 0, y = 0 }, { x = 1, y = 1 } } } }
+    lu.assertStrContains(save(s, 1, { id = "y", setup = open }).err.details.problems[1], "3 til 64 hjørner")
     lu.assertNil(Garage(s).stations.get("x"))
     lu.assertEquals(reason(save(s, 1, { id = "Ikke Gyldig", setup = NORD })), "station_id")
 end

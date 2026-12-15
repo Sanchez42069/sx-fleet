@@ -547,5 +547,9 @@
   "nui.gc.err.station_in_use": "The station has vehicles and cannot be deleted: {units}.",
   "nui.gc.err.station_id": "The station id is invalid.",
   "nui.gc.err.too_large": "The station is too large to save.",
-  "nui.gc.err.forbidden": "Requires admin access."
+  "nui.gc.err.forbidden": "Requires admin access.",
+  "nui.gc.area_note": "{n} corners. Drag a corner to move it, or drag an edge to move the whole area.",
+  "nui.gc.help.corner": "Place a corner",
+  "nui.gc.help.close": "Click the first corner to close the area",
+  "nui.gc.help.undo_corner": "Remove last corner"
 }

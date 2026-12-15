@@ -77,7 +77,9 @@ Stationer, parkeringsfelter, nøgleskabe og punkter oprettes i spillet uden koor
 
 - **Kamera:** W/A/S/D flytter, Mellemrum og C op og ned, Shift hurtigere, højre mus kigger rundt, hjulet frem og
   tilbage.
-- **Placér:** vælg et værktøj i menuen og klik i verden. Felter og punkter sættes på jorden. Vælg et objekt med
+- **Placér:** vælg et værktøj i menuen og klik i verden. Felter sættes på jorden. Nøgleskab, computer og
+  bjærgningspunkt sidder, hvor man klikker, også på en væg. Garageområdet tegnes hjørne for hjørne: klik på det
+  første hjørne for at lukke det, Backspace fjerner det sidste. Træk et hjørne for at flytte det. Vælg et objekt med
   venstre mus og træk det. Q/E roterer (Shift 15°), PgUp/PgDn ændrer højden, Ctrl+D kopierer, Delete sletter.
 - **Parkeringsfelter:** bredde, længde, rotation og højdetolerance i menuen. Den gennemsigtige prøvebil viser, om
   en bil kan stå der. "Opret række" laver flere pladser med valgfri afstand og nummererer dem. Felter, der

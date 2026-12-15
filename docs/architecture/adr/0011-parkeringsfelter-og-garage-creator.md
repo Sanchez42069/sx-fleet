@@ -36,6 +36,8 @@
    automatisk nummerering, redigering og sletning, valgfri køretøjskategorier pr. plads, nøgleskabe,
    administrationscomputere, værkstedsområder og bjærgningspunkter, forhåndsvisning og test før gemning, fortryd og
    annullér, import og eksport af stationer som JSON.
+   Garageområdet er en polygon, der tegnes hjørne for hjørne (ejerens ønske 15. december 2026). Parkeringsfelterne
+   er fortsat rektangler, fordi kontrollen af bilens grundflade bygger på dem.
 3. Uafhængig af maps og MLO'er. Understøtter underjordiske garager og parkeringshuse med flere etager.
 4. Ingen obligatoriske eksterne placeringsscripts. Prøvebiler er lokale entities, aldrig flådekøretøjer.
 5. Ændringer gælder uden servergenstart.

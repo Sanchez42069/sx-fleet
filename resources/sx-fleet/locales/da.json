@@ -547,5 +547,9 @@
   "nui.gc.err.station_in_use": "Stationen har køretøjer og kan ikke slettes: {units}.",
   "nui.gc.err.station_id": "Stationens id er ugyldigt.",
   "nui.gc.err.too_large": "Stationen er for stor til at blive gemt.",
-  "nui.gc.err.forbidden": "Kræver administratoradgang."
+  "nui.gc.err.forbidden": "Kræver administratoradgang.",
+  "nui.gc.area_note": "{n} hjørner. Træk et hjørne for at flytte det, eller træk i en kant for at flytte hele området.",
+  "nui.gc.help.corner": "Sæt et hjørne",
+  "nui.gc.help.close": "Klik på det første hjørne for at lukke området",
+  "nui.gc.help.undo_corner": "Fjern sidste hjørne"
 }

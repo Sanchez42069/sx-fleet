@@ -213,8 +213,31 @@ function Creator.start(app)
                 walls(pts, it.z, it.selected and 1.2 or 0.9, r, g, b, it.selected and 50 or 30)
                 text3d(it.x, it.y, it.z + 2.4, it.label or "", it.selected and 242 or 255, it.selected and 194 or 255,
                     it.selected and 48 or 255)
-            elseif it.type == "area" then
-                walls(rect(it), it.z, 3.0, r, g, b, it.selected and 26 or 14)
+            elseif it.type == "area" or it.type == "poly" then
+                -- Garageområdet er en polygon. "poly" er et område, der er ved at blive tegnet (åbent).
+                local pts = {}
+                for i, p in ipairs(it.pts or {}) do pts[i] = { x = p[1], y = p[2] } end
+                if it.type == "area" and #pts >= 3 then
+                    walls(pts, it.z, 3.0, r, g, b, it.selected and 26 or 14)
+                else
+                    for i = 1, #pts - 1 do
+                        n.DrawLine(pts[i].x, pts[i].y, it.z + 0.05, pts[i + 1].x, pts[i + 1].y, it.z + 0.05, 242, 194,
+                            48, 255)
+                    end
+                    local last = pts[#pts]
+                    if last and scene.cursor then
+                        n.DrawLine(last.x, last.y, it.z + 0.05, scene.cursor.x, scene.cursor.y, it.z + 0.05, 242, 194,
+                            48, 160)
+                    end
+                end
+                if it.selected or it.type == "poly" then
+                    for i, p in ipairs(pts) do
+                        local big = it.type == "poly" and i == 1
+                        n.DrawMarker(28, p.x, p.y, it.z + 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, big and 0.45 or 0.3,
+                            big and 0.45 or 0.3, big and 0.45 or 0.3, 242, 194, 48, 230, false, false, 2, false, nil,
+                            nil, false)
+                    end
+                end
             elseif it.type == "workshop" then
                 local pts = {}
                 for i = 1, 28 do
@@ -230,7 +253,7 @@ function Creator.start(app)
                     true, true, 2, false, nil, nil, false)
                 text3d(it.x, it.y, it.z + 2.6, it.label or "", r, g, b)
             end
-            if it.selected then gizmo(it) end
+            if it.selected and it.type ~= "area" and it.type ~= "poly" then gizmo(it) end
         end
         if scene.cursor then
             local c = scene.cursor
@@ -378,6 +401,31 @@ function Creator.start(app)
         local x, y, z = tonumber(d and d.x), tonumber(d and d.y), tonumber(d and d.z)
         if not x or not y or not z then return cb({ v = 1, ok = false }) end
         cb({ v = 1, ok = true, data = { z = groundZ(x, y, z) } })
+    end)
+
+    -- Punktet under musen i verden (vægge, gulve, genstande), så nøgleskab, computer og bjærgningspunkt kan sidde,
+    -- hvor man klikker, også på en væg. px og py er brøkdele af skærmen (0-1).
+    n.RegisterNUICallback("gc:hit", function(body, cb)
+        local d = type(body) == "table" and body.data or nil
+        local px, py = tonumber(d and d.px), tonumber(d and d.py)
+        if not open or not px or not py then return cb({ v = 1, ok = false }) end
+        local w, h = 1920, 1080
+        if n.GetActiveScreenResolution then w, h = n.GetActiveScreenResolution() end
+        local fx, fy, fz = forward(camRot)
+        local rx, ry = math.cos(math.rad(camRot.z)), math.sin(math.rad(camRot.z))
+        local ux, uy, uz = ry * fz, -rx * fz, rx * fy - ry * fx
+        local tv = math.tan(math.rad(n.GetCamFov(cam) / 2))
+        local dx, dy = (2 * px - 1) * tv * (w / h), (1 - 2 * py) * tv
+        local dirx, diry, dirz = fx + rx * dx + ux * dy, fy + ry * dx + uy * dy, fz + uz * dy
+        local len = math.sqrt(dirx * dirx + diry * diry + dirz * dirz)
+        local to = { x = camPos.x + dirx / len * 200.0, y = camPos.y + diry / len * 200.0,
+            z = camPos.z + dirz / len * 200.0 }
+        local ray = n.StartExpensiveSynchronousShapeTestLosProbe(camPos.x, camPos.y, camPos.z, to.x, to.y, to.z,
+            1 + 16, n.PlayerPedId(), 7)
+        local _, hit, at, normal = n.GetShapeTestResult(ray)
+        if hit ~= 1 and hit ~= true then return cb({ v = 1, ok = false }) end
+        cb({ v = 1, ok = true, data = { x = at.x, y = at.y, z = at.z, nx = normal.x, ny = normal.y,
+            nz = normal.z } })
     end)
 
     n.RegisterNUICallback("gc:focus", function(body, cb)

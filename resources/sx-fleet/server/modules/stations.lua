@@ -42,10 +42,17 @@ Stations.schema = { type = "table", fields = {
         -- sættes), garageområdet (et rektangel, der viser stationens grænse) og etager (kun til visning i editoren).
         computers = { type = "array", default = {}, of = point },
         tows = { type = "array", default = {}, of = point },
+        -- Garageområdet er en polygon: hjørnerne (points) sættes ét ad gangen i Garage Creator. Et rektangel
+        -- (x, y, h, w, l) fra en tidligere version virker stadig.
         area = { type = "table", optional = true, fields = {
-            x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
+            x = { type = "number", optional = true }, y = { type = "number", optional = true },
+            z = { type = "number" },
             h = { type = "number", default = 0.0 },
-            w = { type = "number", min = 2.0, max = 400.0 }, l = { type = "number", min = 2.0, max = 400.0 },
+            w = { type = "number", optional = true, min = 2.0, max = 400.0 },
+            l = { type = "number", optional = true, min = 2.0, max = 400.0 },
+            points = { type = "array", optional = true, of = { type = "table", fields = {
+                x = { type = "number" }, y = { type = "number" },
+            } } },
         } },
         floors = { type = "array", default = {}, of = { type = "table", fields = {
             id = { type = "integer", min = -20, max = 50 },
@@ -110,8 +117,20 @@ function Stations.prepare(raw)
             st.spaceById[sp.id] = sp
             sx, sy, sz = sx + sp.coords.x, sy + sp.coords.y, sz + sp.coords.z
         end
-        if not st.center and st.area then
-            st.center = { x = st.area.x, y = st.area.y, z = st.area.z }
+        local area = st.area
+        if area and area.points then
+            if #area.points < 3 or #area.points > 64 then
+                problems[#problems + 1] = ("Garage.Stations.%s.area: et område skal have 3 til 64 hjørner"):format(id)
+            else
+                local ax, ay = 0, 0
+                for _, p in ipairs(area.points) do ax, ay = ax + p.x, ay + p.y end
+                area.x, area.y = area.x or ax / #area.points, area.y or ay / #area.points
+            end
+        elseif area and not (area.x and area.y and area.w and area.l) then
+            problems[#problems + 1] = ("Garage.Stations.%s.area: points eller x, y, w og l mangler"):format(id)
+        end
+        if not st.center and area and area.x then
+            st.center = { x = area.x, y = area.y, z = area.z }
         elseif not st.center and #st.spaces > 0 then
             st.center = { x = sx / #st.spaces, y = sy / #st.spaces, z = sz / #st.spaces }
         end
