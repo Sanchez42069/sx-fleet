@@ -58,7 +58,6 @@ function Creator.start(app)
     local ghosts = {} -- id → { entity, model }
     local start -- spillerens position før editoren
 
-    local function vec(x, y, z) return n.vector3 and n.vector3(x, y, z) or { x = x, y = y, z = z } end
 
     local function forward(rot)
         local rx, rz = math.rad(rot.x), math.rad(rot.z)
