@@ -286,7 +286,11 @@ test(
     assert.equal(readFileSync(join(dir, "config.lua"), "utf8"), "return { kunde = 1 }\n");
     assert.equal(readFileSync(join(dir, "garage.lua"), "utf8"), "return { kunde = 2 }\n");
     assert.equal(readFileSync(join(dir, "adapters_custom.lua"), "utf8"), "return { kunde = 3 }\n");
-    assert.equal(readFileSync(join(dir, "sounds", "keys.mp3"), "utf8"), "lyd", "config/sounds/ bevares");
+    assert.equal(
+      readFileSync(join(dir, "sounds", "keys.mp3"), "utf8"),
+      "lyd",
+      "config/sounds/ bevares",
+    );
     assert.equal(
       readFileSync(join(dir, "access_custom.lua"), "utf8"),
       'return { pakke = "0.0.1" }\n',
