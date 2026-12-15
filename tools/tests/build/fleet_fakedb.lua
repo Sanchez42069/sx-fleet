@@ -15,7 +15,8 @@ end
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
     local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {},
-        tows = {}, equipment = {}, kit = {}, setups = {} }
+        tows = {}, equipment = {}, kit = {}, setups = {}, accounts = {}, transactions = {}, payments = {},
+        settings = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -34,7 +35,121 @@ function FleetDb.attach(fake, SQL)
         end
     end
 
+    -- LIKE med % og \-escape (som MySQL).
+    local function like(value, pattern)
+        if value == nil then return false end
+        local out, i = {}, 1
+        while i <= #pattern do
+            local c = pattern:sub(i, i)
+            if c == "\\" then
+                i = i + 1
+                out[#out + 1] = "%" .. pattern:sub(i, i)
+            elseif c == "%" then
+                out[#out + 1] = ".*"
+            elseif c == "_" then
+                out[#out + 1] = "."
+            else
+                out[#out + 1] = c:gsub("%p", "%%%0")
+            end
+            i = i + 1
+        end
+        return tostring(value):lower():match("^" .. table.concat(out):lower() .. "$") ~= nil
+    end
+
     local handlers = {
+        accountsAll = function()
+            local out = {}
+            for _, a in pairs(data.accounts) do out[#out + 1] = copy(a) end
+            return out
+        end,
+        accountSave = function(p)
+            local a = data.accounts[p[1]]
+            data.accounts[p[1]] = { account_id = p[1], level = p[2], label = p[3], parent_id = p[4], source = p[5],
+                society = p[6], balance = p[7], reserved = p[8], active = p[9], version = a and a.version + 1 or 1,
+                created_at = a and a.created_at or p[10], updated_at = p[11] }
+            if p[8] < 0 then error("Out of range value for column 'reserved'", 0) end
+            return 1
+        end,
+        txMaxNo = function()
+            local m
+            for _, x in ipairs(data.transactions) do
+                if not m or x.tx_no > m then m = x.tx_no end
+            end
+            return { { m = m } }
+        end,
+        txInsert = function(p)
+            for _, x in ipairs(data.transactions) do
+                if x.tx_no == p[2] then error("Duplicate entry for key 'uq_transactions_no'", 0) end
+                if x.operation_id == p[3] and x.account_id == p[4] then
+                    error("Duplicate entry for key 'uq_transactions_operation'", 0)
+                end
+            end
+            data.transactions[#data.transactions + 1] = { tx_id = p[1], tx_no = p[2], operation_id = p[3],
+                account_id = p[4], at = p[5], tx_type = p[6], amount = p[7], balance_after = p[8], counter_id = p[9],
+                text = p[10], actor_type = p[11], actor_char_id = p[12], actor_name = p[13], ref_type = p[14],
+                ref_id = p[15] }
+            return 1
+        end,
+        txPage = function(p)
+            local list = {}
+            for _, x in ipairs(data.transactions) do
+                if (p[1] == nil or x.account_id == p[2]) and (p[3] == nil or like(x.tx_type, p[4]))
+                    and (p[5] == nil or x.tx_no < p[6])
+                    and (p[7] == nil or like(x.text, p[8]) or like(x.actor_name, p[9])) then
+                    list[#list + 1] = copy(x)
+                end
+            end
+            table.sort(list, function(a, b) return a.tx_no > b.tx_no end)
+            while #list > 51 do list[#list] = nil end
+            return list
+        end,
+        paymentInsert = function(p)
+            for _, x in pairs(data.payments) do
+                if x.operation_id == p[2] then error("Duplicate entry for key 'uq_payments_operation'", 0) end
+            end
+            if data.payments[p[1]] then error("Duplicate entry for key 'PRIMARY'", 0) end
+            data.payments[p[1]] = { payment_id = p[1], operation_id = p[2], kind = p[3], state = p[4],
+                account_id = p[5], counter_id = p[6], amount = p[7], intent = p[8], created_by = p[9],
+                created_name = p[10], created_at = p[11] }
+            return 1
+        end,
+        paymentState = function(p)
+            local x = data.payments[p[6]]
+            if not x or x.state ~= p[7] then return 0 end
+            x.state, x.resolved_by, x.resolved_name, x.resolved_at, x.resolution = p[1], p[2], p[3], p[4], p[5]
+            return 1
+        end,
+        paymentPending = function(p)
+            local x = data.payments[p[2]]
+            if not x or x.state ~= "reserved" then return 0 end
+            x.state, x.intent = "pending", p[1]
+            return 1
+        end,
+        paymentsOpen = function()
+            local out = {}
+            for _, x in pairs(data.payments) do
+                if x.state == "reserved" or x.state == "pending" or x.state == "unknown" then
+                    out[#out + 1] = copy(x)
+                end
+            end
+            return out
+        end,
+        settingGet = function(p)
+            local v = data.settings[p[1]]
+            return v and { { data = v.data, version = v.version } } or {}
+        end,
+        settingSave = function(p)
+            local v = data.settings[p[1]]
+            data.settings[p[1]] = { data = p[2], version = v and v.version + 1 or 1, updated_by = p[3],
+                updated_at = p[4] }
+            return 1
+        end,
+        setFunding = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            r.funding_account, r.updated_at = p[1], p[2]
+            return 1
+        end,
         stationSetups = function()
             local out = {}
             for id, v in pairs(data.setups) do

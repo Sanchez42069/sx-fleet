@@ -8,7 +8,8 @@ local Repo = {}
 
 local COLUMNS = "vehicle_uid, vin, unit, category, model, plate, station, space, availability, physical, "
     .. "issue_state, vehicle_condition, condition_version, condition_at, last_position, version, created_at, "
-    .. "updated_at, archived_at, odometer_m, service_due_m, equipment_at, car_state, cab_station, cab_hook"
+    .. "updated_at, archived_at, odometer_m, service_due_m, equipment_at, car_state, cab_station, cab_hook, "
+    .. "funding_account"
 
 Repo.SQL = {
     seriesEnsure = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, 1, ?) "
@@ -87,6 +88,35 @@ Repo.SQL = {
         .. "updated_name, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?) ON DUPLICATE KEY UPDATE setup = VALUES(setup), "
         .. "deleted = VALUES(deleted), version = version + 1, updated_by = VALUES(updated_by), "
         .. "updated_name = VALUES(updated_name), updated_at = VALUES(updated_at)",
+    -- Økonomi (F6).
+    accountsAll = "SELECT account_id, level, label, parent_id, source, society, balance, reserved, active, version "
+        .. "FROM sx_fleet_accounts",
+    accountSave = "INSERT INTO sx_fleet_accounts (account_id, level, label, parent_id, source, society, balance, "
+        .. "reserved, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE "
+        .. "level = VALUES(level), label = VALUES(label), parent_id = VALUES(parent_id), source = VALUES(source), "
+        .. "society = VALUES(society), balance = VALUES(balance), reserved = VALUES(reserved), "
+        .. "active = VALUES(active), version = version + 1, updated_at = VALUES(updated_at)",
+    txMaxNo = "SELECT MAX(tx_no) FROM sx_fleet_transactions",
+    txInsert = "INSERT INTO sx_fleet_transactions (tx_id, tx_no, operation_id, account_id, at, tx_type, amount, "
+        .. "balance_after, counter_id, text, actor_type, actor_char_id, actor_name, ref_type, ref_id) "
+        .. "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    txPage = "SELECT tx_id, tx_no, account_id, at, tx_type, amount, balance_after, counter_id, text, actor_type, "
+        .. "actor_name, ref_type, ref_id FROM sx_fleet_transactions WHERE (? IS NULL OR account_id = ?) "
+        .. "AND (? IS NULL OR tx_type LIKE ?) AND (? IS NULL OR tx_no < ?) "
+        .. "AND (? IS NULL OR text LIKE ? OR actor_name LIKE ?) ORDER BY tx_no DESC LIMIT 51",
+    paymentInsert = "INSERT INTO sx_fleet_payments (payment_id, operation_id, kind, state, account_id, counter_id, "
+        .. "amount, intent, created_by, created_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    paymentState = "UPDATE sx_fleet_payments SET state = ?, resolved_by = ?, resolved_name = ?, resolved_at = ?, "
+        .. "resolution = ? WHERE payment_id = ? AND state = ?",
+    paymentPending = "UPDATE sx_fleet_payments SET state = 'pending', intent = ? WHERE payment_id = ? "
+        .. "AND state = 'reserved'",
+    paymentsOpen = "SELECT payment_id, operation_id, kind, state, account_id, counter_id, amount, intent, "
+        .. "created_name, created_at FROM sx_fleet_payments WHERE state IN ('reserved', 'pending', 'unknown')",
+    settingGet = "SELECT data, version FROM sx_fleet_settings WHERE setting_key = ?",
+    settingSave = "INSERT INTO sx_fleet_settings (setting_key, data, version, updated_by, updated_at) "
+        .. "VALUES (?, ?, 1, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), version = version + 1, "
+        .. "updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)",
+    setFunding = "UPDATE sx_fleet_register SET funding_account = ?, updated_at = ? WHERE vehicle_uid = ?",
 }
 
 -- opts: db (databaseadapter), encode (tabel → JSON), decode (JSON → tabel)
@@ -319,6 +349,87 @@ function Repo.new(opts)
         return { SQL.stationSetupSave, { id, encode(setup), deleted and 1 or 0, actor and actor.charId,
             actor and actor.name, now } }
     end
+
+    -- Økonomi (F6) -------------------------------------------------------------------------------------------
+
+    function r.accounts() return rows(SQL.accountsAll) end
+
+    ---a: { id, level, label, parent, source, society, balance, reserved, active }
+    function r.accountStatement(a, now)
+        return { SQL.accountSave, table.pack(a.id, a.level, a.label, a.parent, a.source, a.society, a.balance,
+            a.reserved, a.active and 1 or 0, now, now) }
+    end
+
+    function r.txMaxNo()
+        local q = db.Scalar(SQL.txMaxNo, {})
+        if not q.ok then return q end
+        return Result.ok(tonumber(q.data) or 0)
+    end
+
+    ---x: { id, no, operationId, account, at, type, amount, balance, counter?, text?, actorType, charId?, name?,
+    ---     refType?, refId? }
+    function r.txStatement(x)
+        return { SQL.txInsert, table.pack(x.id, x.no, x.operationId, x.account, x.at, x.type, x.amount, x.balance,
+            x.counter, x.text, x.actorType or "system", x.charId, x.name, x.refType, x.refId) }
+    end
+
+    ---f: { account?, typePrefix?, beforeNo?, search? }. Højst 50 rækker; more = der er flere.
+    function r.txPage(f)
+        local like = f.search and ("%" .. f.search:gsub("[%%_\\]", "\\%0") .. "%") or nil
+        local prefix = f.typePrefix and (f.typePrefix .. "%") or nil
+        local q = db.Query(SQL.txPage, table.pack(f.account, f.account, prefix, prefix, f.beforeNo, f.beforeNo,
+            like, like, like))
+        if not q.ok then return q end
+        local list = q.data or {}
+        local more = #list > 50
+        if more then list[51] = nil end
+        return Result.ok({ list = list, more = more })
+    end
+
+    ---p: { id, operationId, kind, state, account, counter?, amount, intent, by?, name?, at }
+    function r.paymentInsertStatement(p)
+        return { SQL.paymentInsert, table.pack(p.id, p.operationId, p.kind, p.state, p.account, p.counter,
+            p.amount, encode(p.intent or {}), p.by, p.name, p.at) }
+    end
+    function r.paymentInsert(p)
+        local st = r.paymentInsertStatement(p)
+        return db.Insert(st[1], st[2])
+    end
+    function r.paymentStateStatement(id, from, to, actor, at, note)
+        return { SQL.paymentState, table.pack(to, actor and actor.charId, actor and actor.name, at, note, id, from) }
+    end
+    function r.paymentState(id, from, to, actor, at, note)
+        local st = r.paymentStateStatement(id, from, to, actor, at, note)
+        return db.Update(st[1], st[2])
+    end
+    function r.paymentPending(id, intent) return db.Update(SQL.paymentPending, { encode(intent), id }) end
+    function r.paymentsOpen()
+        local q = db.Query(SQL.paymentsOpen, {})
+        if not q.ok then return q end
+        for _, v in ipairs(q.data) do
+            if type(v.intent) == "string" then
+                local ok, t = pcall(decode, v.intent)
+                v.intent = ok and t or {}
+            end
+        end
+        return q
+    end
+
+    function r.setting(key)
+        local q = db.Single(SQL.settingGet, { key })
+        if not q.ok then return q end
+        local v = q.data and q.data.data
+        if type(v) == "string" then
+            local ok, t = pcall(decode, v)
+            v = ok and t or nil
+        end
+        return Result.ok(type(v) == "table" and v or nil)
+    end
+    function r.settingStatement(key, data, actor, now)
+        return { SQL.settingSave, { key, encode(data), actor and actor.charId, now } }
+    end
+
+    function r.setFundingStatement(uid, account, now) return { SQL.setFunding, { account, now, uid } } end
 
     function r.transaction(statements) return db.Transaction(statements) end
 

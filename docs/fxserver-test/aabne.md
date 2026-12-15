@@ -1,6 +1,6 @@
 # Åbne testopgaver på FXServer
 
-Samles til en senere testrunde. **Blokerer ikke udviklingen** (projektejerens beslutning 14. december 2026). Alle
+Samles til en senere testrunde. Kun kritiske fejl testes med det samme (ADR-0012). **Blokerer ikke udviklingen** (projektejerens beslutning 14. december 2026). Alle
 punkter er dækket af automatiske tests i FiveM-simulatoren.
 
 ## Kræver flere spillere (F2)
@@ -21,8 +21,18 @@ Nyt i F5b: to betjente ved skabet samtidig og tilbagekald af en andens nøgle.
 | F4 | Frigivelse i Realistisk afvises for mekaniker | Kræver `Profile = "realistic"` og en mekaniker uden admin |
 | F5 | Modulet Udstyr slået til: trin 4–8 i `f5`-kontrollen | Afbrudt 14. december 2026 efter trin 3. Modulet er nu slået fra som standard og forenklet (kun "Meld fejl" ved bilen, ingen blokering, ingen optælling). Testes igen, hvis modulet slås til |
 
+## F5c Garage Creator (én spiller, mindre rettelser efter godkendelsen 15. december 2026)
+
+Opgaven står i `f5c-3.md`: punkter følger væggen under musen, nyt klik flytter nøgleskabet, træk langs væggen,
+`config/sounds/` bevares ved deploy, Vestbys etagenavn vises som "Gade", og om den grå flade ses igen.
+
 ## F5c Garage Creator (multiplayer, senere testrunde)
 
 - To administratorer gemmer den samme station næsten samtidig: den sidste gemning gælder, og ingen fejl.
 - En anden spiller ser nøgleskabet og computeren flytte sig med det samme, når en station gemmes.
 - En betjent parkerer, mens en administrator flytter pladsen: bilen bliver stående, og pladsen følger med.
+
+## F6 Økonomi (kontrolleret 15. december 2026, én spiller: OK)
+
+Mindre rettelser og de resterende trin kontrolleret samme dag (`f6-2.md`): OK. Står tilbage til testen med flere
+spillere: Økonomi er skjult for en betjent, og ledelsen kan flytte penge, men ikke justere eller afstemme.

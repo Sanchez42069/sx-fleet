@@ -9,7 +9,7 @@ local Equipment = require("server.modules.equipment.service")
 local Portal = {}
 
 -- Handlinger, hvis afgørelse sendes til portalen (kun visning af menupunkter).
-Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view", "issue.revoke" }
+Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view", "issue.revoke", "economy.view" }
 
 ---@param app table
 function Portal.start(app)

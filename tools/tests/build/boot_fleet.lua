@@ -71,7 +71,7 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.8.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.9.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
@@ -136,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 9 af 9")
+    lu.assertStrContains(text, "Database: version 10 af 10")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 9).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 10).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -1699,8 +1699,302 @@ function TestFleetCreator.testParkedCarsAreNeverLost()
     lu.assertNotNil(Garage(s).stations.get("vestby"))
 end
 
+
+-- Økonomi (F6) ----------------------------------------------------------------------------------------------
+
+local TestFleetEconomy = {}
+
+local MANAGER = { name = "police", label = "Politi", grade = 4, grade_name = "politiinspektør", onDuty = true }
+
+-- Falsk esx_addonaccount: én society-konto. down = svarer ikke, glitch = saldoen ændres med et forkert beløb.
+local function society(s, money)
+    s.states.esx_addonaccount = "started"
+    s.society = { money = money }
+    s.handlers["esx_addonaccount:getSharedAccount"] = { { owner = "esx_addonaccount", fn = function(name, cb)
+        if name ~= "society_police" or s.society.down then return cb(nil) end
+        local acc = s.society
+        cb({ money = acc.money,
+            addMoney = function(m) acc.money = acc.money + m end,
+            removeMoney = function(m) acc.money = acc.money - m - (acc.glitch and 1 or 0) end })
+    end } }
+end
+
+local function ecoWorld(config, money)
+    local s = world()
+    s.esx.add(6, { identifier = "char1:fff", job = MANAGER, firstName = "Eva", lastName = "Krag" })
+    if money then society(s, money) end
+    if config then s.saved[RES .. "/config/config.lua"] = config end
+    boot(s)
+    s.aces["9"] = nil
+    return s
+end
+
+local function admin(s, src) s.aces[tostring(src)] = { ["sx-fleet.admin"] = true } end
+
+local function eco(s) return s.env[RES].SxModules.require("server.modules.economy.net").current end
+
+local function view(s, src)
+    local r = rpc(s, src, "economy:view")
+    lu.assertTrue(r.ok, tostring(r.err and r.err.code))
+    return r.data.economy
+end
+
+local function accountIn(v, id)
+    for _, a in ipairs(v.accounts) do
+        if a.id == id then return a end
+    end
+end
+
+local function txTypes(s, account)
+    local list = {}
+    for _, x in ipairs(s.db.fleet.transactions) do
+        if not account or x.account_id == account then list[#list + 1] = x.tx_type .. ":" .. x.amount end
+    end
+    return list
+end
+
+local STATIONS = 'return { Economy = { StationBudgets = true } }\n'
+
+function TestFleetEconomy.testOneDistrictAccountByDefaultAndRights()
+    local s = ecoWorld()
+    lu.assertFalse(rpc(s, 1, "economy:view").ok, "en betjent ser ikke økonomien")
+    local v = view(s, 3) -- flådeansvarlig: kun visning
+    lu.assertTrue(v.enabled)
+    lu.assertFalse(v.stationBudgets)
+    lu.assertEquals(#v.accounts, 1)
+    lu.assertEquals(v.accounts[1].id, "district:vestby")
+    lu.assertEquals(v.accounts[1].source, "fleet")
+    lu.assertTrue(v.rights["economy.view"])
+    lu.assertFalse(v.rights["economy.transfer"])
+    lu.assertFalse(v.rights["economy.adjust"])
+    lu.assertEquals(rpc(s, 3, "economy:adjust", { account = "district:vestby", amount = 5, text = "x" }).err.code,
+        "forbidden")
+    v = view(s, 6) -- ledelse: flytte penge, ikke justere
+    lu.assertTrue(v.rights["economy.transfer"])
+    lu.assertFalse(v.rights["economy.adjust"])
+    admin(s, 6)
+    v = view(s, 6)
+    lu.assertTrue(v.rights["economy.adjust"])
+    lu.assertTrue(v.rights["economy.settings"])
+end
+
+function TestFleetEconomy.testAdjustAllocateTransferAndNeverBelowZero()
+    local s = ecoWorld(STATIONS)
+    admin(s, 3)
+    local r = rpc(s, 3, "economy:adjust", { account = "district:vestby", amount = 500000, text = "Årsbudget" })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    r = rpc(s, 3, "economy:adjust", { account = "district:vestby", amount = 100, text = "   " })
+    lu.assertEquals(reason(r), "text_required")
+    -- Ledelsen tildeler budget: ingen tekst kræves.
+    r = rpc(s, 6, "economy:transfer", { from = "district:vestby", to = "station:vestby", amount = 200000, text = "" })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    local v = r.data.economy
+    lu.assertEquals(accountIn(v, "district:vestby").balance, 300000)
+    lu.assertEquals(accountIn(v, "station:vestby").balance, 200000)
+    lu.assertEquals(txTypes(s), { "deposit:500000", "alloc_out:-200000", "alloc_in:200000" })
+    -- Ingen konto går i minus.
+    r = rpc(s, 6, "economy:transfer", { from = "station:vestby", to = "district:vestby", amount = 200001, text = "" })
+    lu.assertEquals(reason(r), "insufficient_funds")
+    r = rpc(s, 3, "economy:adjust", { account = "station:vestby", amount = -200001, text = "Fejl" })
+    lu.assertEquals(reason(r), "insufficient_funds")
+    -- Tilbageførsel.
+    r = rpc(s, 6, "economy:transfer", { from = "station:vestby", to = "district:vestby", amount = 50000, text = "" })
+    lu.assertTrue(r.ok)
+    lu.assertEquals(#s.db.fleet.transactions, 5)
+    -- Historikken, nyeste først, med filter.
+    local page = rpc(s, 3, "economy:tx", {})
+    lu.assertEquals(#page.data.tx, 5)
+    lu.assertEquals(page.data.tx[1].type, "back_in")
+    lu.assertTrue(page.data.tx[1].no > page.data.tx[5].no)
+    lu.assertEquals(#rpc(s, 3, "economy:tx", { type = "alloc" }).data.tx, 2)
+    lu.assertEquals(#rpc(s, 3, "economy:tx", { account = "station:vestby" }).data.tx, 2)
+    lu.assertEquals(#rpc(s, 3, "economy:tx", { search = "Årsbudget" }).data.tx, 1)
+    lu.assertEquals(rpc(s, 3, "economy:tx", { before = page.data.tx[2].no }).data.tx[1].no, page.data.tx[3].no)
+    -- Samme anmodning to gange bogføres én gang.
+    local id = rid()
+    for _ = 1, 2 do
+        Mock.netEvent(s, RES .. ":sv:economy:transfer", 6, { v = 1, reqId = id,
+            data = { from = "district:vestby", to = "station:vestby", amount = 1000, text = "" } })
+        Mock.run(s, 100)
+    end
+    lu.assertEquals(#s.db.fleet.transactions, 7)
+    -- Saldierne overlever en genstart.
+    Mock.stop(s, RES)
+    boot(s)
+    local a = eco(s).account("station:vestby")
+    lu.assertEquals(a.balance, 151000)
+    lu.assertEquals(eco(s).nextNo, s.db.fleet.transactions[#s.db.fleet.transactions].tx_no + 1)
+end
+
+function TestFleetEconomy.testServerEconomyMirrorsTheSocietyAccount()
+    local s = ecoWorld('return { Economy = { Source = "esx", StationBudgets = true } }\n', 1000000)
+    admin(s, 3)
+    local v = view(s, 3)
+    local d = accountIn(v, "district:vestby")
+    lu.assertEquals(d.source, "esx")
+    lu.assertEquals(d.society, "society_police")
+    lu.assertEquals(d.balance, 1000000)
+    lu.assertEquals(txTypes(s, "district:vestby"), { "opening:1000000" })
+    -- Chefmenuen bruger penge: Fleet bogfører en ekstern ændring uden at gætte årsag og afsender.
+    s.society.money = 900000
+    v = view(s, 3)
+    lu.assertEquals(accountIn(v, "district:vestby").balance, 900000)
+    local x = s.db.fleet.transactions[#s.db.fleet.transactions]
+    lu.assertEquals({ x.tx_type, x.amount, x.actor_type, x.text, x.actor_name }, { "external", -100000, "external" })
+    -- Tildeling til stationen trækker pengene fra society-kontoen.
+    local r = rpc(s, 6, "economy:transfer", { from = "district:vestby", to = "station:vestby", amount = 200000,
+        text = "" })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    lu.assertEquals(s.society.money, 700000)
+    lu.assertEquals(accountIn(r.data.economy, "district:vestby").balance, 700000)
+    lu.assertEquals(accountIn(r.data.economy, "station:vestby").balance, 200000)
+    -- Mere end der står i serverens økonomi.
+    r = rpc(s, 3, "economy:adjust", { account = "district:vestby", amount = -800000, text = "Fejl" })
+    lu.assertEquals(reason(r), "insufficient_funds")
+    lu.assertEquals(s.society.money, 700000)
+    -- Serverens økonomi svarer ikke: intet bogføres, og Fleet skifter ikke til intern økonomi.
+    s.society.down = true
+    local before = #s.db.fleet.transactions
+    r = rpc(s, 6, "economy:transfer", { from = "station:vestby", to = "district:vestby", amount = 1000, text = "" })
+    lu.assertEquals(reason(r), "economy_unavailable")
+    lu.assertEquals(#s.db.fleet.transactions, before)
+    v = view(s, 3)
+    lu.assertFalse(accountIn(v, "district:vestby").online)
+    lu.assertEquals(accountIn(v, "district:vestby").source, "esx")
+    -- Stationens penge i Fleet kan stadig flyttes mellem interne konti (ingen her), og intet er tabt.
+    lu.assertEquals(accountIn(v, "station:vestby").balance, 200000)
+end
+
+function TestFleetEconomy.testUnknownResultIsNeverRetriedAndIsReconciled()
+    local s = ecoWorld('return { Economy = { Source = "esx", StationBudgets = true } }\n', 500000)
+    admin(s, 3)
+    view(s, 3)
+    s.society.glitch = true
+    local r = rpc(s, 6, "economy:transfer", { from = "district:vestby", to = "station:vestby", amount = 100000,
+        text = "" })
+    lu.assertEquals(reason(r), "economy_unknown")
+    lu.assertEquals(s.society.money, 399999, "kun ét forsøg")
+    local v = view(s, 3)
+    lu.assertEquals(#v.open, 1)
+    lu.assertEquals(v.open[1].amount, 100000)
+    lu.assertEquals(accountIn(v, "station:vestby").balance, 0, "intet bogført")
+    lu.assertTrue(accountIn(v, "district:vestby").waiting)
+    lu.assertEquals(accountIn(v, "district:vestby").balance, 500000, "ingen ekstern ændring under afstemning")
+    s.society.glitch = false
+    r = rpc(s, 6, "economy:transfer", { from = "district:vestby", to = "station:vestby", amount = 1, text = "" })
+    lu.assertEquals(reason(r), "awaiting_reconciliation")
+    -- Ventende betalinger overlever en genstart som ukendte.
+    Mock.stop(s, RES)
+    boot(s)
+    v = view(s, 3)
+    lu.assertEquals(#v.open, 1)
+    lu.assertEquals(v.open[1].state, "unknown")
+    -- Ledelsen må ikke afstemme.
+    lu.assertEquals(rpc(s, 6, "economy:reconcile", { payment = v.open[1].id, outcome = "done", note = "x" }).err.code,
+        "forbidden")
+    r = rpc(s, 3, "economy:reconcile", { payment = v.open[1].id, outcome = "done", note = "Set i chefmenuen" })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    v = r.data.economy
+    lu.assertEquals(#v.open, 0)
+    lu.assertEquals(accountIn(v, "station:vestby").balance, 100000)
+    lu.assertEquals(accountIn(v, "district:vestby").balance, 399999, "resten bogføres som ekstern ændring")
+    lu.assertEquals(txTypes(s, "district:vestby"), { "opening:500000", "alloc_out:-100000", "external:-1" })
+    lu.assertEquals(s.db.fleet.payments[v.open[1] and v.open[1].id or next(s.db.fleet.payments)].state, "done")
+end
+
+function TestFleetEconomy.testDeclinedOrFailedReconciliationBooksNothing()
+    local s = ecoWorld('return { Economy = { Source = "esx", StationBudgets = true } }\n', 300000)
+    admin(s, 3)
+    view(s, 3)
+    s.society.glitch = true
+    rpc(s, 6, "economy:transfer", { from = "district:vestby", to = "station:vestby", amount = 1000, text = "" })
+    s.society.glitch = false
+    local v = view(s, 3)
+    local r = rpc(s, 3, "economy:reconcile", { payment = v.open[1].id, outcome = "failed", note = "Ikke trukket" })
+    lu.assertTrue(r.ok)
+    lu.assertEquals(accountIn(r.data.economy, "station:vestby").balance, 0)
+    -- Den rigtige saldo i serverens økonomi bogføres som ekstern ændring.
+    lu.assertEquals(accountIn(r.data.economy, "district:vestby").balance, 298999)
+end
+
+function TestFleetEconomy.testSettingsFromThePortal()
+    local s = ecoWorld(nil, 250000)
+    admin(s, 3)
+    lu.assertEquals(rpc(s, 6, "economy:settings", { enabled = true, stationBudgets = true, districts = {} }).err.code,
+        "forbidden")
+    local r = rpc(s, 3, "economy:settings", { enabled = true, stationBudgets = true, districts = {} })
+    lu.assertTrue(r.ok)
+    lu.assertNotNil(accountIn(r.data.economy, "station:vestby"))
+    rpc(s, 3, "economy:adjust", { account = "district:vestby", amount = 100, text = "Test" })
+    -- Fleet → serverens økonomi kræver en intern saldo på 0.
+    r = rpc(s, 3, "economy:settings", { enabled = true, stationBudgets = true,
+        districts = { { id = "vestby", source = "esx", society = "society_police" } } })
+    lu.assertEquals(reason(r), "balance_not_zero")
+    rpc(s, 3, "economy:transfer", { from = "district:vestby", to = "station:vestby", amount = 100, text = "" })
+    -- Stationsbudgetter kan ikke slås fra, mens stationerne har penge.
+    r = rpc(s, 3, "economy:settings", { enabled = true, stationBudgets = false, districts = {} })
+    lu.assertEquals(reason(r), "stations_have_money")
+    Mock.run(s, 4000) -- rate limit: tre gemninger ad gangen
+    r = rpc(s, 3, "economy:settings", { enabled = true, stationBudgets = true,
+        districts = { { id = "vestby", source = "esx", society = "society_police" } } })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    local d = accountIn(r.data.economy, "district:vestby")
+    lu.assertEquals({ d.source, d.balance }, { "esx", 250000 })
+    lu.assertEquals(txTypes(s, "district:vestby"), { "deposit:100", "alloc_out:-100", "source:250000" })
+    -- Ugyldigt society-navn.
+    Mock.run(s, 4000)
+    r = rpc(s, 3, "economy:settings", { enabled = true, stationBudgets = true,
+        districts = { { id = "vestby", source = "esx", society = "x; DROP" } } })
+    lu.assertEquals(reason(r), "society")
+    -- Indstillingerne gælder efter genstart.
+    Mock.stop(s, RES)
+    boot(s)
+    local v = view(s, 3)
+    lu.assertTrue(v.stationBudgets)
+    lu.assertEquals(accountIn(v, "district:vestby").source, "esx")
+    -- Økonomien slået fra: intet kan flyttes.
+    Mock.run(s, 4000)
+    rpc(s, 3, "economy:settings", { enabled = false, stationBudgets = true,
+        districts = { { id = "vestby", source = "esx", society = "society_police" } } })
+    r = rpc(s, 3, "economy:transfer", { from = "station:vestby", to = "district:vestby", amount = 1, text = "" })
+    lu.assertEquals(reason(r), "economy_off")
+end
+
+function TestFleetEconomy.testReservationsPayerAndFundingForF7()
+    local s = ecoWorld(STATIONS)
+    local e = eco(s)
+    local actor = { type = "player", charId = "char1:ccc", name = "Kim Lund" }
+    lu.assertEquals(e.payerFor("vestby"), "station:vestby")
+    lu.assertTrue(e.adjust(actor, { account = "station:vestby", amount = 300000, text = "Budget" }).ok)
+    local res = e.reserve(actor, { account = "station:vestby", amount = 250000, kind = "purchase", text = "Ny bil" })
+    lu.assertTrue(res.ok)
+    local a = e.account("station:vestby")
+    lu.assertEquals({ a.balance, a.reserved, e.disposable(a) }, { 300000, 250000, 50000 })
+    lu.assertEquals(reason(e.reserve(actor, { account = "station:vestby", amount = 60000 })), "insufficient_funds")
+    -- Betaling af reservationen: den faktiske pris, og kontoen gemmes på køretøjet.
+    local Repo = s.env[RES].SxModules.require("server.modules.registry.repo")
+    local uid = "01HFXTVEHICLE0000000000001"
+    s.db.fleet.register[uid] = { vehicle_uid = uid }
+    local repo = Repo.new({ db = s.env[RES].SxModules.require("server.modules.garage.init").current.app.db,
+        encode = Mock.encode, decode = Mock.decode })
+    local paid = e.capture(actor, res.data.payment, { amount = 240000, extra = {
+        repo.setFundingStatement(uid, "station:vestby", 1) } })
+    lu.assertTrue(paid.ok, tostring(reason(paid)))
+    lu.assertEquals({ a.balance, a.reserved }, { 60000, 0 })
+    lu.assertEquals(s.db.fleet.register[uid].funding_account, "station:vestby")
+    -- Salget indtægtsføres på kontoen, der betalte.
+    lu.assertTrue(e.income(actor, { account = "station:vestby", amount = 90000, type = "sale" }).ok)
+    lu.assertEquals(a.balance, 150000)
+    -- En reservation kan frigives.
+    local r2 = e.reserve(actor, { account = "station:vestby", amount = 1000 })
+    lu.assertTrue(e.release(actor, r2.data.payment, "Annulleret").ok)
+    lu.assertEquals(a.reserved, 0)
+    -- Uden stationsbudgetter betaler kredsen.
+    lu.assertEquals(eco(ecoWorld()).payerFor("vestby"), "district:vestby")
+end
+
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,
     TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient,
     TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue, TestFleetCreator = TestFleetCreator,
     TestFleetCondition = TestFleetCondition, TestFleetWorkshop = TestFleetWorkshop,
-    TestFleetEquipment = TestFleetEquipment }
+    TestFleetEquipment = TestFleetEquipment, TestFleetEconomy = TestFleetEconomy }

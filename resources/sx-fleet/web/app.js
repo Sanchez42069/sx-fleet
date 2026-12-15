@@ -5,6 +5,7 @@ import { createI18n } from "./shared/core/i18n.js";
 import { esc, patchHTML } from "./shared/core/dom.js";
 import { createCabinet } from "./cabinet.js";
 import { createCreator } from "./creator.js";
+import { createEconomy } from "./economy.js";
 
 const resource = typeof GetParentResourceName === "function" ? GetParentResourceName() : "sx-fleet";
 const bus = createBus({ resource, target: window });
@@ -22,12 +23,15 @@ const IC = {
     '<path d="M14.7 6.3a4 4 0 00-5.4 5.4L3.5 17.5l3 3 5.8-5.8a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/>',
+  economy: '<rect x="3.5" y="6" width="17" height="13" rx="2"/><path d="M3.5 10h17M15.5 14.5h2"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
   materiel: '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/><path d="M12 12v8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   left: '<path d="M15 6l-6 6 6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const ic = (k) => `<svg class="i" viewBox="0 0 24 24">${IC[k]}</svg>`;
+const eco = createEconomy({ bus, t, esc, $, ic, rerender: () => render() });
 // Neutralt mærke fra S14. Ingen myndighedslogoer.
 const NEUTRAL =
   '<svg viewBox="0 0 46 52" aria-hidden="true"><rect x="3" y="5" width="40" height="40" rx="10" fill="#14284b"/><path d="M13 20h20M13 26h14M13 32h20" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -76,6 +80,7 @@ function render() {
   const pages = ["overview"]
     .concat(view ? ["vehicles"] : [])
     .concat(view && state.equipment ? ["materiel"] : [])
+    .concat(state.actions["economy.view"] === true ? ["economy"] : [])
     .concat(["workshop", "settings"]);
   patchHTML(
     $("nav"),
@@ -98,6 +103,14 @@ function render() {
   patchHTML($("close"), `${ic("close")}<span>${esc(t("nui.portal.close"))}</span>`);
   $("pT").textContent = t(`nui.nav.${state.page}`);
   $("pS").textContent = state.org.name || t("nui.portal.title");
+  if (state.page === "economy") {
+    const h = eco.head();
+    if (h) {
+      $("pT").textContent = h.title;
+      $("pS").textContent = h.sub;
+    } else $("pS").textContent = t("nui.eco.sub");
+    return patchHTML($("pB"), eco.page());
+  }
   if (state.page === "vehicles") return patchHTML($("pB"), pgVehicles());
   if (state.page === "materiel") return patchHTML($("pB"), pgMateriel());
   const rows = Object.keys(state.actions)
@@ -109,9 +122,7 @@ function render() {
     .join("");
   patchHTML(
     $("pB"),
-    `<section class="card"><div class="chead"><h2>${esc(t("nui.portal.foundation"))}</h2></div>` +
-      `<p style="padding:0 24px 18px;margin:0;color:var(--mut)">${esc(t("nui.portal.foundation_text"))}</p></section>` +
-      `<section class="card"><div class="chead"><h2>${esc(t("nui.portal.access"))}</h2></div>` +
+    `<section class="card"><div class="chead"><h2>${esc(t("nui.portal.access"))}</h2></div>` +
       `<div class="scroll"><table><tbody>${rows}</tbody></table></div></section>`,
   );
 }
@@ -492,6 +503,7 @@ bus
     state.catalog = null;
     state.veh = null;
     state.cm = null;
+    eco.reset();
     render();
     $("frame").hidden = false;
   })
@@ -510,6 +522,7 @@ bus
   });
 
 document.addEventListener("click", (e) => {
+  if (state.page === "economy" && !$("frame").hidden && eco.onClick(e)) return;
   const row =
     typeof e.target?.closest === "function" ? e.target.closest("tr[data-veh],tr[data-cm]") : null;
   if (row) {
@@ -542,6 +555,7 @@ document.addEventListener("click", (e) => {
     state.veh = null;
     state.cm = null;
     if (el.dataset.page === "vehicles") state.vehicles = null; // frisk liste ved hvert besøg
+    if (el.dataset.page === "economy") eco.reset();
     render();
   } else if (el.dataset.theme) {
     state.theme = el.dataset.theme;
@@ -551,7 +565,11 @@ document.addEventListener("click", (e) => {
     close();
   }
 });
+document.addEventListener("input", (e) => {
+  if (state.page === "economy") eco.onInput(e);
+});
 document.addEventListener("keydown", (e) => {
+  if (state.page === "economy" && !$("frame").hidden && eco.onKey(e)) return;
   if (e.key === "Escape" && !$("frame").hidden) close();
   if (e.key === "Escape" && !$("vframe").hidden) {
     $("vframe").hidden = true;

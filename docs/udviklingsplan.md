@@ -3,7 +3,7 @@
 Godkendt 14. december 2026 sammen med produktspecifikation v1.0 og den tekniske arkitektur. De låste originaler
 ligger i `reference/specifikation-v1.0/`. Denne fil er arbejdsudgaven: status opdateres her, aldrig i `reference/`.
 
-## Revideret plan (14. december 2026, ADR-0010)
+## Revideret plan (14. december 2026, ADR-0010, ændret ved ADR-0012)
 
 SX Fleet er først og fremmest et flådestyringssystem. Kerneloopet og Garage Creator kommer først, derefter
 administrationsportalen og så indkøb og økonomi. Sekundære funktioner er sat på pause. Multiplayer-tests blokerer
@@ -14,22 +14,16 @@ ikke udviklingen (samles i `docs/fxserver-test/aabne.md`).
 | Fase | Indhold | Status |
 | --- | --- | --- |
 | F0–F5 | Fundament, register, garagemotor, nøgler og lås, stand, værksted, udstyr (valgfrit) | Færdig |
-| F5b Nøgleskab og automatisk aflevering | Nøgleskab (S15), parkeringsfelter som roterede rektangler med kontrol af hele grundfladen, retning (forlæns og baglæns), etage, ledig og kompatibel plads, "Ret parkeringen", faktisk position gemmes, nøglen afleveres i skabet | Pull request #7. Parkeringsfelterne (ADR-0011) tilføjes, før den merges |
-| F5c Garage Creator | Visuel editor i spillet: stationer, felter, rækker, kopiering, nummerering, nøgleskabe, computere, værksteds- og bjærgningspunkter, test før gemning, fortryd, JSON. Gemmes uden genstart | Prototype til godkendelse |
+| F5b Nøgleskab og automatisk aflevering | Nøgleskab (S15), parkeringsfelter som roterede rektangler med kontrol af hele grundfladen, retning (forlæns og baglæns), etage, ledig og kompatibel plads, "Ret parkeringen", faktisk position gemmes, nøglen afleveres i skabet | Færdig (PR #7) |
+| F5c Garage Creator | Visuel editor i spillet: stationer, felter, rækker, kopiering, nummerering, nøgleskabe, computere, værksteds- og bjærgningspunkter, test før gemning, fortryd, JSON. Gemmes uden genstart | Færdig (PR #8, godkendt 15. december 2026) |
 | F5d Første brugbare version | Kerneloopet gennemtestet på testserveren med én spiller, fejlbeskeder, robusthed, installationsvejledning. Udgives som første brugbare version | Efter F5c |
 
-### Prioritet 2 – administrationsportal
+### Prioritet 2 – administrationsportal, økonomi og indkøb (ADR-0012, 15. december 2026)
 
 | Fase | Indhold |
 | --- | --- |
-| F6 Administrationsportal | Professionel portal: overblik, flåde og køretøjsregister, stationer, historik, indkøb og økonomi (skærme klar til P3). Designet gennemgås og godkendes side for side, før det implementeres |
-
-### Prioritet 3 – indkøb og økonomi
-
-| Fase | Indhold |
-| --- | --- |
-| F7 Økonomi | Budgetter, konti, økonomisk historik, ESX society-konti, afstemning af ukendte betalinger |
-| F8 Indkøb og flådeudvikling | Køb af køretøjer, levering på en ledig plads, tilfældige nummerplader (AB12345, `docs/noter.md`), fordeling mellem stationer, salg og udfasning, administration af køretøjskataloget |
+| F6 Økonomi | Budgetter, konti på kreds- og stationsniveau, tildeling og overførsel, ESX society-konti, transaktionshistorik, økonomisiden i portalen, fundament for køb og salg. Prototype til gennemgang først |
+| F7 Køb og salg af køretøjer | Køb af køretøjer, levering på en ledig plads, tilfældige nummerplader (AB12345, `docs/noter.md`), fordeling mellem stationer, salg og udfasning, administration af køretøjskataloget |
 
 ### Vurderes senere (ikke planlagt)
 
@@ -48,7 +42,8 @@ garagemodel (F1b). De tages kun op, når de skaber værdi.
 | F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer). Videre udvikling på pause |
 | F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard). Videre udvikling på pause |
 | F5b Nøgleskab og automatisk aflevering | Færdig (PR #7, kontrolleret på FXServer med én spiller) |
-| F5c Garage Creator | Pull request #8 (`feature/f5c-garage-creator`) |
+| F5c Garage Creator | Færdig (PR #8, godkendt 15. december 2026) |
+| F6 Økonomi | Pull request (`feature/f6-oekonomi`). Funktionen godkendt, brugerfladen vurderes særskilt |
 
 ## Oprindelig plan (historik)
 
