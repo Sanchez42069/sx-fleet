@@ -17,7 +17,9 @@ local Result = require("packages.bridge.core.server.result")
 local Patrols = require("server.modules.issue.patrols")
 local Parking = require("server.modules.parking")
 
--- Grundflade, når ejeren endnu ikke har sendt modellens mål (meter).
+-- Grundflade kun til nødstilfælde: når ingen bil af modellen endnu er målt af en spiller (meter). Normalt
+-- sender ejeren modellens faktiske mål ved første måling, så motorcykler, varevogne og store biler vurderes
+-- efter deres egen størrelse.
 local DEFAULT_SIZE = { w = 2.0, l = 5.0 }
 
 local Issue = {}
@@ -441,7 +443,7 @@ function Issue.new(app, g)
     ---Det felt, bilen er parkeret korrekt i (ADR-0011). Returnerer (station, plads, reserveret af) eller
     ---(nil, årsag), hvor årsagen er sat, når bilen står i et felt uden at være parkeret korrekt.
     local function fieldAt(rt, x, y, z)
-        local size = rt.size or DEFAULT_SIZE
+        local size = rt.size or engine.sizes[rt.row.model] or DEFAULT_SIZE
         local car = { x = x, y = y, z = z, h = heading(rt.entity), w = size.w, l = size.l }
         local reason
         for id, st in pairs(g.stations.all()) do

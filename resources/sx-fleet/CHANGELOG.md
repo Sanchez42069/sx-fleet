@@ -10,6 +10,8 @@
   værkstedsområdet er indlevering.
 - Ved bilen: kun "Meld fejl" (Kan køre / Kan ikke køre). Værkstedshandlinger på target i værkstedsområdet.
   "Bjærg til værksted" på bilen ude i byen.
+- Parkeringskontrollen bruger hver models faktiske mål (målt i spillet og gemt pr. model). `/fleetpos` i en bil
+  giver en pladslinje med feltets midte på jorden, retning og størrelse.
 - Portalen: tilbagekald en glemt nøgle (`issue.revoke`).
 - Migration 0007: `car_state`, `cab_station`, `cab_hook`.
 

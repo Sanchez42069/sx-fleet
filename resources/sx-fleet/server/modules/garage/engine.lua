@@ -112,7 +112,8 @@ end
 ---  send: fun(src, name, payload), resource: string, newToken: fun(): string, categories: table }
 function Engine.new(o)
     local n, garage = o.n, o.garage
-    local e = { vehicles = {} }
+    -- sizes: modellens grundflade { w, l } i meter, målt af ejeren (parkeringskontrollen, F5b).
+    local e = { vehicles = {}, sizes = {} }
     local byEntity, byToken, pendingDeletes, queue = {}, {}, {}, {}
     local stats = { spawned = 0, removed = 0, losses = 0, postponed = 0, failures = 0 }
     local absentSince = {}
@@ -549,7 +550,12 @@ function Engine.new(o)
         if not rt or not rt.applied then return false end
         local clean = Engine.validSample(sample)
         if not clean then return false end
-        rt.size = Engine.validSize(size) or rt.size
+        -- Modellens faktiske mål gemmes pr. model, så alle biler af samme model bruger dem.
+        local measured = Engine.validSize(size)
+        if measured then
+            rt.size = measured
+            e.sizes[rt.row.model] = measured
+        end
         rt.sample = clean
         rt.sampleAt = o.clock()
         -- Fysisk tilstand: kun fra ejerens målinger. Ødelagt kræver to målinger i træk.
