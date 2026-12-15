@@ -177,6 +177,8 @@ fields.Models = { type = "map", of = modelProfile, default = {
 fields.UI = { type = "table", default = {}, fields = {
     Command = { type = "string", min = 1, max = 32, default = "fleet" },
     Key = { type = "string", min = 0, max = 16, default = "" },
+    -- Egen nøglelyd i nøgleskabet (F5c): fx "config/sounds/keys.mp3". Tom = den indbyggede lyd.
+    KeySound = { type = "string", min = 0, max = 64, default = "" },
 } }
 
 -- Ekstern logning (fx Discord-webhook) er valgfri og slået fra som standard. Bygges i en senere fase.

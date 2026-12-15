@@ -51,7 +51,7 @@
     ]
   },
   "uiPage": "web/index.html",
-  "clientFiles": ["web/**", "config/config.lua", "locales/*.json"],
+  "clientFiles": ["web/**", "config/config.lua", "locales/*.json", "config/sounds/*"],
   "locales": {
     "dir": "locales",
     "reference": "da"

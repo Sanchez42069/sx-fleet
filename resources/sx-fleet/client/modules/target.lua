@@ -16,6 +16,7 @@ function Target.start(app)
     local distance = tonumber(type(raw.Target) == "table" and raw.Target.Distance) or 3.0
     local keys = type(raw.Keys) == "table" and raw.Keys or {}
     local lockDistance = tonumber(keys.LockDistance) or 5.0
+    local keySound = type(raw.UI) == "table" and type(raw.UI.KeySound) == "string" and raw.UI.KeySound or ""
     local pending, info = {}, { equipment = false, workshops = {}, cabinets = {}, can = {} }
     local open = nil -- "cabinet" eller "vehicle"
     local current -- netId for bilens panel
@@ -142,7 +143,7 @@ function Target.start(app)
         if open then return end
         request("cabinet:open", {}, function(reply)
             if not reply.ok then return notify(errorText(reply), "error") end
-            show("cabinet", "cab:open", { cabinet = withLabels(reply.data.cabinet) })
+            show("cabinet", "cab:open", { cabinet = withLabels(reply.data.cabinet), sound = keySound })
         end)
     end
 
