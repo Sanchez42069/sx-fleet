@@ -264,7 +264,7 @@ function Engine.new(o)
         local c = sp.coords
         -- Et parkeringsfelt ligger på jorden: bilen skabes lidt over det og lander selv (en gemt position er
         -- bilens egen og bruges uændret).
-        local lift = sp.id and 0.6 or 0
+        local lift = rawget(sp, "id") ~= nil and 0.6 or 0
         local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z + lift,
             (c.h or 0) + 0.0)
         if not entity or entity == 0 or not n.DoesEntityExist(entity) then
