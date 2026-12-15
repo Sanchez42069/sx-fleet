@@ -69,3 +69,16 @@
 | foxtrot | Foxtrot (fbi2) | Helikopter, Foxtrot | Luftstøtte |
 
 Kunden kan ændre alle navne, koder, modeller, afdelinger og regler i config.
+
+## Implementering (F7, 15. december 2026)
+
+- Indkøbsstedet er den modtagende station. Stationens `district` matches mod `Districts` (nøgle, navn eller
+  nummer).
+- Standardprofilen i `Models` har nu Bifrost som "kan monteres" i stedet for fastmonteret, så kategoriens regel
+  afgør, om Bifrost monteres ved køb. Eksisterende køretøjer er uændrede (udstyret blev kopieret ved oprettelsen).
+- Modeller får `label`, `price` og `image` i `Models`. En model med kun disse felter bruger standardprofilens udstyr.
+- Køb reserverer beløbet sammen med ordren. Ved levering betales reservationen, og køretøjet registreres i samme
+  transaktion. Uden ledig plads eller krog venter ordren. Betaling med ukendt udfald afstemmes i Økonomi, før
+  ordren leveres. Annullering frigiver reservationen og bruger intet vognnummer.
+- Nummerplader følger noten fra 14. december 2026 (AB12345, tilfældige, unikke, aldrig genbrugt).
+- Salg og flytning sker fra stamkortet. Udfasning uden salg er en salgspris på 0 kr.

@@ -16,7 +16,7 @@ end
 function FleetDb.attach(fake, SQL)
     local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {},
         tows = {}, equipment = {}, kit = {}, setups = {}, accounts = {}, transactions = {}, payments = {},
-        settings = {} }
+        settings = {}, orders = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -29,6 +29,9 @@ function FleetDb.attach(fake, SQL)
             if uid ~= r.vehicle_uid then
                 if o.vin == r.vin then error("Duplicate entry for key 'uq_register_vin'", 0) end
                 if o.unit == r.unit then error("Duplicate entry for key 'uq_register_unit'", 0) end
+                if r.radio_id and o.radio_id == r.radio_id then
+                    error("Duplicate entry for key 'uq_register_radio'", 0)
+                end
                 local h = homeKey(r)
                 if h and homeKey(o) == h then error("Duplicate entry for key 'uq_register_home'", 0) end
             end
@@ -119,6 +122,10 @@ function FleetDb.attach(fake, SQL)
             x.state, x.resolved_by, x.resolved_name, x.resolved_at, x.resolution = p[1], p[2], p[3], p[4], p[5]
             return 1
         end,
+        paymentGet = function(p)
+            local x = data.payments[p[1]]
+            return x and { { state = x.state } } or {}
+        end,
         paymentPending = function(p)
             local x = data.payments[p[2]]
             if not x or x.state ~= "reserved" then return 0 end
@@ -142,6 +149,91 @@ function FleetDb.attach(fake, SQL)
             local v = data.settings[p[1]]
             data.settings[p[1]] = { data = p[2], version = v and v.version + 1 or 1, updated_by = p[3],
                 updated_at = p[4] }
+            return 1
+        end,
+        plateEver = function(p)
+            local n = 0
+            for _, r in pairs(data.register) do
+                if r.plate == p[1] then n = n + 1 end
+            end
+            return { { n = n } }
+        end,
+        setRadio = function(p)
+            local r = data.register[p[3]]
+            if not r then return 0 end
+            local before = r.radio_id
+            r.radio_id, r.updated_at = p[1], p[2]
+            local ok, err = pcall(unique, r)
+            if not ok then
+                r.radio_id = before
+                error(err, 0)
+            end
+            return 1
+        end,
+        withoutRadio = function()
+            local list = {}
+            for _, r in pairs(data.register) do
+                if r.radio_id == nil then
+                    list[#list + 1] = { vehicle_uid = r.vehicle_uid, created_at = r.created_at }
+                end
+            end
+            table.sort(list, function(a, b)
+                if a.created_at ~= b.created_at then return a.created_at < b.created_at end
+                return a.vehicle_uid < b.vehicle_uid
+            end)
+            return list
+        end,
+        archive = function(p)
+            local r = data.register[p[3]]
+            if not r or r.archived_at ~= nil then return 0 end
+            r.archived_at, r.cab_station, r.cab_hook, r.updated_at = p[1], nil, nil, p[2]
+            return 1
+        end,
+        unitSeries = function()
+            local out = {}
+            for k, v in pairs(data.series) do
+                if k:sub(1, 5) == "unit:" then out[#out + 1] = { series_key = k, next_value = v.next_value } end
+            end
+            return out
+        end,
+        ordersRecent = function(p)
+            local out = {}
+            for _, o in pairs(data.orders) do
+                if o.state == "preparing" or o.state == "waiting" or o.order_no > p[1] then out[#out + 1] = copy(o) end
+            end
+            table.sort(out, function(a, b) return a.order_no > b.order_no end)
+            return out
+        end,
+        deliveredPrices = function()
+            local out = {}
+            for _, o in pairs(data.orders) do
+                if o.state == "delivered" then out[#out + 1] = { vehicle_uid = o.vehicle_uid, price = o.price } end
+            end
+            return out
+        end,
+        orderMaxNo = function()
+            local m
+            for _, o in pairs(data.orders) do
+                if not m or o.order_no > m then m = o.order_no end
+            end
+            return { { m = m } }
+        end,
+        orderInsert = function(p)
+            if data.orders[p[1]] then error("Duplicate entry for key 'PRIMARY'", 0) end
+            for _, o in pairs(data.orders) do
+                if o.order_no == p[2] then error("Duplicate entry for key 'uq_orders_no'", 0) end
+            end
+            data.orders[p[1]] = { order_id = p[1], order_no = p[2], state = "preparing", department = p[3],
+                category = p[4], model = p[5], station = p[6], district = p[7], equipment = p[8], price = p[9],
+                account_id = p[10], payment_id = p[11], ordered_by = p[12], ordered_name = p[13], ready_at = p[14],
+                created_at = p[15], updated_at = p[16] }
+            return 1
+        end,
+        orderState = function(p)
+            local o = data.orders[p[6]]
+            if not o or o.state ~= p[7] then return 0 end
+            o.state, o.wait_reason, o.vehicle_uid, o.unit, o.updated_at = p[1], p[2], p[3] or o.vehicle_uid,
+                p[4] or o.unit, p[5]
             return 1
         end,
         setFunding = function(p)

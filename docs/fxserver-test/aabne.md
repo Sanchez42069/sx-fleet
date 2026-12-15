@@ -36,3 +36,8 @@ Opgaven står i `f5c-3.md`: punkter følger væggen under musen, nyt klik flytte
 
 Mindre rettelser og de resterende trin kontrolleret samme dag (`f6-2.md`): OK. Står tilbage til testen med flere
 spillere: Økonomi er skjult for en betjent, og ledelsen kan flytte penge, men ikke justere eller afstemme.
+
+## F7 Køb og salg (multiplayer, senere testrunde)
+
+- En betjent ser ikke Indkøb. En flådeansvarlig ser Indkøb, men kan ikke købe eller sælge.
+- To ledere køber samtidig til samme station med én ledig plads: kun én levering, den anden ordre venter.

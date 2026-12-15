@@ -1,0 +1,266 @@
+/* Indkøbssiden (F7): stil fra S14 og prototypen godkendt 15. december 2026. Lyst og mørkt tema via variablerne. */
+.cnt {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--navybg);
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  margin-left: 4px;
+}
+.steps {
+  display: flex;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.steps button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  border-radius: 999px;
+  padding: 8px 16px 8px 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--mut);
+  cursor: pointer;
+}
+.steps button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.steps .sn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.steps .sn .i {
+  width: 15px;
+  height: 15px;
+}
+.steps li.cur button {
+  border-color: var(--navy);
+  color: var(--ink);
+}
+.steps li.cur .sn {
+  background: var(--navy);
+  color: var(--surf);
+}
+.steps li.done button {
+  color: var(--ink);
+}
+.steps li.done .sn {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.buy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 20px;
+  align-items: start;
+}
+.buymain {
+  display: grid;
+  gap: 20px;
+}
+.sum {
+  position: sticky;
+  top: 0;
+}
+.sumb {
+  padding: 0 24px 22px;
+}
+.sumb .sub {
+  margin: -6px 0 8px;
+  color: var(--mut);
+  font-size: 14px;
+}
+.sumb dl.kv,
+.dgrid dl.kv {
+  padding: 0;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  margin: 6px 0;
+}
+.total b {
+  font-size: 26px;
+}
+.btn.wide {
+  width: 100%;
+  margin-top: 14px;
+}
+.sumb .err {
+  margin-top: 12px;
+}
+.tiles,
+.mgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  padding: 0 24px 24px;
+}
+.tile,
+.mcard {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  border-radius: 14px;
+  padding: 18px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tile:hover,
+.mcard:hover {
+  border-color: var(--navy);
+}
+.tile.on,
+.mcard.on {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 2px var(--navy) inset;
+}
+.tile b,
+.mcard b {
+  font-size: 17px;
+}
+.tile span,
+.tile small,
+.mcard small {
+  color: var(--mut);
+  font-size: 14px;
+}
+.tile small,
+.mcard small {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.mcard {
+  padding: 12px 12px 16px;
+}
+.mcard > b,
+.mcard > span.mprice,
+.mcard > small {
+  padding: 0 6px;
+}
+.mimg {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: var(--surf2);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.mimg img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mprice {
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.chip {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--navybg);
+  color: var(--navy);
+}
+.eqlist {
+  display: grid;
+  padding: 0 24px 18px;
+}
+.eqrow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.eqrow:first-child {
+  border-top: 0;
+}
+.eqk {
+  color: var(--ok);
+  display: grid;
+}
+.eqs {
+  margin-left: auto;
+  color: var(--mut);
+  font-size: 14px;
+}
+.opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  padding: 0 24px 24px;
+}
+.opt {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+}
+.opt.on {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 2px var(--navy) inset;
+}
+.opt input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--brand);
+}
+.opt span {
+  display: grid;
+  gap: 2px;
+}
+.opt small {
+  color: var(--mut);
+}
+.stepnav {
+  display: flex;
+  justify-content: space-between;
+}
+dl.kv.pad {
+  padding: 0 24px 18px;
+}
+tr.off td {
+  color: var(--mut);
+}
+@media (max-width: 1100px) {
+  .buy {
+    grid-template-columns: 1fr;
+  }
+  .sum {
+    position: static;
+  }
+}

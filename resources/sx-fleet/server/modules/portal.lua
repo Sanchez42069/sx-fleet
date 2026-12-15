@@ -5,11 +5,14 @@ local Result = require("packages.bridge.core.server.result")
 local Events = require("shared.events")
 local Garage = require("server.modules.garage.init")
 local Equipment = require("server.modules.equipment.service")
+local EconomyNet = require("server.modules.economy.net")
+local PurchaseNet = require("server.modules.purchase.net")
 
 local Portal = {}
 
 -- Handlinger, hvis afgørelse sendes til portalen (kun visning af menupunkter).
-Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view", "issue.revoke", "economy.view" }
+Portal.VISIBLE = { "portal.open", "admin.status", "admin.settings", "fleet.view", "issue.revoke", "economy.view",
+    "purchase.view", "vehicle.sell", "vehicle.move" }
 
 ---@param app table
 function Portal.start(app)
@@ -40,15 +43,31 @@ function Portal.start(app)
         return g
     end
 
+    local repo = require("server.modules.registry.repo").new({ db = app.db, encode = n.json.encode,
+        decode = n.json.decode })
+
     local function vehicleList(g)
         local cfg, list = app.config, {}
+        -- Monteret udstyr og købspris (F7) til stamkortet.
+        local installed, prices = {}, {}
+        local eq = repo.equipmentAll()
+        for _, x in ipairs(eq.ok and eq.data or {}) do
+            if tonumber(x.installed) == 1 and cfg.Equipment[x.item] then
+                installed[x.vehicle_uid] = installed[x.vehicle_uid] or {}
+                table.insert(installed[x.vehicle_uid], cfg.Equipment[x.item].label)
+            end
+        end
+        for _, l in pairs(installed) do table.sort(l) end
+        local pr = repo.deliveredPrices()
+        for _, x in ipairs(pr.ok and pr.data or {}) do prices[x.vehicle_uid] = tonumber(x.price) end
         for _, rt in pairs(g.engine.vehicles) do
             local r = rt.row
             if r.archived_at == nil then
                 local st = r.station and g.stations.get(r.station)
                 local issue = g.issue.active[r.vehicle_uid]
                 local cat = cfg.Categories[r.category or ""]
-                local item = { unit = r.unit, vin = r.vin, plate = r.plate, model = r.model,
+                local item = { uid = r.vehicle_uid, unit = r.unit, vin = r.vin, plate = r.plate,
+                    model = Equipment.label(cfg, r.model), stationId = r.station, radio = r.radio_id,
                     category = cat and cat.label or r.category, station = st and st.label or r.station,
                     space = r.space, place = r.car_state or "space", status = g.issue.statusOf(rt, nil),
                     holder = issue and issue.holder_name, physical = r.physical,
@@ -57,6 +76,13 @@ function Portal.start(app)
                 if g.equipment then
                     for k, v in pairs(g.equipment.view(rt)) do item[k] = v end
                 end
+                local pur = PurchaseNet.current
+                local d = pur and r.station and pur.districtOf(r.station)
+                item.district = d and d.label or nil
+                local acc = EconomyNet.current and r.funding_account and EconomyNet.current.account(r.funding_account)
+                item.funding = acc and acc.label or nil
+                item.installed = installed[r.vehicle_uid]
+                item.price = prices[r.vehicle_uid]
                 list[#list + 1] = item
             end
         end

@@ -187,6 +187,23 @@ administrator). Portalens valg gælder frem for `config/config.lua`.
   "Afventer afstemning", til en administrator har kontrolleret society-kontoen og valgt "Pengene blev flyttet" eller
   "Pengene blev ikke flyttet".
 
+## Køb og salg (F7)
+
+Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og administrator køber og sælger.
+
+- **Politikredse:** `Districts` har alle 12 kredse. En station hører til den kreds, hvis nøgle, navn eller nummer
+  står i stationens `district` (garage.lua eller Garage Creator), fx `district = "Københavns Politi"`. En station
+  uden kreds kan ikke modtage køb. Brug egne nøgler, hvis stationerne har andre kredsnavne, fx
+  `Districts = { vestby = { number = "11", label = "Københavns Politi" } }` (så gælder kun de kredse, du skriver).
+- **Afdelinger og kategorier:** `Departments` (filtre) og `Categories` (bogstavkode i `series`, modeller og
+  udstyrsregler i `equipment`).
+- **Modeller:** `Models.<spawnnavn> = { label = "Navn", price = 425000, image = "config/images/navn.png" }`. Læg
+  billedet i `config/images/` (png, jpg eller webp). Mappen bevares ved opdatering.
+- **Vognnumre:** `Numbering.Format` (standard `{series} {district} {n}`). Med `PerDistrict = true` skal formatet
+  indeholde `{district}`. Et ugyldigt format blokerer kun nye køb.
+- **Levering:** `Purchase.DeliveryMinutes` (0 = straks). Køretøjet registreres og får en ledig, kompatibel plads og
+  en krog i nøgleskabet. Helikoptere kræver en plads med `categories = { "foxtrot" }`.
+
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.

@@ -691,6 +691,13 @@ function Engine.new(o)
         return removeNow(rt, reason)
     end
 
+    ---Fjerner et arkiveret køretøj (solgt eller udfaset, F7) fra motoren. Enheden fjernes først, standen gemmes.
+    function e.forget(rt)
+        if rt.entity and not removeNow(rt, "archived") then return false end
+        e.vehicles[rt.row.vehicle_uid] = nil
+        return true
+    end
+
     function e.setLocked(rt, locked)
         if not rt.entity then return false end
         n.SetVehicleDoorsLocked(rt.entity, locked and 2 or 1)

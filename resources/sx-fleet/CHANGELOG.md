@@ -1,5 +1,34 @@
 # Ændringslog – sx-fleet
 
+## 0.10.0 (pre-alpha) – F7 Køb og salg
+
+- Indkøbssiden i portalen efter prototypen godkendt 15. december 2026: fire trin (afdeling, køretøj, udstyr,
+  levering) med købsoversigten til højre (pris, ekstraudstyr, betalende konto, politikreds, vejledende
+  vognnummer og disponibelt efter købet), bestillinger og opsætning. Lyst og mørkt tema.
+- Køretøjskort med billede: `Models.<model>.image` ("config/images/<fil>" eller https). Uden billede vises et
+  neutralt standardbillede (bil, motorcykel eller helikopter). Modellens navn (`label`) og pris (`price`) står i
+  `Models`. Spawnnavnet vises ikke.
+- Afdelinger (`Departments`) er filtre for kategorier og modeller. Kategoriernes udstyrsregler
+  (`Categories.<id>.equipment`: standard, option eller none) og modellens kompatibilitet (fastmonteret, kan
+  monteres, ingen) valideres på serveren. ANPG: kun tilvalg for uniformerede færdselsvogne i standardopsætningen.
+- Politikredse (`Districts`, alle 12): stationens politikreds bestemmer kredsnummeret.
+- Vognnumre `{series} {district} {n}` (fx Bravo 11 01) med én tæller pr. bogstavkode og kreds (`Numbering`).
+  Kategorier med samme bogstavkode deler tæller. Eksisterende vognnumre ændres ikke. Et ugyldigt format blokerer
+  kun nye køb (fejl i portalen og konsollen).
+- Køb: beløbet reserveres (F6), og køretøjet leveres efter `Purchase.DeliveryMinutes` (0 = straks): betaling,
+  registrering (vognnummer, plade, Radio ID, udstyr), ledig kompatibel plads og krog i nøgleskabet i én
+  transaktion. Uden ledig plads eller krog venter ordren. Helikoptere kræver en plads til kategorien.
+- Salg og flytning fra stamkortet: salget bogføres på kontoen, der finansierede køretøjet, nøglen fjernes, og
+  historikken bevares. Flytning giver en ledig plads og krog på den nye station. Vognnummeret ændres ikke.
+- Radio ID (`Purchase.RadioFirst`–`RadioLast`): unikt og adskilt fra vognnummeret. Eksisterende køretøjer får et
+  ved første start.
+- Nummerplader er som standard tilfældige danske plader (AB12345), unikke og aldrig genbrugt
+  (`Register.PlateFormat = "random"`, `PlateBlocked`).
+- Kategorier (ADR-0014): Foxtrot er helikopter, ny "Uniformeret færdselsvogn" (Bravo), "Almen" hedder
+  "Uniformeret patruljevogn", "Civil" hedder "Civil færdselsvogn". Bifrost monteres efter kategoriens regel.
+- Rettigheder: `purchase.view`, `purchase.buy`, `vehicle.sell` og `vehicle.move`.
+- Migration 0011: `sx_fleet_orders` og `sx_fleet_register.radio_id`.
+
 ## 0.9.0 (pre-alpha) – F6 Økonomi
 
 - Økonomisiden i portalen (Oversigt, Konti, Transaktioner, Indstillinger) efter prototypen godkendt

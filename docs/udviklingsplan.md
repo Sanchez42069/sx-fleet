@@ -44,7 +44,7 @@ garagemodel (F1b). De tages kun op, når de skaber værdi.
 | F5b Nøgleskab og automatisk aflevering | Færdig (PR #7, kontrolleret på FXServer med én spiller) |
 | F5c Garage Creator | Færdig (PR #8, godkendt 15. december 2026) |
 | F6 Økonomi | Færdig (PR #9, kontrolleret på FXServer med én spiller 15. december 2026) |
-| F7 Køb og salg | Prototype af indkøbet til gennemgang (`feature/f7-koeb-salg`) |
+| F7 Køb og salg | Pull request (`feature/f7-koeb-salg`). Prototypen godkendt 15. december 2026 |
 
 ## Oprindelig plan (historik)
 

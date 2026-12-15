@@ -36,7 +36,7 @@ return {
     Stations = {
         vestby = {
             label = "Vestby Station",
-            district = "Vestby",
+            district = "Københavns Politi",
             cabinet = { x = 441.8, y = -1013.4, z = 28.6, hooks = 20 },
             workshops = {
                 { id = "hal", x = 462.6, y = -1014.5, z = 28.1, radius = 6.0 },

@@ -35,23 +35,38 @@ end
 function Equipment.profile(cfg, model)
     local models = cfg.Models or {}
     local want = type(model) == "string" and model:lower() or ""
+    local base = models.default or { equipment = {}, kit = {} }
     for name, p in pairs(models) do
-        if name:lower() == want then return p end
+        if name:lower() == want then
+            -- En model med kun navn, pris og billede (F7) bruger standardprofilens udstyr og materiel.
+            return { label = p.label, price = p.price, image = p.image,
+                equipment = next(p.equipment or {}) and p.equipment or base.equipment,
+                kit = next(p.kit or {}) and p.kit or base.kit }
+        end
     end
-    return models.default or { equipment = {}, kit = {} }
+    return base
+end
+
+---Modellens navn i brugerfladen (F7): label fra Models, ellers spawnnavnet.
+function Equipment.label(cfg, model)
+    local p = Equipment.profile(cfg, model)
+    return (p.label and p.label ~= "") and p.label or tostring(model)
 end
 
 ---Kopierer modellens profil til køretøjet. Returnerer (sætninger, udstyrsrækker, materielrækker).
-function Equipment.snapshot(repo, cfg, uid, model, now)
+---installs (F7): udstyr, der monteres ved køb (standard og valgte tilvalg). Fastmonteret er altid monteret.
+function Equipment.snapshot(repo, cfg, uid, model, now, installs)
     local p = Equipment.profile(cfg, model)
+    installs = installs or {}
     local statements, eq, kit = {}, {}, {}
     for _, id in ipairs(sortedKeys(p.equipment)) do
         local fit = p.equipment[id]
         if fit.mode ~= "none" and (cfg.Equipment or {})[id] then
+            local on = fit.mode == "fixed" or installs[id] == true
             local row = { vehicle_uid = uid, item = id, compat = fit.mode, is_required = fit.required and 1 or 0,
-                installed = fit.mode == "fixed" and 1 or 0, func_state = "ok" }
+                installed = on and 1 or 0, func_state = "ok" }
             statements[#statements + 1] = repo.equipmentInsertStatement({ vehicleUid = uid, item = id,
-                compat = fit.mode, required = fit.required, installed = fit.mode == "fixed" }, now)
+                compat = fit.mode, required = fit.required, installed = on }, now)
             eq[id] = row
         end
     end
