@@ -122,9 +122,7 @@ function render() {
     .join("");
   patchHTML(
     $("pB"),
-    `<section class="card"><div class="chead"><h2>${esc(t("nui.portal.foundation"))}</h2></div>` +
-      `<p style="padding:0 24px 18px;margin:0;color:var(--mut)">${esc(t("nui.portal.foundation_text"))}</p></section>` +
-      `<section class="card"><div class="chead"><h2>${esc(t("nui.portal.access"))}</h2></div>` +
+    `<section class="card"><div class="chead"><h2>${esc(t("nui.portal.access"))}</h2></div>` +
       `<div class="scroll"><table><tbody>${rows}</tbody></table></div></section>`,
   );
 }

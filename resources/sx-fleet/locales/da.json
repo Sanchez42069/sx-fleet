@@ -222,8 +222,6 @@
   "outbox.configured_no": "nej",
   "nui.portal.title": "Flådestyring",
   "nui.portal.close": "Luk",
-  "nui.portal.foundation": "Fundamentet er på plads",
-  "nui.portal.foundation_text": "Portalen åbner med serverens adgangskontrol. Funktionerne kommer i de næste faser.",
   "nui.portal.access": "Din adgang",
   "nui.portal.allowed": "Tilladt",
   "nui.portal.denied": "Ikke tilladt",
@@ -556,7 +554,7 @@
   "economy.district_default": "Politikredsen",
   "economy.load_failed": "Økonomien kunne ikke indlæses ({code}). Økonomisiden er ikke tilgængelig.",
   "economy.transferred": "Økonomi: {name} flyttede {amount} kr fra {from} til {to}.",
-  "economy.adjusted": "Økonomi: {name} justerede {account} med {amount} kr.",
+  "economy.adjusted": "Økonomi: {name} indbetalte {amount} kr på {account}.",
   "economy.society_shared": "Økonomi: society-kontoen {society} bruges af mere end én politikreds. {account} er sat i bero, til det er rettet.",
   "economy.declined": "Økonomi: serverens økonomi afviste {amount} kr på {account}. Intet er bogført.",
   "economy.unknown": "Økonomi: udfaldet af {amount} kr på {account} kendes ikke (betaling {payment}). Den skal afstemmes i portalen.",
@@ -673,7 +671,7 @@
   "nui.eco.s_stations": "Stationsbudgetter",
   "nui.eco.s_stations_d": "Fra: én fælles konto for politikredsen. Til: egne budgetter for stationerne, og køb betales af den modtagende station.",
   "nui.eco.s_districts": "Politikredsenes konti",
-  "nui.eco.s_esx_d": "Saldoen er pengene i serverens økonomi og deles med chefmenuen.",
+  "nui.eco.s_esx_d": "Saldoen er pengene på society-kontoen i serverens økonomi. Det er den samme konto, som chefmenuen i esx_society viser.",
   "nui.eco.s_fleet_d": "Saldoen findes kun i Fleet.",
   "nui.eco.s_hint": "Stationernes konti ligger altid i Fleet. Penge, der tildeles en station fra en kreds med serverens økonomi, trækkes fra society-kontoen og kan tilbageføres.",
   "nui.eco.s_no_society": "esx_addonaccount kører ikke. Serverens økonomi kan først vælges, når den kører.",
@@ -704,5 +702,7 @@
   "nui.eco.err.society": "Angiv navnet på society-kontoen (bogstaver, tal, _ og -).",
   "nui.eco.err.payment_state": "Betalingen kan ikke ændres i denne status.",
   "nui.eco.err.forbidden": "Du har ikke adgang til denne handling.",
-  "nui.eco.err.rate_limited": "For mange forsøg. Prøv igen om lidt."
+  "nui.eco.err.rate_limited": "For mange forsøg. Prøv igen om lidt.",
+  "nui.action.issue.revoke": "Tilbagekalde nøgler",
+  "economy.withdrawn": "Økonomi: {name} udbetalte {amount} kr fra {account}."
 }

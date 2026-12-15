@@ -19,6 +19,9 @@
   `economy.adjust`, `economy.reconcile` og `economy.settings` (administrator).
 - Fundament for F7: reservationer, betalende konto pr. station og kontoen, der finansierede et køretøj
   (`funding_account`). Salg indtægtsføres som udgangspunkt på den konto.
+- Rettet efter FXServer-kontrollen: manglende tekst for "Tilbagekalde nøgler" under Din adgang, den forældede
+  tekst "Fundamentet er på plads" er fjernet, konsollen skriver "indbetalte"/"udbetalte", og indstillingen for
+  serverens økonomi forklarer, at det er samme konto som chefmenuen.
 - Migration 0010: `sx_fleet_accounts`, `sx_fleet_transactions`, `sx_fleet_payments` og
   `sx_fleet_register.funding_account`.
 

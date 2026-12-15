@@ -222,8 +222,6 @@
   "outbox.configured_no": "no",
   "nui.portal.title": "Fleet management",
   "nui.portal.close": "Close",
-  "nui.portal.foundation": "The foundation is in place",
-  "nui.portal.foundation_text": "The portal opens after the server's access check. Features arrive in the next phases.",
   "nui.portal.access": "Your access",
   "nui.portal.allowed": "Allowed",
   "nui.portal.denied": "Not allowed",
@@ -556,7 +554,7 @@
   "economy.district_default": "The district",
   "economy.load_failed": "The economy could not be loaded ({code}). The economy page is not available.",
   "economy.transferred": "Economy: {name} moved {amount} kr from {from} to {to}.",
-  "economy.adjusted": "Economy: {name} adjusted {account} by {amount} kr.",
+  "economy.adjusted": "Economy: {name} deposited {amount} kr to {account}.",
   "economy.society_shared": "Economy: the society account {society} is used by more than one district. {account} is on hold until this is fixed.",
   "economy.declined": "Economy: the server economy declined {amount} kr on {account}. Nothing was booked.",
   "economy.unknown": "Economy: the result of {amount} kr on {account} is unknown (payment {payment}). Reconcile it in the portal.",
@@ -673,7 +671,7 @@
   "nui.eco.s_stations": "Station budgets",
   "nui.eco.s_stations_d": "Off: one shared account for the district. On: separate budgets for the stations, and purchases are paid by the receiving station.",
   "nui.eco.s_districts": "District accounts",
-  "nui.eco.s_esx_d": "The balance is the money in the server economy, shared with the boss menu.",
+  "nui.eco.s_esx_d": "The balance is the money on the society account in the server economy. It is the same account the esx_society boss menu shows.",
   "nui.eco.s_fleet_d": "The balance exists only in Fleet.",
   "nui.eco.s_hint": "Station accounts are always in Fleet. Money allocated to a station from a district using the server economy is taken from the society account and can be returned.",
   "nui.eco.s_no_society": "esx_addonaccount is not running. The server economy can be chosen once it runs.",
@@ -704,5 +702,7 @@
   "nui.eco.err.society": "Enter the name of the society account (letters, digits, _ and -).",
   "nui.eco.err.payment_state": "The payment cannot be changed in this status.",
   "nui.eco.err.forbidden": "You do not have access to this action.",
-  "nui.eco.err.rate_limited": "Too many attempts. Try again shortly."
+  "nui.eco.err.rate_limited": "Too many attempts. Try again shortly.",
+  "nui.action.issue.revoke": "Revoke keys",
+  "economy.withdrawn": "Economy: {name} withdrew {amount} kr from {account}."
 }
