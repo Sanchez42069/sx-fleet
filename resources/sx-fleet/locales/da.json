@@ -832,5 +832,6 @@
   "purchase.unknown_category": "Indkøb: afdelingen {department} henviser til kategorien {category}, som ikke findes i Categories.",
   "purchase.no_price": "Indkøb: modellerne {models} har ingen pris i Models og kan ikke købes, når økonomien er slået til.",
   "garage.type_mismatch": "Garage: {unit} ({model}) var skabt som {actual}, men modellen er {expected}. Køretøjet skabes igen.",
-  "nui.pur.err.model_without_price": "Modellen har ingen pris i config (Models). Den kan ikke købes, når økonomien er slået til."
+  "nui.pur.err.model_without_price": "Modellen har ingen pris i config (Models). Den kan ikke købes, når økonomien er slået til.",
+  "garage.type_mismatch_kept": "Garage: {unit} ({model}) er skabt som {actual}, men modellen er {expected}. Køretøjet er i brug og skabes igen, næste gang det indlæses på sin plads."
 }

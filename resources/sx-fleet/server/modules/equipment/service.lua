@@ -40,11 +40,26 @@ local function productModels()
     return f and f.Models and f.Models.default or {}
 end
 
+---Standardmodellerne flettes med kundens Models. Purchase.DefaultModels = false: kun kundens modeller (og
+---standardprofilen "default", som modeller uden egen profil bruger).
 function Equipment.models(cfg)
     local out = {}
-    for k, v in pairs(productModels()) do out[k:lower()] = v end
+    local defaults = (cfg.Purchase or {}).DefaultModels ~= false
+    for k, v in pairs(productModels()) do
+        if defaults or k:lower() == "default" then out[k:lower()] = v end
+    end
     for k, v in pairs(cfg.Models or {}) do out[k:lower()] = v end
     return out
+end
+
+---Kan modellen vælges i kataloget? Med Purchase.DefaultModels = false kun modeller i kundens Models.
+function Equipment.inCatalog(cfg, model)
+    if (cfg.Purchase or {}).DefaultModels ~= false then return true end
+    local want = type(model) == "string" and model:lower() or ""
+    for k in pairs(cfg.Models or {}) do
+        if k:lower() == want and want ~= "default" then return true end
+    end
+    return false
 end
 
 function Equipment.profile(cfg, model)
@@ -55,6 +70,7 @@ function Equipment.profile(cfg, model)
         if name:lower() == want then
             -- En model med kun navn, pris og billede (F7) bruger standardprofilens udstyr og materiel.
             return { label = p.label, price = p.price, image = p.image, extras = p.extras,
+                standardExtras = p.standardExtras,
                 equipment = next(p.equipment or {}) and p.equipment or base.equipment,
                 kit = next(p.kit or {}) and p.kit or base.kit }
         end

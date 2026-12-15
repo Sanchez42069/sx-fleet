@@ -87,4 +87,6 @@ Kunden kan ændre alle navne, koder, modeller, afdelinger og regler i config.
 - Kundens `Models` flettes med standarderne. `Categories` og `Departments` flettes ikke, så en kunde kan fjerne
   kategorier og afdelinger.
 - Extras: flådekøretøjer har alle extras slået fra (`Purchase.ExtrasOff`), undtagen dem, der er knyttet til monteret
-  udstyr (`Models.<model>.extras`).
+  udstyr (`Models.<model>.extras`) eller sat som standard på modellen (`Models.<model>.standardExtras`). Godkendt
+  15. december 2026.
+- `Purchase.DefaultModels = false` fjerner standardmodellerne fra kataloget (godkendt 15. december 2026).

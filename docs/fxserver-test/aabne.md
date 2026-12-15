@@ -43,6 +43,10 @@ spillere: Økonomi er skjult for en betjent, og ledelsen kan flytte penge, men i
 - Radio ID til eksisterende køretøjer efter opdatering fra 0.9.0.
 - Genstart af serveren med en ventende ordre: ordren leveres efter genstart.
 - Garage Creator: markøren er lille og svær at se (mindre fejl).
+- Gentests af de mindre F7-rettelser (godkendt 15. december 2026 uden særskilt testrunde): standardmodeller bevares
+  ved egne `Models`, `DefaultModels = false`, model uden pris (advarsel og spærret køb), extras (alle fra, ANPG
+  extra 12, `standardExtras`), stamkortets udstyr, nøglebrikkens kode, advarsel ved ukendt kategori i en afdeling.
+- Forkert køretøjstype på et udleveret eller besat køretøj: røres ikke, rettes ved næste indlæsning.
 
 ## F7 Køb og salg (multiplayer, senere testrunde)
 

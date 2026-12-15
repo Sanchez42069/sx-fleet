@@ -2240,7 +2240,7 @@ end
 
 function TestFleetPurchase.testExtrasFollowInstalledEquipmentAndTheTypeIsMeasured()
     local s = purWorld('return { Purchase = { DeliveryMinutes = 0 }, Models = { police2 = { label = "Buffalo", '
-        .. 'price = 425000, extras = { anpg = 12 } } } }\n')
+        .. 'price = 425000, extras = { anpg = 12 }, standardExtras = { 3 } } } }\n')
     fund(s, KBH, 2000000)
     lu.assertTrue(buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg" } }).ok)
     Mock.takeClientEvents(s, 6)
@@ -2248,7 +2248,8 @@ function TestFleetPurchase.testExtrasFollowInstalledEquipmentAndTheTypeIsMeasure
     Mock.run(s, 1500)
     local apply = events(s, "garage:apply", nil) -- ejeren af entity'en
     lu.assertEquals(#apply, 1)
-    lu.assertEquals(apply[1].extras, { all = true, on = { 12 }, ids = { 12 } }, "alle extras fra, undtagen ANPG")
+    lu.assertEquals(apply[1].extras, { all = true, on = { 3, 12 }, ids = { 3, 12 } },
+        "alle extras fra, undtagen ANPG og modellens standard")
     -- Klienten måler typen. En entity skabt med en anden type fjernes og skabes igen med den rigtige.
     Mock.run(s, 31000)
     local asked = events(s, "garage:types", nil)
@@ -2263,6 +2264,7 @@ function TestFleetPurchase.testExtrasFollowInstalledEquipmentAndTheTypeIsMeasure
     local after = fleetVehicles(s)
     lu.assertEquals(#after, 1)
     lu.assertEquals(s.vehicles[after[1]].type, "bike")
+    lu.assertStrContains(s.kvp["sx-fleet:garage:types"], '"police2":"bike"', "typen huskes efter genstart")
 end
 
 function TestFleetPurchase.testOwnModelsKeepTheDefaultsAndAPriceIsRequired()
@@ -2275,6 +2277,38 @@ function TestFleetPurchase.testOwnModelsKeepTheDefaultsAndAPriceIsRequired()
     lu.assertEquals({ bravo.models[1].label, bravo.models[2].label }, { "Uden pris", "Bravado Buffalo (politi)" },
         "standardmodellerne er bevaret")
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police2", "vestby" }).ok)
+end
+
+function TestFleetPurchase.testOnlyOwnModelsWhenTheDefaultsAreOff()
+    local s = purWorld('return { Purchase = { DeliveryMinutes = 0, DefaultModels = false }, Categories = { bravo = { '
+        .. 'label = "Patrulje", series = "Bravo", models = { "police", "polvic" } } }, Models = { polvic = { '
+        .. 'label = "Egen bil", price = 300000 } } }\n')
+    fund(s, KBH, 2000000)
+    local v = rpc(s, 6, "purchase:view").data.purchase
+    local bravo
+    for _, d in ipairs(v.departments) do
+        for _, c in ipairs(d.categories) do if c.id == "bravo" then bravo = c end end
+    end
+    lu.assertEquals(#bravo.models, 1)
+    lu.assertEquals(bravo.models[1].label, "Egen bil")
+    lu.assertEquals(reason(buy(s, 6, { "beredskab", "bravo", "police", "vestby" })), "model_not_allowed")
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "polvic", "vestby" }).ok)
+end
+
+function TestFleetPurchase.testATypeMismatchNeverRemovesAnIssuedVehicle()
+    local s = purWorld()
+    fund(s, KBH, 1000000)
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
+    at(s, 6, { x = 455.0, y = -1005.0, z = 28.6 })
+    Mock.run(s, 1500)
+    local ent = fleetVehicles(s)[1]
+    local veh = byUnit(s, "Bravo 11 01")
+    veh.issue_state = "issued"
+    engine(s).vehicles[veh.vehicle_uid].row.issue_state = "issued"
+    Mock.netEvent(s, RES .. ":sv:garage:types", 6, { types = { police = "bike" } })
+    lu.assertStrContains(out(s), "er i brug")
+    lu.assertNotNil(s.vehicles[ent], "entity'en er urørt")
+    lu.assertEquals(s.deleted, {})
 end
 
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,

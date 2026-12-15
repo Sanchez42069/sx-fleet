@@ -13,15 +13,27 @@ local Garage = { current = nil }
 ---Purchase.ExtrasOff er alle andre extras slået fra. nil = Fleet rører ikke modellens extras.
 function Garage.extrasFor(app, rt)
     local cfg = app.config
-    local map = Equipment.profile(cfg, rt.row.model).extras or {}
+    local prof = Equipment.profile(cfg, rt.row.model)
+    local map, std = prof.extras or {}, prof.standardExtras or {}
     local all = (cfg.Purchase or {}).ExtrasOff == true
-    if not all and next(map) == nil then return nil end
+    if not all and next(map) == nil and #std == 0 then return nil end
     local repo = RepoModule.new({ db = app.db, encode = app.natives.json.encode, decode = app.natives.json.decode })
     local rows = repo.equipmentOf(rt.row.vehicle_uid)
-    local on, ids = {}, {}
-    for _, id in pairs(map) do ids[#ids + 1] = id end
+    local on, ids, seen = {}, {}, {}
+    local function add(list, id)
+        if not seen[list][id] then
+            seen[list][id] = true
+            list[#list + 1] = id
+        end
+    end
+    seen[on], seen[ids] = {}, {}
+    for _, id in pairs(map) do add(ids, id) end
+    for _, id in ipairs(std) do
+        add(ids, id)
+        add(on, id)
+    end
     for _, x in ipairs(rows.ok and rows.data or {}) do
-        if (x.installed == true or tonumber(x.installed) == 1) and map[x.item] then on[#on + 1] = map[x.item] end
+        if (x.installed == true or tonumber(x.installed) == 1) and map[x.item] then add(on, map[x.item]) end
     end
     table.sort(ids)
     table.sort(on)

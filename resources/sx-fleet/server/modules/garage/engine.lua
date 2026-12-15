@@ -126,9 +126,20 @@ function Engine.new(o)
     -- Køretøjstypen til CreateVehicleServerSetter. En forkert type giver en entity, som serveren kender, men som
     -- ingen klient kan se (fund i F7 med en add-on-model). Typen måles derfor af en klient pr. model (e.types) og
     -- går forud for kategoriens type.
-    e.types = {}
     local VEHICLE_TYPES = { automobile = true, bike = true, boat = true, heli = true, plane = true,
         submarine = true, trailer = true, train = true }
+    -- Målte køretøjstyper huskes på tværs af genstart (KVP), så et køretøj skabes rigtigt første gang.
+    local TYPES_KVP = "sx-fleet:garage:types"
+    e.types = {}
+    do
+        local text = n.GetResourceKvpString and n.GetResourceKvpString(TYPES_KVP)
+        local ok, data = pcall(n.json.decode, text or "")
+        if ok and type(data) == "table" then
+            for m, t in pairs(data) do
+                if type(m) == "string" and VEHICLE_TYPES[t] then e.types[m] = t end
+            end
+        end
+    end
     local typesAskedAt = 0
     local function vehicleType(rt)
         local measured = e.types[tostring(rt.row.model):lower()]
@@ -581,17 +592,25 @@ function Engine.new(o)
                 local m = model:lower()
                 if e.types[m] ~= t then
                     e.types[m] = t
+                    if n.SetResourceKvp then pcall(n.SetResourceKvp, TYPES_KVP, n.json.encode(e.types)) end
                     for _, rt in pairs(e.vehicles) do
                         local ent = rt.entity or (rt.clarify and rt.clarify.entity)
                         if tostring(rt.row.model):lower() == m and ent and n.GetVehicleType
                             and n.DoesEntityExist(ent) then
                             local actual = n.GetVehicleType(ent)
                             if actual and actual ~= t then
-                                log("warn", "garage.type_mismatch", { unit = rtLabel(rt), model = rt.row.model,
-                                    actual = tostring(actual), expected = t })
-                                if rt.entity then
-                                    removeNow(rt, "type")
+                                local info = { unit = rtLabel(rt), model = rt.row.model, actual = tostring(actual),
+                                    expected = t }
+                                -- Udleverede, flyttede eller besatte køretøjer røres ikke. De skabes med den rigtige
+                                -- type næste gang, de indlæses på pladsen. removeNow gemmer standen først.
+                                local keep = rt.row.issue_state == "issued" or (rt.row.car_state or "space") ~= "space"
+                                    or occupied(ent)
+                                if keep then
+                                    log("warn", "garage.type_mismatch_kept", info)
+                                elseif rt.entity then
+                                    if removeNow(rt, "type") then log("warn", "garage.type_mismatch", info) end
                                 else
+                                    log("warn", "garage.type_mismatch", info)
                                     n.DeleteEntity(ent)
                                     rt.state, rt.clarify = "unloaded", nil
                                 end

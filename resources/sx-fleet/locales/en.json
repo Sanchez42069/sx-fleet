@@ -832,5 +832,6 @@
   "purchase.unknown_category": "Purchasing: the department {department} refers to the category {category}, which is not in Categories.",
   "purchase.no_price": "Purchasing: the models {models} have no price in Models and cannot be bought while the economy is on.",
   "garage.type_mismatch": "Garage: {unit} ({model}) was created as {actual}, but the model is {expected}. The vehicle is created again.",
-  "nui.pur.err.model_without_price": "The model has no price in config (Models). It cannot be bought while the economy is on."
+  "nui.pur.err.model_without_price": "The model has no price in config (Models). It cannot be bought while the economy is on.",
+  "garage.type_mismatch_kept": "Garage: {unit} ({model}) was created as {actual}, but the model is {expected}. The vehicle is in use and is created again the next time it loads on its space."
 }

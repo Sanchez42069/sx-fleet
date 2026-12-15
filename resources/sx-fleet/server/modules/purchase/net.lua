@@ -61,9 +61,11 @@ function Net.start(app)
                 if c then
                     local models = {}
                     for _, m in ipairs(c.models) do
+                        if not Equipment.inCatalog(cfg, m) then goto skip end
                         local prof = Equipment.profile(cfg, m)
                         models[#models + 1] = { id = m, label = Equipment.label(cfg, m), price = prof.price or 0,
                             image = prof.image or "", equipment = p.equipmentFor(cid, m) }
+                        ::skip::
                     end
                     cats[#cats + 1] = { id = cid, label = c.label, series = c.series, type = c.type,
                         models = models }

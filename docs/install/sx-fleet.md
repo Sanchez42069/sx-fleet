@@ -199,12 +199,16 @@ Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og 
   udstyrsregler i `equipment`).
 - **Modeller:** `Models.<spawnnavn> = { label = "Navn", price = 425000, image = "config/images/navn.png" }`. Læg
   billedet i `config/images/` (png, jpg eller webp). Mappen bevares ved opdatering. Dine `Models` flettes med
-  standardmodellerne (din linje vinder for samme spawnnavn). `Categories` og `Departments` flettes ikke: skriver du
+  standardmodellerne (din linje vinder for samme spawnnavn). Med `Purchase.DefaultModels = false` viser kataloget
+  kun modellerne i dine `Models`. `Categories` og `Departments` flettes ikke: skriver du
   dem, gælder kun dine. En afdeling, der nævner en ukendt kategori, og en model uden pris giver en advarsel ved
   start. En model uden pris kan ikke købes, når økonomien er slået til.
 - **Extras:** flådekøretøjer leveres og indlæses med alle extras slået fra (`Purchase.ExtrasOff = true`). Udstyr kan
   knyttes til en extra i modellen, fx `Models.bfvector24_politi = { extras = { anpg = 12 } }`: extra 12 er slået
-  til, når ANPG er monteret. Med `ExtrasOff = false` rører Fleet kun de extras, der står i `extras`.
+  til, når ANPG er monteret. Extras, der altid skal være slået til, står i `standardExtras`, fx `{ 1, 3 }`. Med
+  `ExtrasOff = false` rører Fleet kun de extras, der står i `extras` og `standardExtras`.
+- **Køretøjstype:** Fleet måler modellernes type hos en spiller. Et køretøj, der er skabt med forkert type, skabes
+  igen på sin plads. Udleverede, flyttede og besatte køretøjer røres ikke (de rettes ved næste indlæsning).
 - **Vognnumre:** `Numbering.Format` (standard `{series} {district} {n}`). Med `PerDistrict = true` skal formatet
   indeholde `{district}`. Et ugyldigt format blokerer kun nye køb.
 - **Levering:** `Purchase.DeliveryMinutes` (0 = straks). Køretøjet registreres og får en ledig, kompatibel plads og

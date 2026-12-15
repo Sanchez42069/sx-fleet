@@ -9,8 +9,11 @@ Rettelser efter FXServer-testen 15. december 2026:
 - Kundens `Models` flettes med standardmodellerne. `Categories` og `Departments` flettes fortsat ikke (advarsel ved
   ukendte kategorier i en afdeling).
 - En model uden pris kan ikke købes, når økonomien er slået til (advarsel ved start).
-- Extras: alle slået fra som standard (`Purchase.ExtrasOff`), og udstyr kan knyttes til en extra
-  (`Models.<model>.extras`, fx `{ anpg = 12 }`).
+- Extras: alle slået fra som standard (`Purchase.ExtrasOff`), undtagen extras knyttet til monteret udstyr
+  (`Models.<model>.extras`, fx `{ anpg = 12 }`) og modellens standard (`Models.<model>.standardExtras`).
+- `Purchase.DefaultModels = false`: kataloget viser kun kundens egne modeller.
+- Genskabelse ved forkert type rører aldrig udleverede, flyttede eller besatte køretøjer. Standen gemmes før
+  fjernelse. Identitet, nøgle og historik er uændrede.
 - Stamkortet viste "–" for monteret udstyr. Nøglebrikkens kode bruger nu hele vognnummeret (Bravo 11 01 → B1101).
 
 - Indkøbssiden i portalen efter prototypen godkendt 15. december 2026: fire trin (afdeling, køretøj, udstyr,

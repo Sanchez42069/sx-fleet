@@ -44,7 +44,9 @@ function Purchase.new(opts)
 
     local function modelOf(cat, model)
         for _, m in ipairs(cat.models or {}) do
-            if type(model) == "string" and m:lower() == model:lower() then return m end
+            if type(model) == "string" and m:lower() == model:lower() and Equipment.inCatalog(cfg, m) then
+                return m
+            end
         end
         return nil
     end
@@ -140,7 +142,9 @@ function Purchase.new(opts)
         local noPrice = {}
         for _, cid in ipairs(sortedKeys(cfg.Categories)) do
             for _, m in ipairs(cfg.Categories[cid].models) do
-                if (Equipment.profile(cfg, m).price or 0) <= 0 then noPrice[#noPrice + 1] = m end
+                if Equipment.inCatalog(cfg, m) and (Equipment.profile(cfg, m).price or 0) <= 0 then
+                    noPrice[#noPrice + 1] = m
+                end
             end
         end
         if #noPrice > 0 then log("warn", "purchase.no_price", { models = table.concat(noPrice, ", ") }) end
