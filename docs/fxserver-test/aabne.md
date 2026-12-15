@@ -34,5 +34,5 @@ Opgaven står i `f5c-3.md`: punkter følger væggen under musen, nyt klik flytte
 
 ## F6 Økonomi (kontrolleret 15. december 2026, én spiller: OK)
 
-Står tilbage (mindre, `f6-2.md`): tilbageførsel fra en station til dens kreds, Økonomi skjult for en betjent,
-esx_addonaccount stoppet ("Ikke tilgængelig", intet bogført), og de små tekstrettelser.
+Mindre rettelser og de resterende trin kontrolleret samme dag (`f6-2.md`): OK. Står tilbage til testen med flere
+spillere: Økonomi er skjult for en betjent, og ledelsen kan flytte penge, men ikke justere eller afstemme.

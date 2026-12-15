@@ -181,6 +181,8 @@ administrator). Portalens valg gælder frem for `config/config.lua`.
   society-kontoen (kræver esx_addonaccount). Fleet bruger kun esx_addonaccounts API og aldrig SQL mod andre
   tabeller. Ændringer uden for Fleet vises som eksterne saldoændringer. To kredse kan ikke dele én society-konto.
   Kilden kan skiftes fra Fleet til serverens økonomi, når Fleet-saldoen er 0.
+  Bemærk: `stop esx_addonaccount` stopper også esx_society, og `start esx_addonaccount` starter den ikke igen.
+  Start esx_society manuelt bagefter, ellers virker chefmenuen ikke.
 - **Afstemning:** kendes udfaldet af en handling i serverens økonomi ikke, gentages den aldrig. Den står under
   "Afventer afstemning", til en administrator har kontrolleret society-kontoen og valgt "Pengene blev flyttet" eller
   "Pengene blev ikke flyttet".
