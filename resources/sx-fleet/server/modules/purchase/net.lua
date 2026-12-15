@@ -94,12 +94,15 @@ function Net.start(app)
                 if acc then item.account = { id = acc.id, label = acc.label, disposable = e.disposable(acc) } end
             end
             if d and not p.problem then
-                item.next = {}
+                item.next, item.slots = {}, {}
                 for cid, c in pairs(cfg.Categories) do
                     local key = "unit:" .. (c.series == "" and ("#" .. cid) or c.series)
                     if cfg.Numbering.PerDistrict then key = key .. ":" .. d.number end
                     item.next[cid] = Registry.formatUnit(cfg.Numbering.Format, c.series, d.number,
                         counters[key] or 1, c.digits)
+                    -- Til vejledende vognnumre for flere køretøjer i en samlet bestilling (F7b).
+                    item.slots[cid] = { key = key, n = counters[key] or 1, series = c.series, digits = c.digits or 2,
+                        district = d.number }
                 end
             end
             list[#list + 1] = item
@@ -115,12 +118,13 @@ function Net.start(app)
             local eq = {}
             for _, id in ipairs(o.equipment or {}) do eq[#eq + 1] = label(cfg.Equipment, id) end
             out[#out + 1] = { id = o.order_id, no = tonumber(o.order_no), state = o.state, reason = o.wait_reason,
+                batch = tonumber(o.batch_no) or tonumber(o.order_no), account = o.account_id,
                 model = Equipment.label(cfg, o.model), category = cat.label or o.category,
                 station = label(g.stations.all(), o.station), equipment = eq, price = tonumber(o.price),
                 unit = o.unit, readyAt = tonumber(o.ready_at), at = tonumber(o.created_at), name = o.ordered_name }
         end
         table.sort(out, function(a, b) return a.no > b.no end)
-        while #out > 50 do out[#out] = nil end
+        while #out > 200 do out[#out] = nil end
         return out
     end
 
@@ -137,7 +141,8 @@ function Net.start(app)
         local e = EconomyNet.current
         return { departments = catalog(), stations = stations(), orders = orders(), problem = p.problem,
             economy = e ~= nil and e.settings.enabled == true, delivery = cfg.Purchase.DeliveryMinutes,
-            format = cfg.Numbering.Format, perDistrict = cfg.Numbering.PerDistrict, rights = rights(src),
+            format = cfg.Numbering.Format, maxPerOrder = cfg.Purchase.MaxPerOrder,
+            perDistrict = cfg.Numbering.PerDistrict, rights = rights(src),
             districts = districts(), saleShare = cfg.Purchase.SaleShare, now = core.clock() }
     end
 
@@ -153,17 +158,29 @@ function Net.start(app)
 
     handle("purchase:buy", function(req)
         local d = req.data
-        local r = p.buy(g.issue.actor(req.src), { department = d.department, category = d.category, model = d.model,
-            station = d.station, options = d.options })
+        local lines = d.lines
+        if not lines then
+            lines = { { department = d.department, category = d.category, model = d.model, station = d.station,
+                options = d.options, qty = 1 } }
+        end
+        local r = p.order(g.issue.actor(req.src), lines)
         if not r.ok then return r end
         p.deliverDue()
-        return Result.ok({ purchase = view(req.src), order = r.data.order })
+        return Result.ok({ purchase = view(req.src), order = r.data.order, batch = r.data.batch,
+            count = r.data.count })
     end)
 
     handle("purchase:cancel", function(req)
-        local r = p.cancel(g.issue.actor(req.src), req.data.order)
+        local actor = g.issue.actor(req.src)
+        local r
+        if req.data.batch then
+            r = p.cancelBatch(actor, req.data.batch)
+        else
+            r = p.cancel(actor, req.data.order)
+        end
         if not r.ok then return r end
-        return Result.ok({ purchase = view(req.src) })
+        local d = type(r.data) == "table" and r.data or { cancelled = 1, skipped = 0 }
+        return Result.ok({ purchase = view(req.src), cancelled = d.cancelled, skipped = d.skipped })
     end)
 
     handle("vehicle:sell", function(req)

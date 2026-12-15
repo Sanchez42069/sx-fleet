@@ -1,6 +1,8 @@
 // Portalens indkøbsside (F7, prototype godkendt 15. december 2026): fire trin (afdeling, køretøj, udstyr,
 // levering) med købsoversigten til højre, bestillinger og opsætning. Desuden salg og flytning fra stamkortet.
 // Serveren afgør alt. Vognnummeret i oversigten er vejledende: det endelige tildeles ved registreringen.
+// F7b: trinene sammensætter én linje ad gangen, og linjerne samles i en bestilling til højre (antal, udstyr og
+// station pr. linje). Linjerne kan rettes og fjernes, før hele bestillingen bekræftes.
 
 const IMG = /^config\/images\/[\w.-]+\.(png|jpe?g|webp)$/i;
 const DEFAULT_IMG = { bike: "img/vehicle-bike.svg", heli: "img/vehicle-heli.svg" };
@@ -15,6 +17,9 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
     model: null,
     opts: {},
     station: "",
+    qty: 1,
+    cart: [],
+    edit: null,
     busy: false,
     err: "",
     error: "",
@@ -55,8 +60,11 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       district: d.district || "",
       account: d.account || "",
       disposable: kr(d.disposable),
+      item: d.item || "",
+      needs: d.needs || "",
+      max: d.max || "",
     });
-    if (text !== key) return text;
+    if (text !== key) return d.line ? t("nui.pur.line_err", { n: d.line, text }) : text;
     const eco = t(`nui.eco.err.${d.reason}`, {
       account: d.account || "",
       disposable: kr(d.disposable),
@@ -99,14 +107,72 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
   // Beregninger ------------------------------------------------------------------------------------------
 
   const maxStep = () => (!s.dept ? 1 : !s.model ? 2 : 4);
+  const reqs = (e) => (Array.isArray(e?.requires) ? e.requires : []);
+  const maxQty = () => s.data?.maxPerOrder || 50;
+  const qtyOf = (v) => Math.max(1, Math.min(maxQty(), parseInt(v, 10) || 1));
+  const count = () => s.cart.reduce((n, l) => n + l.qty, 0);
+
+  function fmtUnit(format, slot, n) {
+    const num = String(n).padStart(slot.digits || 2, "0");
+    return String(format || "")
+      .replace(/{series}/g, slot.series || "")
+      .replace(/{district}/g, slot.district || "")
+      .replace(/{n}/g, num)
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Den aktuelle linje fra trinene.
+  function current() {
+    const m = modelOf();
+    if (!m) return null;
+    const c = catOf(s.cat);
+    const chosen = options().filter((e) => s.opts[e.id]);
+    return {
+      dept: s.dept,
+      deptLabel: dep().label,
+      cat: s.cat,
+      catLabel: c.label,
+      model: s.model,
+      label: m.label,
+      station: s.station,
+      opts: chosen.map((e) => e.id),
+      optLabels: chosen.map((e) => e.label),
+      each: m.price + chosen.reduce((n, e) => n + e.price, 0),
+      qty: qtyOf(s.qty),
+    };
+  }
+
+  // Linjerne med vejledende vognnumre (fortløbende pr. tæller) og konti.
+  function lines() {
+    const used = {};
+    return s.cart.map((l) => {
+      const st = stationOf(l.station);
+      const slot = st?.slots?.[l.cat];
+      let units = "";
+      if (slot) {
+        const from = slot.n + (used[slot.key] || 0);
+        used[slot.key] = (used[slot.key] || 0) + l.qty;
+        units = fmtUnit(s.data.format, slot, from);
+        if (l.qty > 1) units += " – " + String(from + l.qty - 1).padStart(slot.digits || 2, "0");
+      }
+      return { ...l, st, units, total: l.each * l.qty };
+    });
+  }
+
+  function accounts(list) {
+    const per = new Map();
+    for (const l of list) {
+      const a = l.st?.account;
+      if (!a) continue;
+      const x = per.get(a.id) || { label: a.label, disposable: a.disposable, total: 0 };
+      x.total += l.total;
+      per.set(a.id, x);
+    }
+    return [...per.values()];
+  }
   const options = () => (modelOf()?.equipment || []).filter((e) => e.state === "option");
   const included = () => (modelOf()?.equipment || []).filter((e) => e.state !== "option");
-  function price() {
-    const m = modelOf();
-    if (!m) return { base: 0, total: 0, chosen: [] };
-    const chosen = options().filter((e) => s.opts[e.id]);
-    return { base: m.price, chosen, total: m.price + chosen.reduce((n, e) => n + e.price, 0) };
-  }
 
   // Sider ------------------------------------------------------------------------------------------------
 
@@ -192,12 +258,21 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
           : `<div class="empty"><span>${esc(t("nui.pur.included_none"))}</span></div>`) +
         `</section><section class="card"><div class="chead"><h2>${esc(t("nui.pur.options"))}</h2></div>` +
         (opt.length
-          ? `<div class="opts">${opt.map((e) => `<label class="opt ${s.opts[e.id] ? "on" : ""}"><input type="checkbox" data-pur-opt="${esc(e.id)}" ${s.opts[e.id] ? "checked" : ""}><span><b>${esc(e.label)}</b><small class="num">${kr(e.price)}</small></span></label>`).join("")}</div>`
+          ? `<div class="opts">${opt
+              .map((e) => {
+                const lock = opt.some((o) => s.opts[o.id] && reqs(o).includes(e.id));
+                const need = reqs(e)
+                  .map((id) => opt.concat(inc).find((x) => x.id === id)?.label || id)
+                  .join(", ");
+                return `<label class="opt ${s.opts[e.id] ? "on" : ""}"><input type="checkbox" data-pur-opt="${esc(e.id)}" ${s.opts[e.id] ? "checked" : ""} ${lock ? "disabled" : ""}><span><b>${esc(e.label)}</b><small class="num">${kr(e.price)}${need ? " · " + esc(t("nui.pur.requires", { list: need })) : ""}</small></span></label>`;
+              })
+              .join("")}</div>`
           : `<div class="empty"><span>${esc(t("nui.pur.options_none"))}</span></div>`) +
         `</section>`
       );
     }
     const st = stationOf(s.station);
+    const cur = current();
     const delivery = s.data.delivery
       ? t("nui.pur.delivery_in", { n: s.data.delivery })
       : t("nui.pur.delivery_now");
@@ -211,40 +286,57 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
         )
         .join("") +
       `</select></div><dl class="kv"><dt>${esc(t("nui.pur.district"))}</dt><dd>${st?.district ? `${esc(st.district.label)} (${esc(st.district.number)})` : `<span class="neg">${esc(t("nui.pur.no_district"))}</span>`}</dd>` +
-      `<dt>${esc(t("nui.pur.delivery"))}</dt><dd>${esc(delivery)}</dd></dl></div></div></section>`
+      `<dt>${esc(t("nui.pur.delivery"))}</dt><dd>${esc(delivery)}</dd></dl></div>` +
+      `<div><div class="fld"><label for="purQty">${esc(t("nui.pur.qty"))}</label><div class="qty">` +
+      `<button type="button" class="btn sec" data-pur-qty="-1" aria-label="−">−</button>` +
+      `<input id="purQty" class="ctl num" inputmode="numeric" data-pur-f="qty" value="${esc(s.qty)}">` +
+      `<button type="button" class="btn sec" data-pur-qty="1" aria-label="+">+</button></div></div>` +
+      (cur
+        ? `<dl class="kv"><dt>${esc(cur.qty)} × ${esc(cur.label)}</dt><dd class="num">${kr(cur.each * cur.qty)}</dd></dl>`
+        : "") +
+      `</div></div></section>`
     );
   }
 
   function summary() {
-    const m = modelOf();
-    if (!m) {
-      return `<aside class="card sum"><div class="chead"><h2>${esc(t("nui.pur.summary"))}</h2></div><div class="empty"><span>${esc(t(s.dept ? "nui.pur.pick_vehicle" : "nui.pur.pick_dept"))}</span></div></aside>`;
-    }
-    const c = catOf(s.cat);
-    const p = price();
-    const st = stationOf(s.station);
-    const acc = st?.account;
-    const after = acc ? acc.disposable - p.total : null;
-    const unit = st?.next?.[s.cat];
-    const noPrice = s.data.economy && p.total <= 0;
-    const blocked = s.data.problem || !st?.district || noPrice || (after !== null && after < 0);
+    const list = lines();
+    const accs = accounts(list);
+    const total = list.reduce((n, l) => n + l.total, 0);
+    const short = accs.some((a) => a.disposable - a.total < 0);
+    const noPrice = s.data.economy && list.some((l) => l.each <= 0);
+    const noDistrict = list.some((l) => !l.st?.district);
+    const n = count();
+    const blocked = !n || s.data.problem || noDistrict || noPrice || short || n > maxQty();
+    const rows = list
+      .map(
+        (l, i) =>
+          `<li class="${s.edit === i ? "on" : ""}"><div><b>${esc(l.qty)} × ${esc(l.label)}</b>` +
+          `<small>${esc(l.st?.label || "–")}${l.optLabels.length ? " · " + esc(l.optLabels.join(", ")) : ""}</small>` +
+          (l.units ? `<small>${esc(l.units)}</small>` : "") +
+          `</div><div class="r"><span class="num">${kr(l.total)}</span>` +
+          `<span><button type="button" class="lnk" data-pur-edit="${i}">${esc(t("nui.pur.edit"))}</button>` +
+          `<button type="button" class="lnk" data-pur-rm="${i}">${esc(t("nui.pur.remove"))}</button></span></div></li>`,
+      )
+      .join("");
     return (
-      `<aside class="card sum"><div class="chead"><h2>${esc(m.label)}</h2></div><div class="sumb">` +
-      `<p class="sub">${esc(dep().label)} · ${esc(c.label)}</p>` +
-      `<dl class="kv"><dt>${esc(t("nui.pur.base"))}</dt><dd class="num">${kr(p.base)}</dd>` +
-      p.chosen.map((e) => `<dt>${esc(e.label)}</dt><dd class="num">${kr(e.price)}</dd>`).join("") +
-      `</dl><div class="total"><span>${esc(t("nui.pur.total"))}</span><b class="num">${kr(p.total)}</b></div>` +
-      `<dl class="kv"><dt>${esc(t("nui.pur.unit"))}</dt><dd><b>${esc(unit || "–")}</b></dd>` +
-      `<dt>${esc(t("nui.pur.district"))}</dt><dd>${esc(st?.district?.label || "–")}</dd>` +
-      (s.data.economy
-        ? `<dt>${esc(t("nui.pur.payer"))}</dt><dd>${esc(acc?.label || "–")}</dd>` +
-          `<dt>${esc(t("nui.pur.after"))}</dt><dd class="num ${after !== null && after < 0 ? "neg" : ""}">${after === null ? "–" : kr(after)}</dd>`
-        : `<dt>${esc(t("nui.pur.payer"))}</dt><dd>${esc(t("nui.pur.economy_off"))}</dd>`) +
-      `</dl>` +
-      (s.step === 4 && can("purchase.buy")
-        ? `<button type="button" class="btn wide" data-pur-buy="1" ${blocked || s.busy ? "disabled" : ""}>${esc(t("nui.pur.confirm"))}</button>`
+      `<aside class="card sum"><div class="chead"><h2>${esc(t("nui.pur.cart"))}</h2><small>${esc(t("nui.pur.vehicles_n", { n }))}</small></div>` +
+      (rows
+        ? `<ul class="cart">${rows}</ul>`
+        : `<div class="empty"><span>${esc(t("nui.pur.cart_empty"))}</span></div>`) +
+      `<div class="sumb">` +
+      (s.data.economy && accs.length
+        ? `<dl class="kv">${accs.map((a) => `<dt>${esc(a.label)}</dt><dd class="num ${a.disposable - a.total < 0 ? "neg" : ""}">${esc(t("nui.pur.after_acc", { amount: kr(a.disposable - a.total) }))}</dd>`).join("")}</dl>`
         : "") +
+      `<div class="total"><span>${esc(t("nui.pur.total"))}</span><b class="num">${kr(total)}</b></div>` +
+      (n ? `<p class="hint">${esc(t("nui.pur.units_hint"))}</p>` : "") +
+      (can("purchase.buy")
+        ? `<button type="button" class="btn wide" data-pur-buy="1" ${blocked || s.busy ? "disabled" : ""}>${esc(t(n === 1 ? "nui.pur.confirm_one" : "nui.pur.confirm_n", { n }))}</button>`
+        : "") +
+      (short ? `<p class="err tl0">${esc(t("nui.pur.short"))}</p>` : "") +
       (noPrice ? `<p class="err tl0">${esc(t("nui.pur.err.model_without_price"))}</p>` : "") +
+      (n > maxQty()
+        ? `<p class="err tl0">${esc(t("nui.pur.err.order_too_large", { max: maxQty() }))}</p>`
+        : "") +
       (s.err ? `<p class="err tl0" role="alert">${esc(s.err)}</p>` : "") +
       `</div></aside>`
     );
@@ -255,6 +347,10 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       `<div class="stepnav">${s.step > 1 ? `<button type="button" class="btn sec" data-pur-step="${s.step - 1}">${ic("left")} ${esc(t("nui.pur.back"))}</button>` : "<span></span>"}` +
       (s.step < 4 && s.step + 1 <= maxStep()
         ? `<button type="button" class="btn" data-pur-step="${s.step + 1}">${esc(t("nui.pur.next"))} ${ic("chev")}</button>`
+        : "") +
+      (s.step === 4 && can("purchase.buy")
+        ? `<span class="row">${s.edit !== null ? `<button type="button" class="btn sec" data-pur-noedit="1">${esc(t("nui.pur.cancel_edit"))}</button>` : ""}` +
+          `<button type="button" class="btn" data-pur-add="1" ${modelOf() ? "" : "disabled"}>${esc(t(s.edit !== null ? "nui.pur.save_line" : "nui.pur.add"))}</button></span>`
         : "") +
       `</div>`;
     const problem = s.data.problem
@@ -278,8 +374,32 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
     return `<span class="dot">${esc(t(`nui.pur.o_${o.state}`))}</span>`;
   }
 
+  function batches() {
+    const map = new Map();
+    for (const o of s.data.orders || []) {
+      const k = o.batch || o.no;
+      const b = map.get(k) || { no: k, at: o.at, list: [] };
+      b.list.push(o);
+      b.at = Math.min(b.at, o.at);
+      map.set(k, b);
+    }
+    return [...map.values()].sort((a, b) => b.no - a.no);
+  }
+
+  function batchStatus(b) {
+    const open = b.list.filter((o) => o.state === "preparing" || o.state === "waiting");
+    const done = b.list.filter((o) => o.state === "delivered").length;
+    if (b.list.length === 1) return orderStatus(b.list[0]);
+    if (!open.length)
+      return done
+        ? `<span class="dot ok">${esc(t("nui.pur.o_done", { done }))}</span>`
+        : `<span class="dot">${esc(t("nui.pur.o_cancelled"))}</span>`;
+    const waiting = open.filter((o) => o.state === "waiting").length;
+    return `<span class="dot warn">${esc(t("nui.pur.o_counts", { done, open: open.length }))}</span>${waiting ? `<small class="fdesc">${esc(t("nui.pur.o_waiting_n", { n: waiting }))}</small>` : ""}`;
+  }
+
   function pgOrders() {
-    const list = s.data.orders || [];
+    const list = batches();
     const th = (k, r) => `<th${r ? ' class="r"' : ""}>${esc(t(k))}</th>`;
     return (
       tabs() +
@@ -287,13 +407,25 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       (list.length
         ? `<div class="scroll"><table><thead><tr>${th("nui.pur.h_no")}${th("nui.pur.h_at")}${th("nui.pur.h_vehicle")}${th("nui.pur.unit")}${th("nui.pur.station")}${th("nui.pur.h_amount", 1)}${th("nui.pur.h_status")}<th></th></tr></thead><tbody>` +
           list
-            .map(
-              (o) =>
-                `<tr><td class="mono">K-${String(o.no).padStart(4, "0")}</td><td class="num">${esc(when(o.at))}</td>` +
-                `<td><b>${esc(o.model)}</b><small class="fdesc">${esc(o.category)}${o.equipment.length ? " · " + esc(o.equipment.join(", ")) : ""}</small></td>` +
-                `<td>${esc(o.unit || "–")}</td><td>${esc(o.station)}</td><td class="r num">${kr(o.price)}</td><td>${orderStatus(o)}</td>` +
-                `<td class="r">${(o.state === "preparing" || o.state === "waiting") && can("purchase.buy") ? `<button type="button" class="btn sec sm" data-pur-cancel="${esc(o.id)}">${esc(t("nui.pur.cancel"))}</button>` : ""}</td></tr>`,
-            )
+            .map((b) => {
+              const groups = new Map();
+              for (const o of b.list) {
+                const k = o.model + "|" + o.equipment.join(", ");
+                const g = groups.get(k) || { o, n: 0 };
+                g.n += 1;
+                groups.set(k, g);
+              }
+              const units = b.list.filter((o) => o.unit).map((o) => o.unit);
+              const stations = [...new Set(b.list.map((o) => o.station))];
+              const open = b.list.some((o) => o.state === "preparing" || o.state === "waiting");
+              const sum = b.list.reduce((n, o) => n + (o.state === "cancelled" ? 0 : o.price), 0);
+              return (
+                `<tr><td class="mono">K-${String(b.no).padStart(4, "0")}</td><td class="num">${esc(when(b.at))}</td>` +
+                `<td>${[...groups.values()].map((g) => `<b>${g.n > 1 ? `${g.n} × ` : ""}${esc(g.o.model)}</b><small class="fdesc">${esc(g.o.category)}${g.o.equipment.length ? " · " + esc(g.o.equipment.join(", ")) : ""}</small>`).join("")}</td>` +
+                `<td>${esc(units.slice(0, 2).join(", ") || "–")}${units.length > 2 ? ` <small class="fdesc">${esc(t("nui.pur.more_n", { n: units.length - 2 }))}</small>` : ""}</td><td>${esc(stations.join(", "))}</td><td class="r num">${kr(sum)}</td><td>${batchStatus(b)}</td>` +
+                `<td class="r">${open && can("purchase.buy") ? `<button type="button" class="btn sec sm" data-pur-cancel="${esc(b.no)}">${esc(t(b.list.length > 1 ? "nui.pur.cancel_rest" : "nui.pur.cancel"))}</button>` : ""}</td></tr>`
+              );
+            })
             .join("") +
           `</tbody></table></div>`
         : `<div class="empty"><span>${esc(t("nui.pur.no_orders"))}</span></div>`) +
@@ -360,19 +492,55 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
 
   // Køb og annullering -----------------------------------------------------------------------------------
 
+  function addLine() {
+    const l = current();
+    if (!l) return;
+    if (s.edit !== null && s.cart[s.edit]) s.cart[s.edit] = l;
+    else s.cart.push(l);
+    Object.assign(s, {
+      step: 1,
+      dept: null,
+      cat: null,
+      model: null,
+      opts: {},
+      qty: 1,
+      edit: null,
+      err: "",
+    });
+  }
+
+  function editLine(i) {
+    const l = s.cart[i];
+    if (!l) return;
+    const opts = {};
+    for (const id of l.opts) opts[id] = true;
+    Object.assign(s, {
+      edit: i,
+      dept: l.dept,
+      cat: l.cat,
+      model: l.model,
+      opts,
+      station: l.station,
+      qty: l.qty,
+    });
+    s.step = modelOf() ? 4 : 1;
+    s.err = "";
+  }
+
   async function buy() {
-    if (s.busy) return;
+    if (s.busy || !s.cart.length) return;
     s.busy = true;
     s.err = "";
     renderPortal();
     const r = await bus.send("purchase:buy", {
-      department: s.dept,
-      category: s.cat,
-      model: s.model,
-      station: s.station,
-      options: options()
-        .filter((e) => s.opts[e.id])
-        .map((e) => e.id),
+      lines: s.cart.map((l) => ({
+        department: l.dept,
+        category: l.cat,
+        model: l.model,
+        station: l.station,
+        options: l.opts,
+        qty: l.qty,
+      })),
     });
     s.busy = false;
     if (!r.ok) {
@@ -380,18 +548,33 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       renderPortal();
       return;
     }
+    const n = r.data?.count || count();
     s.data = r.data?.purchase || s.data;
-    Object.assign(s, { step: 1, dept: null, cat: null, model: null, opts: {}, view: "orders" });
-    showToast(t("nui.pur.ok_bought"));
+    Object.assign(s, {
+      step: 1,
+      dept: null,
+      cat: null,
+      model: null,
+      opts: {},
+      qty: 1,
+      cart: [],
+      edit: null,
+      view: "orders",
+    });
+    showToast(n === 1 ? t("nui.pur.ok_bought") : t("nui.pur.ok_bought_n", { n }));
     if (onChanged) onChanged();
     renderPortal();
   }
 
-  async function cancel(id) {
-    const r = await bus.send("purchase:cancel", { order: id });
+  async function cancel(no) {
+    const r = await bus.send("purchase:cancel", { batch: Number(no) });
     if (!r.ok) return showToast(errText(r));
     s.data = r.data?.purchase || s.data;
-    showToast(t("nui.pur.ok_cancelled"));
+    showToast(
+      r.data?.skipped
+        ? t("nui.pur.ok_cancelled_skip", { n: r.data.cancelled, m: r.data.skipped })
+        : t("nui.pur.ok_cancelled"),
+    );
     renderPortal();
   }
 
@@ -533,7 +716,27 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       Object.assign(s, { dept: d.purDept, cat: null, model: null, opts: {}, step: 2, err: "" });
     else if (d.purModel)
       Object.assign(s, { cat: d.purCat, model: d.purModel, opts: {}, step: 3, err: "" });
-    else if (d.purBuy) {
+    else if (d.purQty) s.qty = qtyOf(qtyOf(s.qty) + Number(d.purQty));
+    else if (d.purAdd) addLine();
+    else if (d.purEdit) editLine(Number(d.purEdit));
+    else if (d.purNoedit)
+      Object.assign(s, {
+        step: 1,
+        dept: null,
+        cat: null,
+        model: null,
+        opts: {},
+        qty: 1,
+        edit: null,
+      });
+    else if (d.purRm) {
+      const i = Number(d.purRm);
+      s.cart.splice(i, 1);
+      if (s.edit === i)
+        Object.assign(s, { edit: null, step: 1, dept: null, cat: null, model: null, opts: {} });
+      else if (s.edit !== null && s.edit > i) s.edit -= 1;
+      s.err = "";
+    } else if (d.purBuy) {
       buy();
       return true;
     } else if (d.purCancel) {
@@ -555,7 +758,15 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
     const d = e.target.dataset || {};
     if (d.purOpt) {
       s.opts[d.purOpt] = e.target.checked;
+      // Udstyr, der kræver andet udstyr (fx ANPG kræver Bifrost), vælger det med.
+      if (e.target.checked)
+        for (const id of reqs(options().find((x) => x.id === d.purOpt)))
+          if (options().some((x) => x.id === id)) s.opts[id] = true;
       renderPortal();
+      return true;
+    }
+    if (d.purF === "qty") {
+      s.qty = e.target.value; // gemmes som skrevet, så feltet beholder fokus; tallet kontrolleres ved tilføjelse
       return true;
     }
     if (d.purF) {
@@ -593,6 +804,9 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       cat: null,
       model: null,
       opts: {},
+      qty: 1,
+      cart: [],
+      edit: null,
       err: "",
       error: "",
       modal: null,

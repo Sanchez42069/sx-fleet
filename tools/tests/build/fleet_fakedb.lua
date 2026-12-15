@@ -226,7 +226,7 @@ function FleetDb.attach(fake, SQL)
             data.orders[p[1]] = { order_id = p[1], order_no = p[2], state = "preparing", department = p[3],
                 category = p[4], model = p[5], station = p[6], district = p[7], equipment = p[8], price = p[9],
                 account_id = p[10], payment_id = p[11], ordered_by = p[12], ordered_name = p[13], ready_at = p[14],
-                created_at = p[15], updated_at = p[16] }
+                created_at = p[15], updated_at = p[16], batch_no = p[17] }
             return 1
         end,
         orderState = function(p)

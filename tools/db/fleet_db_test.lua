@@ -336,6 +336,7 @@ function TestFleetDb.testPurchaseOrdersRadioArchiveAndSeries()
     lu.assertEquals(#list.data, 1)
     lu.assertEquals(list.data[1].equipment, { "anpg" })
     lu.assertEquals(list.data[1].state, "preparing")
+    lu.assertEquals(tonumber(list.data[1].batch_no), 1, "bestillingens nummer (F7b)")
     -- Levering: køretøj, Radio ID og ordrens status i én transaktion.
     local t = repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 11 01", "DK48213",
         "p01"), 2), repo.setRadioStatement(U1, "5100001", 2), repo.setFundingStatement(U1, o.account, 2),

@@ -81,7 +81,7 @@ function Purchase.new(opts)
             end
             if state and (rule or fit.mode == "fixed") then
                 out[#out + 1] = { id = id, label = cfg.Equipment[id].label, price = cfg.Equipment[id].price or 0,
-                    state = state }
+                    state = state, requires = cfg.Equipment[id].requires or {} }
             end
         end
         return out
@@ -151,7 +151,7 @@ function Purchase.new(opts)
         local n = repo.orderMaxNo()
         if not n.ok then return n end
         p.nextNo = n.data + 1
-        local q = repo.orders(math.max(0, n.data - 50))
+        local q = repo.orders(math.max(0, n.data - 200))
         if not q.ok then return q end
         p.orders = {}
         for _, r in ipairs(q.data) do p.orders[r.order_id] = r end
@@ -179,9 +179,9 @@ function Purchase.new(opts)
 
     -- Køb -----------------------------------------------------------------------------------------------------
 
-    ---a: { department, category, model, station, options = { id, ... } }
-    function p.buy(actor, a)
-        if p.problem then return fail("conflict", "numbering_invalid", { problem = p.problem }) end
+    ---Kontrollerer én bestillingslinje. a: { department, category, model, station, options = { id, ... } }.
+    ---Udstyr med requires (fx ANPG kræver Bifrost) kræver, at det andet udstyr er med: fast, standard eller valgt.
+    function p.validate(a)
         local dep = cfg.Departments[a.department or ""]
         if not dep then return fail("invalid_argument", "unknown_department") end
         local inDep = false
@@ -197,8 +197,7 @@ function Purchase.new(opts)
         local district = p.districtOf(a.station)
         if not district then return fail("conflict", "station_without_district", { station = st.label }) end
         if not district.active then return fail("conflict", "district_inactive", { district = district.label }) end
-        local options, optionList = {}, {}
-        local allowed = {}
+        local options, optionList, allowed = {}, {}, {}
         for _, e in ipairs(p.equipmentFor(a.category, model)) do allowed[e.id] = e.state end
         for _, id in ipairs(a.options or {}) do
             if allowed[id] ~= "option" then return fail("invalid_argument", "equipment_not_allowed", { item = id }) end
@@ -207,49 +206,107 @@ function Purchase.new(opts)
                 optionList[#optionList + 1] = id
             end
         end
+        for id, state in pairs(allowed) do
+            if state ~= "option" or options[id] then
+                for _, need in ipairs((cfg.Equipment[id] or {}).requires or {}) do
+                    local s = allowed[need]
+                    if not (s == "fixed" or s == "standard" or options[need]) then
+                        return fail("invalid_argument", "equipment_requires", {
+                            item = (cfg.Equipment[id] or {}).label or id,
+                            needs = (cfg.Equipment[need] or {}).label or need })
+                    end
+                end
+            end
+        end
         table.sort(optionList)
         local _, total = priceOf(a.category, model, options)
-        local now = clock()
-        local order = { id = newId(), no = p.nextNo, department = a.department, category = a.category,
-            model = model, station = a.station, district = district.number, equipment = optionList, price = total,
-            by = actor.charId, name = actor.name, at = now,
-            readyAt = now + (cfg.Purchase.DeliveryMinutes or 0) * 60000 }
+        return Result.ok({ department = a.department, category = a.category, model = model, station = a.station,
+            stationLabel = st.label, district = district.number, equipment = optionList, price = total })
+    end
+
+    ---Samlet bestilling (F7b). lines: { { department, category, model, station, options, qty }, ... }.
+    ---Hele bestillingen kontrolleres først. Alle køretøjer får hver sin ordrelinje og reservation, skrevet i én
+    ---transaktion. Leveringen sker bagefter køretøj for køretøj.
+    function p.order(actor, lines)
+        if p.problem then return fail("conflict", "numbering_invalid", { problem = p.problem }) end
+        if type(lines) ~= "table" or #lines == 0 then return fail("invalid_argument", "empty_order") end
+        local max, count = cfg.Purchase.MaxPerOrder or 50, 0
+        local checked = {}
+        for i, a in ipairs(lines) do
+            local qty = math.tointeger(a.qty or 1)
+            if not qty or qty < 1 then return fail("invalid_argument", "quantity", { line = i }) end
+            count = count + qty
+            if count > max then return fail("invalid_argument", "order_too_large", { max = max }) end
+            local r = p.validate(a)
+            if not r.ok then
+                r.err.details = r.err.details or {}
+                r.err.details.line = i
+                return r
+            end
+            r.data.qty = qty
+            checked[#checked + 1] = r.data
+        end
         local e = eco()
+        local now = clock()
+        local readyAt = now + (cfg.Purchase.DeliveryMinutes or 0) * 60000
+        local batch, no = p.nextNo, p.nextNo
+        local rows, statements, items = {}, {}, {}
+        for _, l in ipairs(checked) do
+            local payer
+            if e then
+                -- En model uden pris kan ikke købes, når økonomien er slået til (fund i F7: køb til 0 kr).
+                if l.price <= 0 then return fail("conflict", "model_without_price") end
+                payer = e.payerFor(l.station)
+                if not payer then return fail("conflict", "no_account") end
+            end
+            for _ = 1, l.qty do
+                local id = newId()
+                local row = { order_id = id, order_no = no, batch_no = batch, state = "preparing",
+                    department = l.department, category = l.category, model = l.model, station = l.station,
+                    district = l.district, equipment = l.equipment, price = l.price, account_id = payer,
+                    payment_id = payer and id or nil, ordered_by = actor.charId, ordered_name = actor.name,
+                    ready_at = readyAt, created_at = now, updated_at = now }
+                rows[#rows + 1] = row
+                statements[#statements + 1] = repo.orderInsertStatement({ id = id, no = no, batch = batch,
+                    department = l.department, category = l.category, model = l.model, station = l.station,
+                    district = l.district, equipment = l.equipment, price = l.price, account = payer,
+                    payment = row.payment_id, by = actor.charId, name = actor.name, readyAt = readyAt, at = now })
+                if payer then
+                    items[#items + 1] = { account = payer, amount = l.price, kind = "purchase",
+                        text = Equipment.label(cfg, l.model), refType = "order", refId = id, paymentId = id }
+                end
+                no = no + 1
+            end
+        end
         local r
-        -- En model uden pris kan ikke købes, når økonomien er slået til (fund i F7: køb til 0 kr).
-        if e and total <= 0 then return fail("conflict", "model_without_price") end
-        if e and total > 0 then
-            local payer = e.payerFor(a.station)
-            if not payer then return fail("conflict", "no_account") end
-            order.account = payer
-            order.payment = true
-        end
-        -- Reservationen og ordren skrives i samme transaktion. Betalingen har ordrens id.
-        if order.payment then
+        if #items > 0 then
             ---@cast e -nil
-            r = e.reserve(actor, { account = order.account, amount = total, kind = "purchase",
-                text = Equipment.label(cfg, model), refType = "order", refId = order.id, paymentId = order.id,
-                extra = { repo.orderInsertStatement({ id = order.id, no = order.no, department = order.department,
-                    category = order.category, model = model, station = order.station, district = order.district,
-                    equipment = optionList, price = total, account = order.account, payment = order.id,
-                    by = order.by, name = order.name, readyAt = order.readyAt, at = now }) } })
-            if not r.ok then return r end
+            r = e.reserveMany(actor, items, statements)
         else
-            r = repo.transaction({ repo.orderInsertStatement({ id = order.id, no = order.no,
-                department = order.department, category = order.category, model = model, station = order.station,
-                district = order.district, equipment = optionList, price = total, by = order.by, name = order.name,
-                readyAt = order.readyAt, at = now }) })
-            if not r.ok then return r end
+            r = repo.transaction(statements)
         end
-        p.nextNo = p.nextNo + 1
-        p.orders[order.id] = { order_id = order.id, order_no = order.no, state = "preparing",
-            department = order.department, category = order.category, model = model, station = order.station,
-            district = order.district, equipment = optionList, price = total, account_id = order.account,
-            payment_id = order.payment and order.id or nil, ordered_by = order.by, ordered_name = order.name,
-            ready_at = order.readyAt, created_at = now, updated_at = now }
-        log("info", "purchase.ordered", { no = order.no, model = Equipment.label(cfg, model), station = st.label,
-            name = actor.name or "?", price = total })
-        return Result.ok({ order = order.id })
+        if not r.ok then return r end
+        p.nextNo = no
+        local total = 0
+        for _, row in ipairs(rows) do
+            p.orders[row.order_id] = row
+            total = total + row.price
+        end
+        if #rows == 1 then
+            local o = rows[1]
+            log("info", "purchase.ordered", { no = o.order_no, model = Equipment.label(cfg, o.model),
+                station = checked[1].stationLabel, name = actor.name or "?", price = total })
+        else
+            log("info", "purchase.ordered_batch", { no = batch, count = #rows, name = actor.name or "?",
+                price = total })
+        end
+        return Result.ok({ order = rows[1].order_id, batch = batch, count = #rows })
+    end
+
+    ---Ét køretøj (F7). Bruger den samlede bestilling med én linje.
+    function p.buy(actor, a)
+        return p.order(actor, { { department = a.department, category = a.category, model = a.model,
+            station = a.station, options = a.options, qty = 1 } })
     end
 
     local function setState(o, to, extra)
@@ -282,6 +339,28 @@ function Purchase.new(opts)
         if not r.ok then return r end
         o.state, o.wait_reason, o.updated_at = "cancelled", "cancelled", now
         return Result.ok(true)
+    end
+
+    ---Annullerer de køretøjer i bestillingen, der ikke er leveret. Hver reservation frigives for sig. Leverede
+    ---køretøjer påvirkes ikke. En betaling, der afventer afstemning, springes over.
+    function p.cancelBatch(actor, batch)
+        local list = {}
+        for _, o in pairs(p.orders) do
+            if (tonumber(o.batch_no) or tonumber(o.order_no)) == batch
+                and (o.state == "preparing" or o.state == "waiting") then
+                list[#list + 1] = o
+            end
+        end
+        if #list == 0 then return fail("conflict", "order_state") end
+        table.sort(list, function(x, y) return x.order_no < y.order_no end)
+        local done, skipped = 0, 0
+        for _, o in ipairs(list) do
+            local r = p.cancel(actor, o.order_id)
+            if r.ok then done = done + 1 else skipped = skipped + 1 end
+        end
+        log("info", "purchase.cancelled_batch", { no = batch, count = done, skipped = skipped,
+            name = actor.name or "?" })
+        return Result.ok({ cancelled = done, skipped = skipped })
     end
 
     -- Levering ------------------------------------------------------------------------------------------------

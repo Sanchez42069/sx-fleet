@@ -71,7 +71,7 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.10.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.11.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
@@ -136,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 11 af 11")
+    lu.assertStrContains(text, "Database: version 12 af 12")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 11).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 12).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -1409,8 +1409,15 @@ function TestFleetEquipment.testWorkshopWorkOnlyInTheAreaAndNotIssued()
     lu.assertTrue(r.ok, reason(r))
     lu.assertEquals(eqOf(panelOf(r), "sine").func, "ok")
     Mock.run(s, 3000)
+    -- ANPG kræver Bifrost (F7b), og Bifrost afmonteres ikke, mens ANPG er monteret.
+    lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })), "equipment_requires")
+    Mock.run(s, 1100)
+    lu.assertTrue(car(s, 5, "equipment:install", "Bravo 01", { item = "bifrost" }).ok)
+    Mock.run(s, 1100)
     local i = car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })
     lu.assertTrue(i.ok, reason(i))
+    Mock.run(s, 1100)
+    lu.assertEquals(reason(car(s, 5, "equipment:remove", "Bravo 01", { item = "bifrost" })), "equipment_required_by")
     lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })), "equipment_installed")
     lu.assertEquals(reason(car(s, 5, "equipment:remove", "Bravo 01", { item = "sine" })), "equipment_fixed")
     lu.assertTrue(car(s, 3, "equipment:remove", "Bravo 01", { item = "anpg" }).ok, "flådeansvarlig")
@@ -2309,6 +2316,87 @@ function TestFleetPurchase.testATypeMismatchNeverRemovesAnIssuedVehicle()
     lu.assertStrContains(out(s), "er i brug")
     lu.assertNotNil(s.vehicles[ent], "entity'en er urørt")
     lu.assertEquals(s.deleted, {})
+end
+
+-- Samlede bestillinger (F7b) ----------------------------------------------------------------------------------
+
+local function order(s, lines)
+    local r = rpc(s, 6, "purchase:buy", { lines = lines })
+    Mock.run(s, 1100)
+    return r
+end
+
+local function line(dep, cat, model, station, qty, options)
+    return { department = dep, category = cat, model = model, station = station, qty = qty, options = options }
+end
+
+function TestFleetPurchase.testABatchReservesEachVehicleAndDeliversThemOneByOne()
+    local s = purWorld()
+    fund(s, KBH, 5000000)
+    fund(s, NSJ, 1000000)
+    local r = order(s, { line("beredskab", "bravo", "police", "vestby", 3),
+        line("beredskab", "bravo", "police2", "paleto", 1) })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    lu.assertEquals(r.data.count, 4)
+    lu.assertStrContains(out(s), "bestilling 1 – 4 køretøjer")
+    lu.assertEquals(units(s), { "Bravo 09 01", "Bravo 11 01", "Bravo 11 02" }, "Vestby har to pladser til biler")
+    lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 395000, "kun den ventende bils reservation står tilbage")
+    lu.assertEquals(s.db.fleet.accounts[NSJ].reserved, 0)
+    local v = rpc(s, 6, "purchase:view").data.purchase
+    local waiting = 0
+    for _, o in ipairs(v.orders) do
+        lu.assertEquals(o.batch, 1)
+        if o.state == "waiting" then waiting = waiting + 1 end
+    end
+    lu.assertEquals(waiting, 1)
+    -- Annullering af resten frigiver kun den ventende bils reservation. De leverede biler er urørte.
+    local c = rpc(s, 6, "purchase:cancel", { batch = 1 })
+    lu.assertTrue(c.ok, tostring(reason(c)))
+    lu.assertEquals({ c.data.cancelled, c.data.skipped }, { 1, 0 })
+    lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 0)
+    lu.assertEquals(s.db.fleet.accounts[KBH].balance, 5000000 - 2 * 395000)
+    lu.assertEquals(units(s), { "Bravo 09 01", "Bravo 11 01", "Bravo 11 02" })
+end
+
+function TestFleetPurchase.testTheWholeBatchIsCheckedFirst()
+    local s = purWorld()
+    fund(s, KBH, 1000000)
+    lu.assertEquals(reason(order(s, { line("beredskab", "bravo", "police", "vestby", 3) })), "insufficient_funds")
+    local bad = order(s, { line("beredskab", "bravo", "police", "vestby", 1),
+        line("beredskab", "bravo", "riot", "vestby", 1) })
+    lu.assertEquals(reason(bad), "model_not_allowed")
+    lu.assertEquals(bad.err.details.line, 2)
+    lu.assertEquals(reason(order(s, { line("beredskab", "bravo", "police", "vestby", 51) })), "order_too_large")
+    lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 0, "intet er reserveret")
+    lu.assertEquals(units(s), {})
+    local n = 0
+    for _ in pairs(s.db.fleet.orders) do n = n + 1 end
+    lu.assertEquals(n, 0, "ingen ordrer")
+end
+
+function TestFleetPurchase.testOrdersSurviveARestart()
+    local s = purWorld('return { Purchase = { DeliveryMinutes = 1 } }\n')
+    fund(s, KBH, 5000000)
+    lu.assertTrue(order(s, { line("beredskab", "bravo", "police", "vestby", 2) }).ok)
+    Mock.stop(s, RES)
+    boot(s)
+    lu.assertEquals(#rpc(s, 6, "purchase:view").data.purchase.orders, 2)
+    Mock.run(s, 70000)
+    lu.assertEquals(units(s), { "Bravo 11 01", "Bravo 11 02" })
+    lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 0)
+    lu.assertEquals(s.db.fleet.accounts[KBH].balance, 5000000 - 2 * 395000, "hvert køretøj er betalt én gang")
+end
+
+function TestFleetPurchase.testAnpgNeedsBifrost()
+    local s = purWorld('return { Purchase = { DeliveryMinutes = 0 }, Categories = { faerdsel = { '
+        .. 'label = "Færdsel", series = "Bravo", models = { "police2" }, equipment = { bifrost = "option", '
+        .. 'anpg = "option" } } }, Departments = { faerdsel = { label = "Færdsel", '
+        .. 'categories = { "faerdsel" } } } }\n')
+    fund(s, KBH, 5000000)
+    lu.assertEquals(reason(buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg" } })),
+        "equipment_requires")
+    lu.assertTrue(buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg", "bifrost" } }).ok)
+    lu.assertEquals(installedOf(s, byUnit(s, "Bravo 11 01").vehicle_uid), { "anpg", "bifrost", "emergency", "sine" })
 end
 
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,

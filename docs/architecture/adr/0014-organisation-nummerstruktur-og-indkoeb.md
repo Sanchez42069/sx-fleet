@@ -90,3 +90,14 @@ Kunden kan ændre alle navne, koder, modeller, afdelinger og regler i config.
   udstyr (`Models.<model>.extras`) eller sat som standard på modellen (`Models.<model>.standardExtras`). Godkendt
   15. december 2026.
 - `Purchase.DefaultModels = false` fjerner standardmodellerne fra kataloget (godkendt 15. december 2026).
+
+## Samlet bestilling (F7b, godkendt 15. december 2026)
+
+- En bestilling (`batch_no`) består af ordrelinjer, én pr. køretøj, hver med sin egen reservation. Hele
+  bestillingen kontrolleres og reserveres i én transaktion i Fleets database. Reservationer er Fleets egen
+  bogføring, så det er atomisk, også ved ESX-konti. Betalingen til en ekstern konto sker først ved levering, ét
+  køretøj ad gangen, og antages ikke at være atomisk: den følger F6 (pending, unknown og afstemning).
+- Levering og annullering sker pr. køretøj. Leverede køretøjer påvirkes aldrig af en annullering.
+- Ingen godkendelsesflow og ingen indkøbsadministration ud over dette.
+- ANPG kræver Bifrost (`Equipment.anpg.requires`). Reglen gælder kun i Fleet. SX-produkterne virker fortsat
+  selvstændigt.
