@@ -554,22 +554,35 @@ export function createCreator({ resource, t, esc, $ }) {
     $("gcHelp").innerHTML = h;
   }
 
+  // Stationerne grupperet efter politikreds.
   function renderSelects() {
-    const districts = [...new Set(gc.stations.map((s) => s.setup.district || ""))]
-      .filter(Boolean)
-      .sort();
-    const list = gc.stations.map(
-      (s) =>
-        `<option value="${esc(s.id)}" ${s.id === gc.cur ? "selected" : ""}>${esc((s.setup.district ? s.setup.district + " · " : "") + (s.setup.label || s.id))}</option>`,
-    );
+    const groups = new Map();
+    const add = (district, html) => {
+      if (!groups.has(district)) groups.set(district, []);
+      groups.get(district).push(html);
+    };
+    for (const s of gc.stations)
+      add(
+        s.setup.district || "",
+        `<option value="${esc(s.id)}" ${s.id === gc.cur ? "selected" : ""}>${esc(s.setup.label || s.id)}</option>`,
+      );
     if (gc.work?.isNew)
-      list.push(
+      add(
+        gc.work.district || "",
         `<option value="${esc(gc.work.id)}" selected>${esc(gc.work.label)} (${esc(t("nui.gc.unsaved"))})</option>`,
       );
-    $("gcStation").innerHTML = list.length
-      ? list.join("")
+    const keys = [...groups.keys()].sort();
+    $("gcStation").innerHTML = keys.length
+      ? keys
+          .map((d) =>
+            d
+              ? `<optgroup label="${esc(d)}">${groups.get(d).join("")}</optgroup>`
+              : groups.get(d).join(""),
+          )
+          .join("")
       : `<option>${esc(t("nui.gc.no_stations"))}</option>`;
-    $("gcDistricts").innerHTML = districts
+    $("gcDistricts").innerHTML = keys
+      .filter(Boolean)
       .map((d) => `<option value="${esc(d)}"></option>`)
       .join("");
   }

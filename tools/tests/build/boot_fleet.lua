@@ -1487,6 +1487,52 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
     lu.assertFalse(s.nui.focus[1])
 end
 
+function TestFleetClient.testGarageCreatorOpensOnlyForAdminsAndCloses()
+    local s = sim()
+    s.output = {}
+    Mock.start(s, RES, "client")
+    lu.assertNotNil(s.commands.garagecreator, "kommandoen /garagecreator findes")
+    s.commands.garagecreator(0, {})
+    local req = s.serverEvents[#s.serverEvents]
+    lu.assertEquals(req.name, RES .. ":sv:creator:open")
+    Mock.netEvent(s, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req.args[1].reqId, ok = false,
+        err = { code = "forbidden" } })
+    lu.assertFalse(s.nui.focus[1], "afslag: intet åbnes")
+    -- Kameraet og tegningen findes kun i spillet: enkle erstatninger her.
+    local G, calls = s.G, {}
+    for _, name in ipairs({ "SetCamCoord", "SetCamRot", "SetCamFov", "RenderScriptCams", "DestroyCam",
+        "SetFocusPosAndVel", "ClearFocus", "FreezeEntityPosition", "DisplayRadar", "DisableAllControlActions",
+        "SetEntityVisible", "DrawPoly", "DrawLine", "DrawMarker", "SetDrawOrigin", "SetTextScale", "SetTextFont",
+        "SetTextCentre", "SetTextOutline", "SetTextColour", "BeginTextCommandDisplayText",
+        "AddTextComponentSubstringPlayerName", "EndTextCommandDisplayText", "ClearDrawOrigin" }) do
+        G[name] = function() calls[name] = (calls[name] or 0) + 1 end
+    end
+    G.CreateCam = function() return 7 end
+    G.GetEntityHeading = function() return 90.0 end
+    G.GetCamFov = function() return 60.0 end
+    G.GetActiveScreenResolution = function() return 1920, 1080 end
+    G.GetGroundZFor_3dCoord = function() return true, 27.5 end
+    s.commands.garagecreator(0, {})
+    req = s.serverEvents[#s.serverEvents]
+    Mock.netEvent(s, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req.args[1].reqId, ok = true,
+        data = { stations = {}, models = { "police" }, categories = {}, rules = {}, occupied = {} } })
+    lu.assertTrue(s.nui.focus[1], "panelet har fokus")
+    local open
+    for _, m in ipairs(s.nui.messages) do
+        if m.type == "gc:open" then open = m.data end
+    end
+    lu.assertNotNil(open, "panelet får stationerne")
+    assert(open)
+    lu.assertEquals(open.here.z, 27.5, "jordhøjden, hvor spilleren står")
+    lu.assertEquals(open.pose.fov, 60.0)
+    Mock.run(s, 100)
+    lu.assertTrue((calls.SetCamCoord or 0) > 0, "kameraet styres")
+    s.nui.callbacks["gc:close"]({ v = 1, data = {} }, function() end)
+    Mock.run(s, 100)
+    lu.assertFalse(s.nui.focus[1], "lukket")
+    lu.assertTrue((calls.DestroyCam or 0) > 0)
+end
+
 function TestFleetClient.testTargetOptionsCabinetAndOnlyOnFleetVehicles()
     local s0 = sim()
     s0.output = {}
