@@ -26,6 +26,8 @@ simulation S15 (`reference/simulation-s15/`).
 - Modellens grundflade måles af bilens netværksejer (`GetModelDimensions`) og sendes med standmålingerne. Indtil
   da regnes med 2,0 × 5,0 m.
 - Pladser er ikke tildelt bestemte biler. Alle kompatible, ledige pladser på stationen kan bruges (`categories`).
+- Præciseret 15. december 2026: pladsen tilhører stationen, og en bil har kun en aktuel plads, når den er
+  parkeret der. Biler bytter aldrig plads, og en bil på værksted reserverer ingen plads (gennemført i F5c).
 - Parkeret, når: alle fire hjørner af modellens grundflade ligger i feltet (`Parking.Tolerance`, standard 0,3 m),
   retningen afviger højst `Parking.MaxAngle` (standard 15°) fra feltet, forlæns eller baglæns, højden er inden for
   feltets tolerance, bilen holder stille og er forladt i `Parking.Seconds`, og pladsen er ledig og ikke reserveret.

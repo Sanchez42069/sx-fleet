@@ -8,7 +8,9 @@
 1. En parkeringsplads er et roteret rektangulært felt: midtpunkt (x, y, z), bredde, længde, rotation og
    højdetolerance (etage). Ikke et enkelt koordinat.
 2. Pladser er ikke permanent tildelt bestemte køretøjer. Alle kompatible, ledige pladser på stationen kan bruges.
-   En plads kan valgfrit begrænses til bestemte køretøjskategorier.
+   En plads kan valgfrit begrænses til bestemte køretøjskategorier. Pladsen tilhører stationen: et køretøj har kun
+   en aktuel plads, når det er registreret som parkeret der. Biler bytter aldrig plads, og en bil på værksted
+   reserverer ingen plads (præciseret 15. december 2026).
 3. Automatisk aflevering kræver, at
    - hele køretøjets grundflade (de fire hjørner af modellens dimensioner) ligger inden for feltet med en lille,
      konfigurerbar tolerance. Det er ikke nok, at midtpunktet er i feltet,

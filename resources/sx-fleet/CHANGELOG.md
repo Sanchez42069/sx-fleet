@@ -1,5 +1,21 @@
 # Ændringslog – sx-fleet
 
+## 0.8.0 (pre-alpha) – F5c Garage Creator
+
+- Garage Creator i spillet (`/garagecreator`, kun ACE `sx-fleet.admin`): frit kamera, zoner tegnet i verden,
+  gennemsigtige prøvebiler (lokale, ikke flådekøretøjer), gizmo, menu i siden. Politikredse og stationer,
+  garageområde, parkeringsfelter, kopiering, rækker, automatisk nummerering, køretøjstyper pr. plads, nøgleskab,
+  administrationscomputer, værkstedsområde, bjærgningspunkt og etager. Test af parkering med en prøvebil før
+  gemning, fortryd og annullér, import og eksport af en station som JSON.
+- Stationer gemmes i databasen (migration 0008: `sx_fleet_station_setups`) og gælder med det samme uden genstart.
+  De erstatter stationen med samme id fra `config/garage.lua`, som fortsat virker. En plads med en bil kan flyttes
+  (bilen bliver stående), men ikke slettes. En station med køretøjer kan ikke slettes.
+- Pladser tilhører stationen: en bil har kun en aktuel plads, når den er parkeret der. Biler bytter aldrig plads,
+  og en bil på værksted reserverer ingen plads (migration 0008 rydder op).
+- Administrationscomputeren åbner portalen ("Åbn Fleet" i ox_target). En bjærget bil sættes ved
+  bjærgningspunktet.
+- Ny nøglelyd (egen, `web/sounds`). Egen lyd kan vælges med `UI.KeySound`.
+
 ## 0.7.0 (pre-alpha) – F5b Nøgleskab og automatisk parkering
 
 - Nøgleskabet erstatter terminalen (ox_target på skabet, design fra simulation S15). Kun ledige biler hænger. Tag,

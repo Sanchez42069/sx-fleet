@@ -70,6 +70,26 @@ sx-fleet:vehicle clarify FL00001 remove    # slet det fundne køretøj, flådek�
 sx-fleet:vehicle clarify FL00001 release   # intet findes længere
 ```
 
+## Garage Creator (F5c)
+
+Stationer, parkeringsfelter, nøgleskabe og punkter oprettes i spillet uden koordinater og uden genstart. Skriv
+`/garagecreator` (kræver ACE `sx-fleet.admin`).
+
+- **Kamera:** W/A/S/D flytter, Mellemrum og C op og ned, Shift hurtigere, højre mus kigger rundt, hjulet frem og
+  tilbage.
+- **Placér:** vælg et værktøj i menuen og klik i verden. Felter og punkter sættes på jorden. Vælg et objekt med
+  venstre mus og træk det. Q/E roterer (Shift 15°), PgUp/PgDn ændrer højden, Ctrl+D kopierer, Delete sletter.
+- **Parkeringsfelter:** bredde, længde, rotation og højdetolerance i menuen. Den gennemsigtige prøvebil viser, om
+  en bil kan stå der. "Opret række" laver flere pladser med valgfri afstand og nummererer dem. Felter, der
+  overlapper, bliver røde og kan ikke gemmes. "Køretøjstyper" begrænser pladsen (ingen valgt = alle).
+- **Etager:** "+ Over" og "+ Under" til parkeringshuse og kældre. Hver etage har sin højde.
+- **Test parkering:** kør en lokal prøvebil ind på en plads (også ugemte felter). Backspace går tilbage.
+- **Gem** gælder med det samme. **Annullér** går tilbage til det gemte. **Fortryd/Gentag** med Ctrl+Z/Ctrl+Y.
+- **Eksportér/Importér** en station som JSON (fx til en anden server).
+
+En station fra Garage Creator erstatter stationen med samme id i `config/garage.lua`. En plads, hvor en bil er
+parkeret, kan flyttes, men ikke slettes, og bilen bliver stående. En station med køretøjer kan ikke slettes.
+
 ## Parkeringsfelter (F5b)
 
 Hver plads i `config/garage.lua` er et felt: midten på jorden (`coords = { x, y, z, h }`, h = retning), valgfri

@@ -47,8 +47,8 @@ garagemodel (F1b). De tages kun op, når de skaber værdi.
 | F3 Stand, kilometer og brændstof (enkel) | Færdig (PR #4, kontrolleret på FXServer) |
 | F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer). Videre udvikling på pause |
 | F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard). Videre udvikling på pause |
-| F5b Nøgleskab og automatisk aflevering | Pull request #7 (`feature/f5b-keycabinet`) |
-| F5c Garage Creator | Prototype |
+| F5b Nøgleskab og automatisk aflevering | Færdig (PR #7, kontrolleret på FXServer med én spiller) |
+| F5c Garage Creator | Pull request #8 (`feature/f5c-garage-creator`) |
 
 ## Oprindelig plan (historik)
 
