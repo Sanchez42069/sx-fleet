@@ -65,7 +65,7 @@ function Economy.new(opts)
     local e = { accounts = {}, open = {}, nextNo = 1, settings = nil, online = {} }
 
     ---@return table
-    local function acc(id) return id and e.accounts[id] or nil end
+    local function acc(id) return (id and e.accounts[id] or nil) --[[@as table]] end
     e.account = acc
 
     function e.disposable(a) return a.balance - (a.reserved or 0) end
