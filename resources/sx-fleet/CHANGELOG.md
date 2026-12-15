@@ -12,6 +12,9 @@
   "Bjærg til værksted" på bilen ude i byen.
 - Parkeringskontrollen bruger hver models faktiske mål (målt i spillet og gemt pr. model). `/fleetpos` i en bil
   giver en pladslinje med feltets midte på jorden, retning og størrelse.
+- En bil, der ikke er i verden (fx på værksted), holder ikke sin plads: en anden bil kan parkere der, og den får
+  den parkerende bils tidligere plads. Rettes en plads i `garage.lua`, flyttes en bil, der aldrig er kørt fra den,
+  til det nye felt ved genstart. Portalens køretøjsliste viser pladsen.
 - Portalen: tilbagekald en glemt nøgle (`issue.revoke`).
 - Migration 0007: `car_state`, `cab_station`, `cab_hook`.
 

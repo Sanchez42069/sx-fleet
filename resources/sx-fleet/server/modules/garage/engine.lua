@@ -262,7 +262,10 @@ function Engine.new(o)
             return false
         end
         local c = sp.coords
-        local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z,
+        -- Et parkeringsfelt ligger på jorden: bilen skabes lidt over det og lander selv (en gemt position er
+        -- bilens egen og bruges uændret).
+        local lift = sp.id and 0.6 or 0
+        local entity = n.CreateVehicleServerSetter(n.GetHashKey(rt.row.model), vehicleType(rt), c.x, c.y, c.z + lift,
             (c.h or 0) + 0.0)
         if not entity or entity == 0 or not n.DoesEntityExist(entity) then
             stats.failures = stats.failures + 1
@@ -570,7 +573,7 @@ function Engine.new(o)
             end
             if p ~= rt.row.physical then
                 local from = rt.row.physical
-                if o.registry.setPhysical(rt.row.vehicle_uid, p, from).ok then rt.row.physical = p end
+                if o.registry.setPhysical(rt.row.vehicle_uid, p, from, rt.row.unit).ok then rt.row.physical = p end
             end
         end
         if rt.removing then removeNow(rt, rt.removing.reason) end
@@ -633,6 +636,14 @@ function Engine.new(o)
                         and trimPlate(n.GetVehicleNumberPlateText(ent)) == trimPlate(rt.row.plate) then
                         bind(rt, ent, true)
                         rebound = rebound + 1
+                        -- Er pladsen flyttet i garage.lua, flyttes en bil, der aldrig er kørt fra den, til det nye
+                        -- felt: den fjernes og skabes igen dér af den almindelige indlæsning.
+                        local a = rt.row.last_position == nil and rt.row.issue_state ~= "issued" and present(rt)
+                            and e.anchor(rt)
+                        if a then
+                            local x, y = xyz(n.GetEntityCoords(ent))
+                            if dist2(x, y, 0, a.coords.x, a.coords.y, 0) > 1.0 then removeNow(rt, "space_moved") end
+                        end
                     end
                 end
             end

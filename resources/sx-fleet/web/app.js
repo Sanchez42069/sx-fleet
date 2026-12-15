@@ -203,7 +203,7 @@ function pgVehicles() {
       .map(
         (x) =>
           `<tr data-veh="${esc(x.unit)}" tabindex="0"><td class="vn">${esc(x.unit)}</td><td>${esc(x.model)}</td>` +
-          `<td>${esc(x.category)}</td><td class="num">${esc(x.plate)}</td><td>${esc(x.station || "–")}</td>` +
+          `<td>${esc(x.category)}</td><td class="num">${esc(x.plate)}</td><td>${esc(x.station || "–")}${x.space ? " · " + esc(x.space) : ""}</td>` +
           `<td>${statusDot(x)}</td><td class="go">${ic("chev")}</td></tr>`,
       )
       .join("") +

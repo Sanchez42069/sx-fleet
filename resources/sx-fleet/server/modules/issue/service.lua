@@ -451,7 +451,9 @@ function Issue.new(app, g)
                 local ok, why, touched = Parking.check(car, Parking.field(sp, cfg.Parking), cfg.Parking)
                 if ok and not g.stations.spaceAllows(sp, rt.row.category) then ok, why = false, "category" end
                 local holder = ok and holderOf(rt, id, sp.id) or nil
-                if holder and carState(holder) == "space" then ok, why = false, "taken" end
+                -- Optaget, når en anden bil faktisk står på pladsen. En bil, der ikke er i verden (fx på
+                -- værksted), holder ikke pladsen: den får den parkerende bils tidligere plads i stedet.
+                if holder and carState(holder) == "space" and holder.entity then ok, why = false, "taken" end
                 if ok then return id, sp.id, holder end
                 if touched then reason = reason or why end
             end

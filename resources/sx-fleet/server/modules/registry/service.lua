@@ -167,12 +167,12 @@ function Registry.new(app, deps)
     end
 
     ---Fysisk tilstand ud fra målinger (intakt, beskadiget, ødelagt) med historik.
-    function reg.setPhysical(uid, physical, from)
+    function reg.setPhysical(uid, physical, from, unit)
         local now = core.clock()
         return repo.transaction({ repo.setPhysicalStatement(uid, physical, now),
             repo.historyStatement({ id = core.newId(), operationId = core.newId(), at = now,
                 type = "condition.physical", subjectType = "vehicle", subjectId = uid, actorType = "system",
-                data = { from = from, to = physical } }) })
+                data = { unit = unit, from = from, to = physical } }) })
     end
 
     ---Skriver en historikpost alene (fx teknisk tab, afklaring).

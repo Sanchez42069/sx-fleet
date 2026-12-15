@@ -70,3 +70,10 @@ advarsler om ukendte felter i kundens `config.lua` (fx `Issue.ReturnDistance`). 
 OK / FEJL / IKKE TESTET for trin 1–13, FXServer-build, ox_target-version, de nye linjer i `garage.lua`, km og
 brændstof fra trin 5 og 10, konsollinjer ved fejl, og skærmbilleder af nøgleskabet (med hover), af den skæve
 parkering med beskeden og af bilen på p03 før og efter genstarten.
+
+## Resultat 15. december 2026 (def5f8b)
+
+Hele forløbet virkede med én spiller: nøgle, lås, patrulje, "Ret parkeringen.", parkering på en anden plads (p04,
+baglæns), aflevering, genstart og ud igen med samme placering, km (4835 m), brændstof og skader. Rettet bagefter:
+en bil på værksted blokerede sin plads (p03), rettede pladser flyttede ikke allerede indlæste biler, portalens liste
+viste ikke pladsen, og `condition.physical` manglede `unit`. Åbent: nøglelyden (ejeren: ikke en nøglelyd).

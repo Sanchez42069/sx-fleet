@@ -510,6 +510,25 @@ function TestFleetGarage.testRestartOfSxFleetRebindsWithoutNewEntities()
     lu.assertNotNil(s.vehicles[ent])
 end
 
+function TestFleetGarage.testMovedSpaceMovesAnUnmovedCarAfterRestart()
+    local garage = function(x)
+        return 'return { Stations = { vestby = { label = "Vestby", spaces = { { id = "p01", coords = { x = '
+            .. x .. ', y = -1018.3, z = 27.7, h = 90.0 } } } } } }'
+    end
+    local s = oneVehicle({ garage = garage("438.4") })
+    at(s, 1, CENTER)
+    Mock.run(s, 1500)
+    local old = fleetVehicles(s)[1]
+    Mock.stop(s, RES)
+    s.saved[RES .. "/config/garage.lua"] = garage("435.4") -- pladsen er rettet i garage.lua
+    boot(s)
+    Mock.run(s, 6000)
+    lu.assertNil(s.vehicles[old], "den gamle entity er fjernet")
+    local new = fleetVehicles(s)[1]
+    lu.assertNotNil(new, "skabt igen på det nye felt")
+    lu.assertTrue(math.abs(s.coords[new].x - 435.4) < 0.01)
+end
+
 function TestFleetGarage.testClassicModelKeepsParkedVehiclesInTheDatabase()
     local s = oneVehicle({ garage = 'return { Model = "classic", Stations = { vestby = { label = "Vestby", '
         .. 'spaces = { { id = "p01", coords = { x = 438.4, y = -1018.3, z = 27.7, h = 90.0 } } } } } }' })
@@ -789,6 +808,22 @@ function TestFleetIssue.testParkingInATakenSpaceDoesNotCount()
     -- p02 er Bravo 02's plads, og Bravo 02 står der.
     parkAt(s, "Bravo 01", { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z, h = 90.0 })
     lu.assertEquals(rt.row.car_state, "away", "optaget plads")
+end
+
+function TestFleetIssue.testACarThatIsNotInTheWorldDoesNotHoldItsSpace()
+    local s = team()
+    lu.assertTrue(take(s, 1, "Bravo 01").ok)
+    local rt = driveAway(s, "Bravo 01")
+    Mock.run(s, 1500)
+    -- Bravo 02 er ikke i verden (fx på værksted), men står stadig på p02 i registret.
+    local other = rtOf(s, "Bravo 02")
+    s.coords[rt.entity] = { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z }
+    s.G.DeleteEntity(other.entity)
+    Mock.run(s, 200)
+    lu.assertNil(other.entity)
+    parkAt(s, "Bravo 01", { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z, h = 90.0 })
+    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "space", "p02" }, "pladsen er ikke optaget")
+    lu.assertEquals(other.row.space, "p01", "Bravo 02 får Bravo 01's tidligere plads")
 end
 
 function TestFleetIssue.testKeyCanBeReturnedUnusedAndCarAwayHidesTheKey()
