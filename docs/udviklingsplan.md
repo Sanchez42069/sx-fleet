@@ -42,7 +42,8 @@ garagemodel (F1b). De tages kun op, når de skaber værdi.
 | F4 Værksted og bjærgning | Færdig (PR #5, kontrolleret på FXServer). Videre udvikling på pause |
 | F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard). Videre udvikling på pause |
 | F5b Nøgleskab og automatisk aflevering | Færdig (PR #7, kontrolleret på FXServer med én spiller) |
-| F5c Garage Creator | Pull request #8 (`feature/f5c-garage-creator`) |
+| F5c Garage Creator | Færdig (PR #8, godkendt 15. december 2026) |
+| F6 Økonomi | Pull request (`feature/f6-oekonomi`). Funktionen godkendt, brugerfladen vurderes særskilt |
 
 ## Oprindelig plan (historik)
 

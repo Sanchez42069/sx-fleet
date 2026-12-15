@@ -31,3 +31,11 @@ Opgaven står i `f5c-3.md`: punkter følger væggen under musen, nyt klik flytte
 - To administratorer gemmer den samme station næsten samtidig: den sidste gemning gælder, og ingen fejl.
 - En anden spiller ser nøgleskabet og computeren flytte sig med det samme, når en station gemmes.
 - En betjent parkerer, mens en administrator flytter pladsen: bilen bliver stående, og pladsen følger med.
+
+## F6 Økonomi (én spiller, samles til en senere testrunde)
+
+- Portalen: Økonomi vises for flådeansvarlig, ledelse og administrator, ikke for en betjent.
+- Indbetal, tildel budget, overfør og tilbagefør. Ingen konto går i minus. Historikken med søgning og filtre.
+- `Economy.Source = "esx"` med esx_addonaccount: saldoen svarer til `society_police`. Penge brugt i chefmenuen
+  vises som ekstern saldoændring. Stop esx_addonaccount: "Ikke tilgængelig", intet bogføres.
+- Indstillinger i portalen: stationsbudgetter til og fra, kilde for kredsen. Gælder efter genstart.

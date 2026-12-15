@@ -128,6 +128,22 @@ fields.Workshop = { type = "table", default = {}, fields = {
     Door = { type = "integer", min = 0, max = 1000000, default = 2500 },
 } }
 
+-- Økonomi (F6, ADR-0013). Mode "auto": slået fra i Simpel, ellers til. Source: kredsens konto i Fleet ("fleet")
+-- eller serverens økonomi ("esx": ESX society-kontoen Society via esx_addonaccount). StationBudgets: egne konti
+-- for stationerne. Districts: kilde pr. politikreds (navnet fra stationerne), fx
+-- ["Vestby Politikreds"] = { source = "esx", society = "society_police" }. Indstillingerne kan ændres i portalen.
+local districtEconomy = { type = "table", fields = {
+    source = { type = "enum", values = { "fleet", "esx" }, default = "fleet" },
+    society = { type = "string", min = 1, max = 64, default = "society_police" },
+} }
+fields.Economy = { type = "table", default = {}, fields = {
+    Mode = { type = "enum", values = { "auto", "on", "off" }, default = "auto" },
+    Source = { type = "enum", values = { "fleet", "esx" }, default = "fleet" },
+    Society = { type = "string", min = 1, max = 64, default = "society_police" },
+    StationBudgets = { type = "boolean", default = false },
+    Districts = { type = "map", of = districtEconomy, default = {} },
+} }
+
 -- Katalog, udstyr og materiel (F5). Equipment og Kit er kataloget over udstyr og løst materiel (id = navn i
 -- konfigurationen). Models giver udstyrsprofilen pr. FiveM-model:
 --   equipment: id = { mode = "fixed" (fastmonteret), "retrofit" (kan eftermonteres) eller "none",
@@ -205,7 +221,8 @@ return {
     capabilities = {},
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
-        "server.modules.issue.net", "server.modules.creator.net", "server.modules.admin.commands" },
+        "server.modules.issue.net", "server.modules.creator.net", "server.modules.economy.net",
+        "server.modules.admin.commands" },
     clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.target",
         "client.modules.creator" },
     schema = schema,

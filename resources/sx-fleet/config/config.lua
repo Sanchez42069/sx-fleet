@@ -101,6 +101,23 @@ return {
         Equipment = false,
     },
 
+    -- Økonomi (F6). Kan også ændres i portalen (Økonomi → Indstillinger, kun administrator). Portalens valg
+    -- gælder frem for værdierne her.
+    --   Mode: "auto" (slået fra i Simpel, ellers til), "on" eller "off".
+    --   Source: politikredsens konto i Fleet ("fleet") eller serverens økonomi ("esx": ESX society-kontoen
+    --           Society via esx_addonaccount). Med "esx" er saldoen de rigtige penge, som chefmenuen også viser.
+    --           Svarer serverens økonomi ikke, skifter Fleet aldrig til intern økonomi.
+    --   StationBudgets: false = én fælles konto for politikredsen. true = egne budgetter for stationerne, og køb
+    --                   betales af den modtagende station.
+    --   Districts: kilde pr. politikreds (kredsens navn fra stationerne), fx
+    --              ["Vestby Politikreds"] = { source = "esx", society = "society_police" }.
+    Economy = {
+        Mode = "auto",
+        Source = "fleet",
+        Society = "society_police",
+        StationBudgets = false,
+    },
+
     -- Katalog, udstyr og materiel. Udelad felterne for at bruge standarderne. Angiver du et af dem, gælder kun
     -- det, du skriver (som Categories).
     --   Equipment: udstyr (fx Bifrost, ANPG, SINE-radio). Kit: løst materiel (fx førstehjælpskasse, kegler).

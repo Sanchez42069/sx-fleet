@@ -1,5 +1,27 @@
 # Ændringslog – sx-fleet
 
+## 0.9.0 (pre-alpha) – F6 Økonomi
+
+- Økonomisiden i portalen (Oversigt, Konti, Transaktioner, Indstillinger) efter prototypen godkendt
+  15. december 2026.
+- Konti: én fælles konto for politikredsen (standard) eller egne stationsbudgetter (`Economy.StationBudgets`).
+  Kredsens konto ligger i Fleet eller i serverens økonomi (ESX society via esx_addonaccount, fx `society_police`).
+  Med serverens økonomi er saldoen de rigtige penge. Ændringer uden for Fleet (fx chefmenuen) vises som
+  eksterne saldoændringer uden gættet årsag eller afsender. Svarer serverens økonomi ikke, skifter Fleet aldrig
+  til intern økonomi.
+- Tildel budget (kreds → station), tilbagefør og overfør. Manuelle ind- og udbetalinger (kun administrator) med
+  begrundelse. Ingen konto går i minus gennem Fleet.
+- Transaktionshistorik med fortløbende numre, søgning og filtre. Posteringer ændres og slettes aldrig, og en
+  handling bogføres aldrig to gange (unik operation pr. konto).
+- Ukendt udfald i serverens økonomi gentages og tilbagebetales aldrig automatisk: betalingen afventer afstemning
+  af en administrator.
+- Rettigheder (kan ændres i `Access`): `economy.view` (flådeansvarlig, ledelse), `economy.transfer` (ledelse),
+  `economy.adjust`, `economy.reconcile` og `economy.settings` (administrator).
+- Fundament for F7: reservationer, betalende konto pr. station og kontoen, der finansierede et køretøj
+  (`funding_account`). Salg indtægtsføres som udgangspunkt på den konto.
+- Migration 0010: `sx_fleet_accounts`, `sx_fleet_transactions`, `sx_fleet_payments` og
+  `sx_fleet_register.funding_account`.
+
 ## 0.8.0 (pre-alpha) – F5c Garage Creator
 
 - Garage Creator i spillet (`/garagecreator`, kun ACE `sx-fleet.admin`): frit kamera, zoner tegnet i verden,

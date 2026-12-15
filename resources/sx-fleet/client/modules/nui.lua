@@ -88,6 +88,25 @@ function Nui.start(app)
         end)
     end
 
+    -- Økonomi (F6): data videresendes, serveren kontrollerer skema og rettigheder. Fejlens årsag sendes med, så
+    -- siden kan vise den.
+    for _, name in ipairs({ "economy:view", "economy:tx", "economy:transfer", "economy:adjust", "economy:reconcile",
+        "economy:settings" }) do
+        n.RegisterNUICallback(name, function(body, cb)
+            local data = type(body) == "table" and type(body.data) == "table" and body.data or {}
+            if not open then return cb({ v = 1, ok = false }) end
+            request(name, data, function(reply)
+                local err
+                if not reply.ok then
+                    local d = reply.err and reply.err.details or {}
+                    err = { code = reply.err and reply.err.code or "error", details = { reason = d.reason,
+                        account = d.account, disposable = d.disposable, society = d.society } }
+                end
+                cb({ v = 1, ok = reply.ok == true, data = reply.ok and reply.data or nil, err = err })
+            end)
+        end)
+    end
+
     n.RegisterNUICallback("portal:revoke", function(body, cb)
         local data = type(body) == "table" and body.data or nil
         if not open or type(data) ~= "table" or type(data.unit) ~= "string" then return cb({ v = 1, ok = false }) end

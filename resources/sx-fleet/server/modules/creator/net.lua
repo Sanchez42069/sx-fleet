@@ -172,6 +172,9 @@ function Creator.start(app)
         app.log:info(app:t(deleted and "creator.deleted" or "creator.saved", { station = id,
             name = actor.name or "?", spaces = newSt and #newSt.spaces or 0 }))
         n.TriggerClientEvent(res .. ":cl:stations:changed", -1, { station = id })
+        -- En ny station eller kreds får sin konto i økonomien med det samme.
+        local EconomyNet = require("server.modules.economy.net")
+        if EconomyNet.rearrange then app.core.queue.push("economy", EconomyNet.rearrange) end
         return Result.ok(snapshot())
     end
 

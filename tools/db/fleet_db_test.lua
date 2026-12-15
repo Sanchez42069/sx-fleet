@@ -20,7 +20,7 @@ end }
 
 local function make()
     local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
-        "equipment", "kit", "station_setups" }
+        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
@@ -251,6 +251,76 @@ function TestFleetDb.testStationSetupsAreUpsertedWithVersion()
     lu.assertEquals(list.data.nordby.version, 2)
     lu.assertFalse(list.data.nordby.deleted)
     lu.assertTrue(list.data.gammel.deleted)
+end
+
+function TestFleetDb.testEconomyAccountsTransactionsAndPayments()
+    local repo, refused = make()
+    local d = { id = "district:vestby", level = "district", label = "Vestby", source = "esx",
+        society = "society_police", balance = 1000, reserved = 0, active = true }
+    local st = { id = "station:vestby", level = "station", label = "Vestby Politistation", parent = d.id,
+        source = "fleet", balance = 0, reserved = 0, active = true }
+    lu.assertTrue(repo.transaction({ repo.accountStatement(d, 1), repo.accountStatement(st, 1) }).ok)
+    d.balance, st.balance, st.reserved = 800, 200, 50
+    local op = "01HZZZZZZZZZZZZZZZZZZZZOP1"
+    local t = repo.transaction({
+        repo.txStatement({ id = "01HZZZZZZZZZZZZZZZZZZZZTX1", no = 1, operationId = op, account = d.id, at = 2,
+            type = "alloc_out", amount = -200, balance = 800, counter = st.id, actorType = "player",
+            charId = "char1:a", name = "Kim Lund" }),
+        repo.txStatement({ id = "01HZZZZZZZZZZZZZZZZZZZZTX2", no = 2, operationId = op, account = st.id, at = 2,
+            type = "alloc_in", amount = 200, balance = 200, counter = d.id, text = "Driftsbudget 50%_x",
+            actorType = "player" }),
+        repo.accountStatement(d, 2), repo.accountStatement(st, 2) })
+    lu.assertTrue(t.ok, t.err and t.err.code)
+    -- Samme handling på samme konto to gange afvises af databasen.
+    t = repo.transaction({ repo.txStatement({ id = "01HZZZZZZZZZZZZZZZZZZZZTX3", no = 3, operationId = op,
+        account = d.id, at = 3, type = "alloc_out", amount = -1, balance = 799, actorType = "system" }) })
+    lu.assertFalse(t.ok)
+    local acc = repo.accounts()
+    lu.assertTrue(acc.ok)
+    local byId = {}
+    for _, a in ipairs(acc.data) do byId[a.account_id] = a end
+    lu.assertEquals(tonumber(byId[d.id].balance), 800)
+    lu.assertEquals(tonumber(byId[st.id].reserved), 50)
+    lu.assertEquals(tonumber(byId[st.id].version), 2)
+    lu.assertEquals(repo.txMaxNo().data, 2)
+    -- Siden: filtre som NULL, LIKE med escape og nyeste først.
+    local p = repo.txPage({})
+    lu.assertEquals(#p.data.list, 2)
+    lu.assertEquals(tonumber(p.data.list[1].tx_no), 2)
+    lu.assertEquals(#repo.txPage({ account = d.id }).data.list, 1)
+    lu.assertEquals(#repo.txPage({ typePrefix = "alloc" }).data.list, 2)
+    lu.assertEquals(#repo.txPage({ beforeNo = 2 }).data.list, 1)
+    lu.assertEquals(#repo.txPage({ search = "50%_" }).data.list, 1)
+    lu.assertEquals(#repo.txPage({ search = "60%" }).data.list, 0)
+    lu.assertEquals(#repo.txPage({ search = "kim" }).data.list, 1)
+    -- Betalinger: pending → unknown → done. En forkert forventet status ændrer intet.
+    local pay = { id = "01HZZZZZZZZZZZZZZZZZZZZPA1", operationId = "01HZZZZZZZZZZZZZZZZZZZZOP2", kind = "transfer",
+        state = "pending", account = d.id, counter = st.id, amount = 5, intent = { lines = { { amount = -5 } } },
+        name = "Kim", at = 4 }
+    lu.assertTrue(repo.paymentInsert(pay).ok)
+    lu.assertFalse(repo.paymentInsert(pay).ok, "operation_id er unik")
+    lu.assertEquals(repo.paymentState(pay.id, "reserved", "done", nil, 5, nil).data, 0)
+    lu.assertEquals(repo.paymentState(pay.id, "pending", "unknown", nil, 5, "unknown").data, 1)
+    local open = repo.paymentsOpen()
+    lu.assertEquals(#open.data, 1)
+    lu.assertEquals(open.data[1].intent.lines[1].amount, -5)
+    lu.assertTrue(repo.transaction({ repo.paymentStateStatement(pay.id, "unknown", "done", { charId = "c",
+        name = "Admin" }, 6, "Afstemt") }).ok)
+    lu.assertEquals(#repo.paymentsOpen().data, 0)
+    local res = { id = "01HZZZZZZZZZZZZZZZZZZZZPA2", operationId = "01HZZZZZZZZZZZZZZZZZZZZOP3", kind = "purchase",
+        state = "reserved", account = st.id, amount = 50, intent = {}, at = 7 }
+    lu.assertTrue(repo.paymentInsert(res).ok)
+    lu.assertEquals(repo.paymentPending(res.id, { reserved = true }).data, 1)
+    lu.assertEquals(repo.paymentPending(res.id, {}).data, 0)
+    -- Indstillinger og kontoen, der finansierede et køretøj.
+    lu.assertTrue(repo.transaction({ repo.settingStatement("economy", { stationBudgets = true }, nil, 8) }).ok)
+    lu.assertTrue(repo.transaction({ repo.settingStatement("economy", { stationBudgets = false }, nil, 9) }).ok)
+    lu.assertFalse(repo.setting("economy").data.stationBudgets)
+    lu.assertNil(repo.setting("andet").data)
+    lu.assertTrue(repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001",
+        "p01"), 10), repo.setFundingStatement(U1, st.id, 11) }).ok)
+    lu.assertEquals(repo.get(U1).data.funding_account, st.id)
+    lu.assertEquals(refused, {})
 end
 
 return { TestFleetDb = TestFleetDb }
