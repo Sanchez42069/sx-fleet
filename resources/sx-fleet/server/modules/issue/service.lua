@@ -15,7 +15,7 @@
 
 local Result = require("packages.bridge.core.server.result")
 local Patrols = require("server.modules.issue.patrols")
-local Parking = require("server.modules.parking")
+local Parking = require("shared.parking")
 
 -- Grundflade kun til nødstilfælde: når ingen bil af modellen endnu er målt af en spiller (meter). Normalt
 -- sender ejeren modellens faktiske mål ved første måling, så motorcykler, varevogne og store biler vurderes

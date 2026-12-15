@@ -206,6 +206,7 @@ return {
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
         "server.modules.issue.net", "server.modules.creator.net", "server.modules.admin.commands" },
-    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.target" },
+    clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.target",
+        "client.modules.creator" },
     schema = schema,
 }

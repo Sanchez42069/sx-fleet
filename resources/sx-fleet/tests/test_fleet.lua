@@ -358,7 +358,7 @@ function TestFleetFuel.testMissingWindowsAndDoorsAreNotDamage()
 end
 
 -- Parkeringsfelter (F5b, ADR-0011) ---------------------------------------------------------------------------
-local Parking = dofile(BASE .. "server/modules/parking.lua")
+local Parking = dofile(BASE .. "shared/parking.lua")
 local TestFleetParking = {}
 local RULES = { Tolerance = 0.3, MaxAngle = 15 }
 local FIELD = { x = 10, y = 20, z = 30, h = 90, w = 2.8, l = 5.6, ht = 1.5 } -- vender mod vest
