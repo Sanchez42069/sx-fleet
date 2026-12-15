@@ -19,16 +19,12 @@ function keySound(kind) {
   }
 }
 
-// Kort mærke på nøglebrikken: forbogstaverne og nummeret ("Mike Kilo 01" → "MK01").
+// Kort mærke på nøglebrikken: forbogstaverne og alle tal ("Mike Kilo 01" → "MK01", "Bravo 11 01" → "B1101").
 function code(unit) {
   const parts = String(unit).trim().split(/\s+/);
-  const num = /^\d+$/.test(parts[parts.length - 1]) ? parts.pop() : "";
-  return (
-    parts
-      .map((p) => p[0] || "")
-      .join("")
-      .toUpperCase() + num
-  );
+  const letters = parts.filter((p) => !/^\d+$/.test(p)).map((p) => p[0] || "");
+  const digits = parts.filter((p) => /^\d+$/.test(p));
+  return letters.join("").toUpperCase() + digits.join("");
 }
 
 function keySvg(esc, label) {

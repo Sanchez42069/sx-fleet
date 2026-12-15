@@ -251,6 +251,7 @@ local function world(opts)
         s.removedQueue[#s.removedQueue + 1] = e -- FXServer sender entityRemoved lidt senere
     end
     function G.GetEntityHeading(e) return s.vehicles[e] and s.vehicles[e].heading or 0.0 end
+    function G.GetVehicleType(e) return s.vehicles[e] and s.vehicles[e].type end
     function G.SetVehicleNumberPlateText(e, p) if s.vehicles[e] then s.vehicles[e].plate = p end end
     function G.SetVehicleDoorsLocked(e, l) if s.vehicles[e] then s.vehicles[e].locked = l end end
     if opts.garage then s.saved[RES .. "/config/garage.lua"] = opts.garage end
@@ -2235,6 +2236,45 @@ function TestFleetPurchase.testExistingVehiclesKeepTheirNumbersAndGetARadioId()
     fund(s, KBH, 1000000)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
     lu.assertEquals(byUnit(s, "Bravo 11 01").radio_id, "5100002")
+end
+
+function TestFleetPurchase.testExtrasFollowInstalledEquipmentAndTheTypeIsMeasured()
+    local s = purWorld('return { Purchase = { DeliveryMinutes = 0 }, Models = { police2 = { label = "Buffalo", '
+        .. 'price = 425000, extras = { anpg = 12 } } } }\n')
+    fund(s, KBH, 2000000)
+    lu.assertTrue(buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg" } }).ok)
+    Mock.takeClientEvents(s, 6)
+    at(s, 6, { x = 455.0, y = -1005.0, z = 28.6 }) -- på stationen, ikke på pladsen
+    Mock.run(s, 1500)
+    local apply = events(s, "garage:apply", nil) -- ejeren af entity'en
+    lu.assertEquals(#apply, 1)
+    lu.assertEquals(apply[1].extras, { all = true, on = { 12 }, ids = { 12 } }, "alle extras fra, undtagen ANPG")
+    -- Klienten måler typen. En entity skabt med en anden type fjernes og skabes igen med den rigtige.
+    Mock.run(s, 31000)
+    local asked = events(s, "garage:types", nil)
+    lu.assertTrue(#asked >= 1)
+    lu.assertEquals(asked[#asked].models, { "police2" })
+    local before = fleetVehicles(s)[1]
+    lu.assertEquals(s.vehicles[before].type, "automobile")
+    Mock.netEvent(s, RES .. ":sv:garage:types", 6, { types = { police2 = "bike" } })
+    lu.assertStrContains(out(s), "skabes igen")
+    flushRemoved(s)
+    Mock.run(s, 3000)
+    local after = fleetVehicles(s)
+    lu.assertEquals(#after, 1)
+    lu.assertEquals(s.vehicles[after[1]].type, "bike")
+end
+
+function TestFleetPurchase.testOwnModelsKeepTheDefaultsAndAPriceIsRequired()
+    local s = purWorld('return { Purchase = { DeliveryMinutes = 0 }, Models = { police = { label = "Uden pris" } } }\n')
+    lu.assertStrContains(out(s), "har ingen pris")
+    fund(s, KBH, 2000000)
+    lu.assertEquals(reason(buy(s, 6, { "beredskab", "bravo", "police", "vestby" })), "model_without_price")
+    local v = rpc(s, 6, "purchase:view").data.purchase
+    local bravo = v.departments[1].categories[1]
+    lu.assertEquals({ bravo.models[1].label, bravo.models[2].label }, { "Uden pris", "Bravado Buffalo (politi)" },
+        "standardmodellerne er bevaret")
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police2", "vestby" }).ok)
 end
 
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,

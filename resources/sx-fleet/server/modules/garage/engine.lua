@@ -123,7 +123,16 @@ function Engine.new(o)
 
     local function rtLabel(rt) return rt.row.unit end
 
+    -- Køretøjstypen til CreateVehicleServerSetter. En forkert type giver en entity, som serveren kender, men som
+    -- ingen klient kan se (fund i F7 med en add-on-model). Typen måles derfor af en klient pr. model (e.types) og
+    -- går forud for kategoriens type.
+    e.types = {}
+    local VEHICLE_TYPES = { automobile = true, bike = true, boat = true, heli = true, plane = true,
+        submarine = true, trailer = true, train = true }
+    local typesAskedAt = 0
     local function vehicleType(rt)
+        local measured = e.types[tostring(rt.row.model):lower()]
+        if measured then return measured end
         local c = o.categories[rt.row.category]
         return c and c.type or "automobile"
     end
@@ -415,6 +424,22 @@ function Engine.new(o)
         local now = o.clock()
         local players = playerPositions()
 
+        -- Modeller uden målt type: én spiller måler dem (højst hvert 30. sekund).
+        if players[1] and now - typesAskedAt >= 30000 then
+            local want, seen = {}, {}
+            for _, rt in pairs(e.vehicles) do
+                local m = tostring(rt.row.model):lower()
+                if rt.row.archived_at == nil and not e.types[m] and not seen[m] and #want < 64 then
+                    seen[m] = true
+                    want[#want + 1] = m
+                end
+            end
+            if #want > 0 then
+                typesAskedAt = now
+                o.send(players[1].src, "garage:types", { models = want })
+            end
+        end
+
         -- Kontrol af bindinger (regel 3 og 4): entity væk eller anden model = teknisk tab.
         for _, rt in pairs(e.vehicles) do
             if rt.entity then
@@ -491,8 +516,9 @@ function Engine.new(o)
                 end
                 if owner and not rt.applied and (not rt.appliedSentAt or now - rt.appliedSentAt >= APPLY_RETRY_MS) then
                     rt.appliedSentAt = now
+                    if rt.extras == nil and o.extrasFor then rt.extras = o.extrasFor(rt) or false end
                     o.send(owner, "garage:apply", { netId = rt.netId, token = rt.token, plate = rt.row.plate,
-                        condition = bestCondition(rt), fix = rt.fixNext == true })
+                        condition = bestCondition(rt), fix = rt.fixNext == true, extras = rt.extras or nil })
                 end
                 if rt.removing and now - rt.removing.at >= SAMPLE_TIMEOUT_MS then
                     removeNow(rt, rt.removing.reason)
@@ -546,6 +572,35 @@ function Engine.new(o)
         rt.applied = true
         rt.fixNext = nil
         return true
+    end
+
+    ---Målte køretøjstyper fra en klient. En entity, der er skabt med en anden type, fjernes og skabes igen.
+    function e.onTypes(types)
+        for model, t in pairs(type(types) == "table" and types or {}) do
+            if type(model) == "string" and #model <= 32 and VEHICLE_TYPES[t] then
+                local m = model:lower()
+                if e.types[m] ~= t then
+                    e.types[m] = t
+                    for _, rt in pairs(e.vehicles) do
+                        local ent = rt.entity or (rt.clarify and rt.clarify.entity)
+                        if tostring(rt.row.model):lower() == m and ent and n.GetVehicleType
+                            and n.DoesEntityExist(ent) then
+                            local actual = n.GetVehicleType(ent)
+                            if actual and actual ~= t then
+                                log("warn", "garage.type_mismatch", { unit = rtLabel(rt), model = rt.row.model,
+                                    actual = tostring(actual), expected = t })
+                                if rt.entity then
+                                    removeNow(rt, "type")
+                                else
+                                    n.DeleteEntity(ent)
+                                    rt.state, rt.clarify = "unloaded", nil
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end
 
     function e.onSample(src, netId, token, sample, size)

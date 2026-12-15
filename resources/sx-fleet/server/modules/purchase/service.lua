@@ -129,6 +129,21 @@ function Purchase.new(opts)
     function p.load()
         p.problem = Registry.numberingProblem(cfg)
         if p.problem then log("error", "purchase.numbering_invalid", { reason = p.problem }) end
+        -- Opsætning, der ikke kan bruges: advarsel i konsollen ved start.
+        for _, dk in ipairs(sortedKeys(cfg.Departments)) do
+            for _, cid in ipairs(cfg.Departments[dk].categories) do
+                if not cfg.Categories[cid] then
+                    log("warn", "purchase.unknown_category", { department = dk, category = cid })
+                end
+            end
+        end
+        local noPrice = {}
+        for _, cid in ipairs(sortedKeys(cfg.Categories)) do
+            for _, m in ipairs(cfg.Categories[cid].models) do
+                if (Equipment.profile(cfg, m).price or 0) <= 0 then noPrice[#noPrice + 1] = m end
+            end
+        end
+        if #noPrice > 0 then log("warn", "purchase.no_price", { models = table.concat(noPrice, ", ") }) end
         local n = repo.orderMaxNo()
         if not n.ok then return n end
         p.nextNo = n.data + 1
@@ -197,6 +212,8 @@ function Purchase.new(opts)
             readyAt = now + (cfg.Purchase.DeliveryMinutes or 0) * 60000 }
         local e = eco()
         local r
+        -- En model uden pris kan ikke købes, når økonomien er slået til (fund i F7: køb til 0 kr).
+        if e and total <= 0 then return fail("conflict", "model_without_price") end
         if e and total > 0 then
             local payer = e.payerFor(a.station)
             if not payer then return fail("conflict", "no_account") end

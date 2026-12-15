@@ -37,6 +37,13 @@ Opgaven står i `f5c-3.md`: punkter følger væggen under musen, nyt klik flytte
 Mindre rettelser og de resterende trin kontrolleret samme dag (`f6-2.md`): OK. Står tilbage til testen med flere
 spillere: Økonomi er skjult for en betjent, og ledelsen kan flytte penge, men ikke justere eller afstemme.
 
+## F7 Køb og salg (én spiller, ikke testet endnu)
+
+- Køb af helikopter til en station med heliplads (`categories = { "foxtrot" }`), og uden heliplads (ordren venter).
+- Radio ID til eksisterende køretøjer efter opdatering fra 0.9.0.
+- Genstart af serveren med en ventende ordre: ordren leveres efter genstart.
+- Garage Creator: markøren er lille og svær at se (mindre fejl).
+
 ## F7 Køb og salg (multiplayer, senere testrunde)
 
 - En betjent ser ikke Indkøb. En flådeansvarlig ser Indkøb, men kan ikke købe eller sælge.

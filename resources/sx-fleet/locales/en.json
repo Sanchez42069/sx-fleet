@@ -828,5 +828,9 @@
   "nui.pur.err.no_space": "{station} has no free space for the vehicle.",
   "nui.pur.err.no_hook": "{station} has no free hook in the key cabinet.",
   "nui.pur.err.forbidden": "You do not have access to this action.",
-  "nui.pur.err.rate_limited": "Too many attempts. Try again shortly."
+  "nui.pur.err.rate_limited": "Too many attempts. Try again shortly.",
+  "purchase.unknown_category": "Purchasing: the department {department} refers to the category {category}, which is not in Categories.",
+  "purchase.no_price": "Purchasing: the models {models} have no price in Models and cannot be bought while the economy is on.",
+  "garage.type_mismatch": "Garage: {unit} ({model}) was created as {actual}, but the model is {expected}. The vehicle is created again.",
+  "nui.pur.err.model_without_price": "The model has no price in config (Models). It cannot be bought while the economy is on."
 }

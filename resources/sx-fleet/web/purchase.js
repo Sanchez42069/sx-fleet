@@ -226,7 +226,8 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
     const acc = st?.account;
     const after = acc ? acc.disposable - p.total : null;
     const unit = st?.next?.[s.cat];
-    const blocked = s.data.problem || !st?.district || (after !== null && after < 0);
+    const noPrice = s.data.economy && p.total <= 0;
+    const blocked = s.data.problem || !st?.district || noPrice || (after !== null && after < 0);
     return (
       `<aside class="card sum"><div class="chead"><h2>${esc(m.label)}</h2></div><div class="sumb">` +
       `<p class="sub">${esc(dep().label)} · ${esc(c.label)}</p>` +
@@ -243,6 +244,7 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
       (s.step === 4 && can("purchase.buy")
         ? `<button type="button" class="btn wide" data-pur-buy="1" ${blocked || s.busy ? "disabled" : ""}>${esc(t("nui.pur.confirm"))}</button>`
         : "") +
+      (noPrice ? `<p class="err tl0">${esc(t("nui.pur.err.model_without_price"))}</p>` : "") +
       (s.err ? `<p class="err tl0" role="alert">${esc(s.err)}</p>` : "") +
       `</div></aside>`
     );

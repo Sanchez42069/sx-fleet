@@ -828,5 +828,9 @@
   "nui.pur.err.no_space": "{station} har ingen ledig plads til køretøjet.",
   "nui.pur.err.no_hook": "{station} har ingen ledig krog i nøgleskabet.",
   "nui.pur.err.forbidden": "Du har ikke adgang til denne handling.",
-  "nui.pur.err.rate_limited": "For mange forsøg. Prøv igen om lidt."
+  "nui.pur.err.rate_limited": "For mange forsøg. Prøv igen om lidt.",
+  "purchase.unknown_category": "Indkøb: afdelingen {department} henviser til kategorien {category}, som ikke findes i Categories.",
+  "purchase.no_price": "Indkøb: modellerne {models} har ingen pris i Models og kan ikke købes, når økonomien er slået til.",
+  "garage.type_mismatch": "Garage: {unit} ({model}) var skabt som {actual}, men modellen er {expected}. Køretøjet skabes igen.",
+  "nui.pur.err.model_without_price": "Modellen har ingen pris i config (Models). Den kan ikke købes, når økonomien er slået til."
 }

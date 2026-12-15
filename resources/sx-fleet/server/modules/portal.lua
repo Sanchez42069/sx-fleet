@@ -52,7 +52,7 @@ function Portal.start(app)
         local installed, prices = {}, {}
         local eq = repo.equipmentAll()
         for _, x in ipairs(eq.ok and eq.data or {}) do
-            if tonumber(x.installed) == 1 and cfg.Equipment[x.item] then
+            if (x.installed == true or tonumber(x.installed) == 1) and cfg.Equipment[x.item] then
                 installed[x.vehicle_uid] = installed[x.vehicle_uid] or {}
                 table.insert(installed[x.vehicle_uid], cfg.Equipment[x.item].label)
             end
@@ -143,7 +143,7 @@ function Portal.start(app)
                 local key = name:lower()
                 if not seen[key] then
                     local own = false
-                    for k in pairs(cfg.Models or {}) do
+                    for k in pairs(Equipment.models(cfg)) do
                         if k:lower() == key then own = true end
                     end
                     seen[key] = { model = name, categories = {}, vehicles = counts[key] or 0,
@@ -155,14 +155,14 @@ function Portal.start(app)
             for _, c in pairs(cfg.Categories) do
                 for _, m in ipairs(c.models) do add(m, c.label) end
             end
-            for name in pairs(cfg.Models or {}) do
+            for name in pairs(Equipment.models(cfg)) do
                 if name ~= "default" then add(name) end
             end
             table.sort(models, function(a, b) return a.model:lower() < b.model:lower() end)
             for _, m in ipairs(models) do table.sort(m.categories) end
             local profiles = {}
             for _, name in ipairs({ "default" }) do profiles[#profiles + 1] = name end
-            for name in pairs(cfg.Models or {}) do
+            for name in pairs(Equipment.models(cfg)) do
                 if name ~= "default" then profiles[#profiles + 1] = name end
             end
             local out = {}

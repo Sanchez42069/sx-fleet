@@ -114,11 +114,14 @@ fields.Numbering = { type = "table", default = {}, fields = {
 
 -- Indkøb (F7). DeliveryMinutes: klargøringstid (0 = straks). SaleShare: foreslået salgspris i procent af
 -- købsprisen. Radio ID tildeles fra intervallet RadioFirst–RadioLast (unikt, afledes ikke af vognnummeret).
+-- ExtrasOff: flådekøretøjer har alle extras slået fra, undtagen dem, der hører til monteret udstyr
+-- (Models.<model>.extras, fx { anpg = 12 }).
 fields.Purchase = { type = "table", default = {}, fields = {
     DeliveryMinutes = { type = "integer", min = 0, max = 1440, default = 10 },
     SaleShare = { type = "integer", min = 0, max = 100, default = 60 },
     RadioFirst = { type = "integer", min = 1, max = 99999999, default = 5100001 },
     RadioLast = { type = "integer", min = 1, max = 99999999, default = 5199999 },
+    ExtrasOff = { type = "boolean", default = true },
 } }
 
 -- Registret. Stelnummer: præfiks + oprettelsesår + 10-cifret globalt løbenummer (SXQ20260000000001).
@@ -246,10 +249,12 @@ local fit = { type = "table", fields = {
 } }
 -- label, price og image bruges ved køb (F7): navnet i portalen (ikke spawnnavnet), grundpris i kr og billede
 -- ("config/images/<fil>.png|jpg|webp" eller en https-adresse). Uden billede vises et neutralt standardbillede.
+-- extras: udstyr knyttet til en vehicle extra, fx { anpg = 12 }. Kundens Models flettes med standarderne.
 local modelProfile = { type = "table", fields = {
     label = { type = "string", min = 0, max = 48, default = "" },
     price = { type = "integer", min = 0, max = 1000000000, default = 0 },
     image = { type = "string", min = 0, max = 200, default = "" },
+    extras = { type = "map", of = { type = "integer", min = 0, max = 20 }, default = {} },
     equipment = { type = "map", of = fit, default = {} },
     kit = { type = "map", of = { type = "integer", min = 0, max = 99 }, default = {} },
 } }

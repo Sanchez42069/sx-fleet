@@ -2,6 +2,17 @@
 
 ## 0.10.0 (pre-alpha) – F7 Køb og salg
 
+Rettelser efter FXServer-testen 15. december 2026:
+
+- Kritisk: et køretøj kunne blive skabt med forkert køretøjstype (fx en motorcykel som bil) og blev da usynligt.
+  En spiller måler nu modellernes type, og en forkert skabt entity fjernes og skabes igen (log i konsollen).
+- Kundens `Models` flettes med standardmodellerne. `Categories` og `Departments` flettes fortsat ikke (advarsel ved
+  ukendte kategorier i en afdeling).
+- En model uden pris kan ikke købes, når økonomien er slået til (advarsel ved start).
+- Extras: alle slået fra som standard (`Purchase.ExtrasOff`), og udstyr kan knyttes til en extra
+  (`Models.<model>.extras`, fx `{ anpg = 12 }`).
+- Stamkortet viste "–" for monteret udstyr. Nøglebrikkens kode bruger nu hele vognnummeret (Bravo 11 01 → B1101).
+
 - Indkøbssiden i portalen efter prototypen godkendt 15. december 2026: fire trin (afdeling, køretøj, udstyr,
   levering) med købsoversigten til højre (pris, ekstraudstyr, betalende konto, politikreds, vejledende
   vognnummer og disponibelt efter købet), bestillinger og opsætning. Lyst og mørkt tema.

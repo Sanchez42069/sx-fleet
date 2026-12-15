@@ -32,14 +32,29 @@ end
 
 ---Modellens udstyrsprofil (modelnavnet sammenlignes uden forskel på store og små bogstaver). Modeller uden egen
 ---profil bruger "default".
+-- Produktets standardmodeller (F7): en kunde, der skriver sine egne Models, beholder standardprofilen og
+-- standardmodellerne. Kundens poster går forud for standarderne med samme navn.
+local function productModels()
+    local ok, Product = pcall(require, "shared.product")
+    local f = ok and Product.schema and Product.schema.fields
+    return f and f.Models and f.Models.default or {}
+end
+
+function Equipment.models(cfg)
+    local out = {}
+    for k, v in pairs(productModels()) do out[k:lower()] = v end
+    for k, v in pairs(cfg.Models or {}) do out[k:lower()] = v end
+    return out
+end
+
 function Equipment.profile(cfg, model)
-    local models = cfg.Models or {}
+    local models = Equipment.models(cfg)
     local want = type(model) == "string" and model:lower() or ""
     local base = models.default or { equipment = {}, kit = {} }
     for name, p in pairs(models) do
         if name:lower() == want then
             -- En model med kun navn, pris og billede (F7) bruger standardprofilens udstyr og materiel.
-            return { label = p.label, price = p.price, image = p.image,
+            return { label = p.label, price = p.price, image = p.image, extras = p.extras,
                 equipment = next(p.equipment or {}) and p.equipment or base.equipment,
                 kit = next(p.kit or {}) and p.kit or base.kit }
         end

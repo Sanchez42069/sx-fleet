@@ -82,3 +82,9 @@ Kunden kan ændre alle navne, koder, modeller, afdelinger og regler i config.
   ordren leveres. Annullering frigiver reservationen og bruger intet vognnummer.
 - Nummerplader følger noten fra 14. december 2026 (AB12345, tilfældige, unikke, aldrig genbrugt).
 - Salg og flytning sker fra stamkortet. Udfasning uden salg er en salgspris på 0 kr.
+- Vognnummeret er køretøjets identitet og følger med ved flytning til en anden kreds. Salgsindtægten går til den
+  konto, der betalte (finansieringskontoen), også efter en flytning. Bekræftet ved testen 15. december 2026.
+- Kundens `Models` flettes med standarderne. `Categories` og `Departments` flettes ikke, så en kunde kan fjerne
+  kategorier og afdelinger.
+- Extras: flådekøretøjer har alle extras slået fra (`Purchase.ExtrasOff`), undtagen dem, der er knyttet til monteret
+  udstyr (`Models.<model>.extras`).
