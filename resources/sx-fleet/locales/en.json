@@ -376,6 +376,7 @@
   "nui.p.km": "Kilometres",
   "nui.p.fuel": "Fuel",
   "nui.p.base": "Master data",
+  "nui.p.revoke": "Revoke key",
   "nui.p.mv_catalog": "Catalogue",
   "nui.p.mv_equip": "Equipment",
   "nui.p.mv_kit": "Kit",

@@ -376,6 +376,7 @@
   "nui.p.km": "Kilometer",
   "nui.p.fuel": "Brændstof",
   "nui.p.base": "Stamdata",
+  "nui.p.revoke": "Tilbagekald nøgle",
   "nui.p.mv_catalog": "Katalog",
   "nui.p.mv_equip": "Udstyr",
   "nui.p.mv_kit": "Materiel",

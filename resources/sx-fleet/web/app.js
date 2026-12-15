@@ -211,6 +211,18 @@ function pgVehicles() {
   );
 }
 
+// En glemt nøgle tilbagekaldes af flådeansvarlig og administrator (F5b).
+function revokeButton(v) {
+  if (v.status !== "issued" || state.actions["issue.revoke"] !== true) return "";
+  return `<button type="button" class="btn sec" data-revoke="${esc(v.unit)}">${esc(t("nui.p.revoke"))}</button>`;
+}
+
+async function revoke(unit) {
+  const reply = await bus.send("portal:revoke", { unit });
+  if (reply.ok) state.vehicles = null;
+  render();
+}
+
 function pgRecord(v) {
   const base = kv([
     ["nui.term.unit", esc(v.unit)],
@@ -227,7 +239,7 @@ function pgRecord(v) {
   ]);
   return (
     `<button type="button" class="back" data-back="vehicles">${ic("left")} ${esc(t("nui.nav.vehicles"))}</button>` +
-    `<section class="card"><div class="vhead"><div><h2>${esc(v.unit)}</h2><p>${esc(v.model)} · ${esc(v.plate)}</p></div>${statusDot(v)}</div></section>` +
+    `<section class="card"><div class="vhead"><div><h2>${esc(v.unit)}</h2><p>${esc(v.model)} · ${esc(v.plate)}</p></div>${statusDot(v)}${revokeButton(v)}</div></section>` +
     `<div class="cols"><section class="card"><div class="chead"><h2>${esc(t("nui.p.base"))}</h2></div>${base}</section>` +
     (v.equipment
       ? `<div class="stack2"><section class="card"><div class="chead"><h2>${esc(t("nui.term.eq.item"))}</h2></div>${equipmentTable(v.equipment)}</section>` +
@@ -508,6 +520,11 @@ document.addEventListener("click", (e) => {
   if (!el) return;
   if (el.dataset.vehAct) {
     vehAction(el);
+    return;
+  }
+  if (el.dataset.revoke) {
+    el.disabled = true;
+    revoke(el.dataset.revoke);
     return;
   }
   if (el.dataset.back) {
