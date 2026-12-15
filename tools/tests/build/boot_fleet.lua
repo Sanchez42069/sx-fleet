@@ -1746,11 +1746,11 @@ local function accountIn(v, id)
 end
 
 local function txTypes(s, account)
-    local out = {}
+    local list = {}
     for _, x in ipairs(s.db.fleet.transactions) do
-        if not account or x.account_id == account then out[#out + 1] = x.tx_type .. ":" .. x.amount end
+        if not account or x.account_id == account then list[#list + 1] = x.tx_type .. ":" .. x.amount end
     end
-    return out
+    return list
 end
 
 local STATIONS = 'return { Economy = { StationBudgets = true } }\n'
