@@ -401,6 +401,7 @@
   "nui.cab.space": "Space {space}",
   "nui.cab.workshop": "Workshop",
   "nui.target.cabinet": "Open key cabinet",
+  "nui.target.computer": "Open Fleet",
   "nui.target.tow": "Tow to workshop",
   "nui.veh.pick_car": "What is wrong with the vehicle?",
   "nui.veh.fault_normal": "Can drive",
@@ -420,5 +421,9 @@
   "nui.term.err.not_at_cabinet": "You are not at the key cabinet.",
   "issue.parking_failed": "Automatic parking failed: {error}",
   "issue.fault_normal": "Reported at the vehicle: can drive",
-  "issue.fault_blocking": "Reported at the vehicle: cannot drive"
+  "issue.fault_blocking": "Reported at the vehicle: cannot drive",
+  "creator.load_failed": "Garage Creator: the stations in the database could not be read ({code}). Only config/garage.lua is used.",
+  "creator.setup_invalid": "Garage Creator: station {station} in the database cannot be used and is skipped: {problem}",
+  "creator.saved": "Garage Creator: station {station} saved by {name} ({spaces} spaces). Takes effect immediately.",
+  "creator.deleted": "Garage Creator: station {station} deleted by {name}."
 }

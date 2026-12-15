@@ -15,7 +15,7 @@ end
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
     local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {},
-        tows = {}, equipment = {}, kit = {} }
+        tows = {}, equipment = {}, kit = {}, setups = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -35,6 +35,19 @@ function FleetDb.attach(fake, SQL)
     end
 
     local handlers = {
+        stationSetups = function()
+            local out = {}
+            for id, v in pairs(data.setups) do
+                out[#out + 1] = { station_id = id, setup = v.setup, deleted = v.deleted, version = v.version }
+            end
+            return out
+        end,
+        stationSetupSave = function(p)
+            local v = data.setups[p[1]]
+            data.setups[p[1]] = { setup = p[2], deleted = p[3], version = v and v.version + 1 or 1,
+                updated_by = p[4], updated_name = p[5], updated_at = p[6] }
+            return 1
+        end,
         seriesEnsure = function(p)
             if not data.series[p[1]] then data.series[p[1]] = { next_value = 1, updated_at = p[2] } end
             return 1

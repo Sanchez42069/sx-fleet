@@ -273,6 +273,10 @@ local function engine(s)
     return s.env[RES].SxModules.require("server.modules.garage.init").current.engine
 end
 
+local function Garage(s)
+    return s.env[RES].SxModules.require("server.modules.garage.init").current
+end
+
 local function create(s, args)
     return console(s, "sx-fleet:vehicle create " .. args)
 end
@@ -1524,8 +1528,117 @@ function TestFleetClient.testTargetOptionsCabinetAndOnlyOnFleetVehicles()
     lu.assertFalse(options[3].canInteract(77) and true or false, "betjenten bjærger ikke")
 end
 
+
+-- Garage Creator (F5c) --------------------------------------------------------------------------------------
+local TestFleetCreator = {}
+
+-- Samme upload-id for alle dele.
+local function save(s, src, doc)
+    local text = Mock.encode(doc)
+    local parts = math.max(1, math.ceil(#text / 500))
+    local up, r = "upload" .. tostring(rid()):sub(1, 12), nil
+    for i = 1, parts do
+        r = rpc(s, src, "creator:save", { upload = up, part = i, parts = parts, text = text:sub((i - 1) * 500 + 1,
+            i * 500) })
+        if i < parts then lu.assertTrue(r.ok, "del " .. i) end
+    end
+    return r
+end
+
+local NORD = { label = "Nordby Station", district = "Nordby Politikreds",
+    cabinet = { x = 100.0, y = 200.0, z = 30.0, h = 90.0, hooks = 12 },
+    computers = { { x = 102.0, y = 200.0, z = 30.0, h = 90.0 } },
+    tows = { { x = 120.0, y = 190.0, z = 30.0, h = 0.0 } },
+    area = { x = 110.0, y = 195.0, z = 30.0, h = 0.0, w = 30.0, l = 20.0 },
+    floors = { { id = 0, label = "Gade", z = 30.0 }, { id = -1, label = "Kælder -1", z = 26.4 } },
+    spaces = {
+        { id = "n01", coords = { x = 105.0, y = 190.0, z = 30.0, h = 0.0 }, size = { w = 2.8, l = 5.6 }, floor = 0 },
+        { id = "n02", coords = { x = 107.8, y = 190.0, z = 30.0, h = 0.0 }, size = { w = 2.8, l = 5.6 }, floor = 0,
+            categories = { "patrol" } },
+        { id = "k01", coords = { x = 105.0, y = 190.0, z = 26.4, h = 180.0 }, heightTolerance = 1.2, floor = -1 },
+    } }
+
+function TestFleetCreator.testOnlyAdminsMayOpen()
+    local s = team()
+    local r = rpc(s, 1, "creator:open")
+    lu.assertFalse(r.ok)
+    lu.assertEquals(r.err.code, "forbidden")
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    r = rpc(s, 1, "creator:open")
+    lu.assertTrue(r.ok)
+    local ids = {}
+    for _, st in ipairs(r.data.stations) do ids[#ids + 1] = st.id .. ":" .. st.source end
+    lu.assertEquals(ids, { "vestby:config" })
+    lu.assertEquals(r.data.occupied.vestby, { p01 = "Bravo 01", p02 = "Bravo 02" })
+    lu.assertEquals(r.data.rules.tolerance, 0.3)
+end
+
+function TestFleetCreator.testNewStationWorksImmediatelyAndAfterRestart()
+    local s = team()
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    local r = save(s, 1, { id = "nordby", setup = NORD })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    local st = Garage(s).stations.get("nordby")
+    lu.assertNotNil(st, "gælder uden genstart")
+    lu.assertEquals(#st.spaces, 3)
+    lu.assertEquals(Garage(s).stations.cabinet("nordby").hooks, 12)
+    lu.assertEquals(#events(s, "stations:changed", -1), 1, "alle klienter får besked")
+    lu.assertEquals(s.db.fleet.setups.nordby.version, 1)
+    -- Efter genstart læses stationen fra databasen.
+    Mock.stop(s, RES)
+    boot(s)
+    lu.assertNotNil(Garage(s).stations.get("nordby"))
+    lu.assertEquals(Garage(s).stations.space("nordby", "k01").heightTolerance, 1.2)
+end
+
+function TestFleetCreator.testInvalidStationIsRejectedWithProblems()
+    local s = team()
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    local bad = { label = "X", spaces = { { id = "a", coords = { x = 1, y = 2, z = 3 } },
+        { id = "a", coords = { x = 4, y = 5, z = 6 } } } }
+    local r = save(s, 1, { id = "x", setup = bad })
+    lu.assertFalse(r.ok)
+    lu.assertEquals(reason(r), "invalid")
+    lu.assertStrContains(r.err.details.problems[1], "findes allerede")
+    lu.assertNil(Garage(s).stations.get("x"))
+    lu.assertEquals(reason(save(s, 1, { id = "Ikke Gyldig", setup = NORD })), "station_id")
+end
+
+function TestFleetCreator.testParkedCarsAreNeverLost()
+    local s = team()
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    local open = rpc(s, 1, "creator:open")
+    local vestby = open.data.stations[1].setup
+    -- Pladsen p01 slettes, mens Bravo 01 står der: afvises.
+    local without = {}
+    for k, v in pairs(vestby) do without[k] = v end
+    without.spaces = {}
+    for _, sp in ipairs(vestby.spaces) do
+        if sp.id ~= "p01" then without.spaces[#without.spaces + 1] = sp end
+    end
+    local r = save(s, 1, { id = "vestby", setup = without })
+    lu.assertFalse(r.ok)
+    lu.assertEquals(reason(r), "space_in_use")
+    lu.assertEquals(r.err.details.units, { "Bravo 01 (p01)" })
+    -- Pladsen p01 flyttes 3 m: bilen bliver stående, hvor den er.
+    local rt = rtOf(s, "Bravo 01")
+    local before = { x = s.coords[rt.entity].x, y = s.coords[rt.entity].y }
+    for _, sp in ipairs(vestby.spaces) do
+        if sp.id == "p01" then sp.coords.x = sp.coords.x + 3.0 end
+    end
+    r = save(s, 1, { id = "vestby", setup = vestby })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    lu.assertEquals({ rt.row.last_position.x, rt.row.last_position.y }, { before.x, before.y })
+    Mock.run(s, 2000)
+    lu.assertEquals({ s.coords[rt.entity].x, s.coords[rt.entity].y }, { before.x, before.y }, "ikke flyttet")
+    -- En station med køretøjer kan ikke slettes.
+    r = save(s, 1, { id = "vestby", deleted = true })
+    lu.assertEquals(reason(r), "station_in_use")
+    lu.assertNotNil(Garage(s).stations.get("vestby"))
+end
+
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,
     TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient,
-    TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue,
+    TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue, TestFleetCreator = TestFleetCreator,
     TestFleetCondition = TestFleetCondition, TestFleetWorkshop = TestFleetWorkshop,
     TestFleetEquipment = TestFleetEquipment }

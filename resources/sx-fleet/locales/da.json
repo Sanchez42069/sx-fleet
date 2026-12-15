@@ -401,6 +401,7 @@
   "nui.cab.space": "Plads {space}",
   "nui.cab.workshop": "Værksted",
   "nui.target.cabinet": "Åbn nøgleskab",
+  "nui.target.computer": "Åbn Fleet",
   "nui.target.tow": "Bjærg til værksted",
   "nui.veh.pick_car": "Hvad er der galt med bilen?",
   "nui.veh.fault_normal": "Kan køre",
@@ -420,5 +421,9 @@
   "nui.term.err.not_at_cabinet": "Du står ikke ved nøgleskabet.",
   "issue.parking_failed": "Automatisk parkering fejlede: {error}",
   "issue.fault_normal": "Meldt ved bilen: kan køre",
-  "issue.fault_blocking": "Meldt ved bilen: kan ikke køre"
+  "issue.fault_blocking": "Meldt ved bilen: kan ikke køre",
+  "creator.load_failed": "Garage Creator: stationerne i databasen kunne ikke læses ({code}). Kun config/garage.lua bruges.",
+  "creator.setup_invalid": "Garage Creator: stationen {station} i databasen kan ikke bruges og springes over: {problem}",
+  "creator.saved": "Garage Creator: stationen {station} er gemt af {name} ({spaces} pladser). Gælder med det samme.",
+  "creator.deleted": "Garage Creator: stationen {station} er slettet af {name}."
 }

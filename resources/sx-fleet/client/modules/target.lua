@@ -17,7 +17,8 @@ function Target.start(app)
     local keys = type(raw.Keys) == "table" and raw.Keys or {}
     local lockDistance = tonumber(keys.LockDistance) or 5.0
     local keySound = type(raw.UI) == "table" and type(raw.UI.KeySound) == "string" and raw.UI.KeySound or ""
-    local pending, info = {}, { equipment = false, workshops = {}, cabinets = {}, can = {} }
+    local pending, info = {}, { equipment = false, workshops = {}, cabinets = {}, computers = {}, can = {} }
+    local portalCommand = type(raw.UI) == "table" and type(raw.UI.Command) == "string" and raw.UI.Command or "fleet"
     local open = nil -- "cabinet" eller "vehicle"
     local current -- netId for bilens panel
 
@@ -73,12 +74,14 @@ function Target.start(app)
         return out
     end
 
-    local function refresh()
+    local function refresh(after)
         request("target:info", {}, function(reply)
             if reply.ok and type(reply.data) == "table" then
                 info = { equipment = reply.data.equipment == true, workshops = reply.data.workshops or {},
-                    cabinets = reply.data.cabinets or {}, can = reply.data.can or {} }
+                    cabinets = reply.data.cabinets or {}, computers = reply.data.computers or {},
+                    can = reply.data.can or {} }
             end
+            if after then after() end
         end)
     end
 
@@ -259,14 +262,28 @@ function Target.start(app)
                 onSelect = function(data) tow(data.entity) end,
             },
         })
+        return true
+    end
+
+    -- Nøgleskabe og administrationscomputere. Lægges ind igen, når en station gemmes i Garage Creator.
+    local function registerZones()
+        if n.GetResourceState("ox_target") ~= "started" then return end
+        local ox = n.exports["ox_target"]
+        for _, id in ipairs(zones) do pcall(function() ox:removeZone(id) end) end
+        zones = {}
+        local function vec(c) return n.vector3 and n.vector3(c.x, c.y, c.z) or { x = c.x, y = c.y, z = c.z } end
         for _, c in ipairs(info.cabinets) do
-            local coords = n.vector3 and n.vector3(c.x, c.y, c.z) or { x = c.x, y = c.y, z = c.z }
-            zones[#zones + 1] = ox:addSphereZone({ coords = coords, radius = 1.2, options = {
+            zones[#zones + 1] = ox:addSphereZone({ coords = vec(c), radius = 1.2, options = {
                 { name = "sx-fleet:cabinet", icon = "fa-solid fa-key", label = app:t("nui.target.cabinet"),
                     distance = 2.0, onSelect = function() openCabinet() end },
             } })
         end
-        return true
+        for _, c in ipairs(info.computers) do
+            zones[#zones + 1] = ox:addSphereZone({ coords = vec(c), radius = 1.0, options = {
+                { name = "sx-fleet:computer", icon = "fa-solid fa-desktop", label = app:t("nui.target.computer"),
+                    distance = 2.0, onSelect = function() n.ExecuteCommand(portalCommand) end },
+            } })
+        end
     end
 
     n.CreateThread(function()
@@ -274,12 +291,14 @@ function Target.start(app)
         refresh()
         n.Wait(2000) -- svaret fra serveren: skabe, værkstedsområder og rettigheder
         if not register() then return end
+        registerZones()
         while true do
             n.Wait(60000) -- jobskifte: rettighederne hentes igen hvert minut
             refresh()
         end
     end)
     n.RegisterNetEvent("esx:setJob", function() refresh() end)
+    n.RegisterNetEvent(res .. ":cl:stations:changed", function() refresh(registerZones) end)
 
     -- Lås (tast L som standard). Kun flådekøretøjer: serveren svarer not_found for andre, og så vises intet.
     local function lockVehicle()

@@ -160,8 +160,9 @@ function Net.start(app)
         context = function() return Result.ok({}) end,
         key = function() return "target" end,
         run = function(req)
-            local zones, cabinets = {}, {}
+            local zones, cabinets, computers = {}, {}, {}
             for id, st in pairs(g.stations.all()) do
+                for _, c in ipairs(st.computers or {}) do computers[#computers + 1] = { x = c.x, y = c.y, z = c.z } end
                 for _, w in ipairs(st.workshops or {}) do
                     zones[#zones + 1] = { x = w.x, y = w.y, z = w.z, radius = w.radius }
                 end
@@ -170,7 +171,7 @@ function Net.start(app)
             end
             local can = app.access.Summary(req.src, TARGET_CAN, {})
             return Result.ok({ equipment = g.equipment ~= nil, workshops = zones, cabinets = cabinets,
-                can = can.ok and can.data or {} })
+                computers = computers, can = can.ok and can.data or {} })
         end,
     })
 
