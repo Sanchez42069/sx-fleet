@@ -295,7 +295,8 @@ function Repo.new(opts)
 
     function r.setEquipmentAtStatement(uid, at) return { SQL.setEquipmentAt, { at, at, uid } } end
 
-    ---Stationer fra Garage Creator: id → { setup, deleted, version }. En opsætning, der ikke kan læses, springes over.
+    ---Stationer fra Garage Creator: id → { setup, deleted, version }. Kan en opsætning ikke læses, springes den
+    ---over.
     function r.stationSetups()
         local q = db.Query(SQL.stationSetups, {})
         if not q.ok then return q end

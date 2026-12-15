@@ -183,7 +183,8 @@ function Creator.start(app)
                 u = { upload = d.upload, parts = d.parts, chunks = {}, at = now }
                 uploads[req.src] = u
             end
-            if not u or u.upload ~= d.upload or u.parts ~= d.parts or d.part > d.parts or now - u.at > UPLOAD_TTL_MS then
+            if not u or u.upload ~= d.upload or u.parts ~= d.parts or d.part > d.parts
+                or now - u.at > UPLOAD_TTL_MS then
                 uploads[req.src] = nil
                 return fail("invalid_argument", "upload")
             end
