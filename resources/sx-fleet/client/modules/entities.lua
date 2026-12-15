@@ -142,6 +142,23 @@ function Entities.start(app)
                         n.SetVehicleFixed(veh)
                         n.SetVehicleDeformationFixed(veh)
                     end
+                    -- Extras (F7): alle slået fra, undtagen dem, der hører til monteret udstyr. Før standen, fordi
+                    -- SetVehicleExtra reparerer karosseriet.
+                    local x = p.extras
+                    if type(x) == "table" and type(x.on) == "table" and type(x.ids) == "table" then
+                        local on, ids = {}, {}
+                        for _, id in ipairs(x.on) do on[id] = true end
+                        if x.all == true then
+                            for id = 0, 20 do ids[#ids + 1] = id end
+                        else
+                            ids = x.ids
+                        end
+                        for _, id in ipairs(ids) do
+                            if math.type(id) == "integer" and n.DoesExtraExist(veh, id) then
+                                n.SetVehicleExtra(veh, id, not on[id])
+                            end
+                        end
+                    end
                     apply(veh, p.condition)
                     watched[p.netId] = { token = p.token, applied = true }
                     n.TriggerServerEvent(res .. ":sv:garage:applied", { netId = p.netId, token = p.token })
@@ -151,6 +168,28 @@ function Entities.start(app)
                 n.Wait(200)
             end
         end)
+    end)
+
+    -- Køretøjstypen pr. model (til serverens CreateVehicleServerSetter). Serveren beder om de modeller, den ikke
+    -- kender typen på.
+    local function typeOf(hash)
+        if not n.IsModelInCdimage(hash) or not n.IsModelAVehicle(hash) then return nil end
+        if n.IsThisModelAHeli(hash) then return "heli" end
+        if n.IsThisModelAPlane(hash) then return "plane" end
+        if n.IsThisModelABoat(hash) or n.IsThisModelAJetski(hash) then return "boat" end
+        if n.IsThisModelATrain(hash) then return "train" end
+        if n.IsThisModelABike(hash) or n.IsThisModelABicycle(hash) then return "bike" end
+        if n.IsThisModelACar(hash) or n.IsThisModelAQuadbike(hash) then return "automobile" end
+        return "trailer"
+    end
+    n.RegisterNetEvent(res .. ":cl:garage:types", function(p)
+        if type(p) ~= "table" or type(p.models) ~= "table" then return end
+        local out = {}
+        for i, m in ipairs(p.models) do
+            if i > 64 then break end
+            if type(m) == "string" and #m <= 32 then out[m] = typeOf(n.GetHashKey(m)) end
+        end
+        n.TriggerServerEvent(res .. ":sv:garage:types", { types = out })
     end)
 
     n.RegisterNetEvent(res .. ":cl:garage:sample", function(p)

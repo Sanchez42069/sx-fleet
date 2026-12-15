@@ -23,7 +23,7 @@ ikke udviklingen (samles i `docs/fxserver-test/aabne.md`).
 | Fase | Indhold |
 | --- | --- |
 | F6 Økonomi | Budgetter, konti på kreds- og stationsniveau, tildeling og overførsel, ESX society-konti, transaktionshistorik, økonomisiden i portalen, fundament for køb og salg. Prototype til gennemgang først |
-| F7 Køb og salg af køretøjer | Køb af køretøjer, levering på en ledig plads, tilfældige nummerplader (AB12345, `docs/noter.md`), fordeling mellem stationer, salg og udfasning, administration af køretøjskataloget |
+| F7 Køb og salg af køretøjer (ADR-0014, tillæg 1) | Køb af køretøjer, levering på en ledig plads, tilfældige nummerplader (AB12345, `docs/noter.md`), fordeling mellem stationer, salg og udfasning, administration af køretøjskataloget |
 
 ### Vurderes senere (ikke planlagt)
 
@@ -43,7 +43,8 @@ garagemodel (F1b). De tages kun op, når de skaber værdi.
 | F5 Katalog og udstyr | Færdig (PR #6, modulet Udstyr slået fra som standard). Videre udvikling på pause |
 | F5b Nøgleskab og automatisk aflevering | Færdig (PR #7, kontrolleret på FXServer med én spiller) |
 | F5c Garage Creator | Færdig (PR #8, godkendt 15. december 2026) |
-| F6 Økonomi | Pull request (`feature/f6-oekonomi`). Funktionen godkendt, brugerfladen vurderes særskilt |
+| F6 Økonomi | Færdig (PR #9, kontrolleret på FXServer med én spiller 15. december 2026) |
+| F7 Køb og salg | Pull request (`feature/f7-koeb-salg`). Prototypen godkendt 15. december 2026 |
 
 ## Oprindelig plan (historik)
 

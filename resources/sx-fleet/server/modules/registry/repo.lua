@@ -9,7 +9,7 @@ local Repo = {}
 local COLUMNS = "vehicle_uid, vin, unit, category, model, plate, station, space, availability, physical, "
     .. "issue_state, vehicle_condition, condition_version, condition_at, last_position, version, created_at, "
     .. "updated_at, archived_at, odometer_m, service_due_m, equipment_at, car_state, cab_station, cab_hook, "
-    .. "funding_account"
+    .. "funding_account, radio_id"
 
 Repo.SQL = {
     seriesEnsure = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, 1, ?) "
@@ -17,6 +17,7 @@ Repo.SQL = {
     seriesGet = "SELECT next_value FROM sx_fleet_series WHERE series_key = ?",
     seriesBump = "UPDATE sx_fleet_series SET next_value = ?, updated_at = ? WHERE series_key = ? AND next_value = ?",
     plateInUse = "SELECT COUNT(*) FROM sx_fleet_register WHERE plate = ? AND archived_at IS NULL",
+    plateEver = "SELECT COUNT(*) FROM sx_fleet_register WHERE plate = ?",
     spaceInUse = "SELECT COUNT(*) FROM sx_fleet_register WHERE home_key = ?",
     insert = "INSERT INTO sx_fleet_register (vehicle_uid, vin, unit, category, model, plate, station, space, "
         .. "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -108,6 +109,7 @@ Repo.SQL = {
         .. "amount, intent, created_by, created_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     paymentState = "UPDATE sx_fleet_payments SET state = ?, resolved_by = ?, resolved_name = ?, resolved_at = ?, "
         .. "resolution = ? WHERE payment_id = ? AND state = ?",
+    paymentGet = "SELECT state FROM sx_fleet_payments WHERE payment_id = ?",
     paymentPending = "UPDATE sx_fleet_payments SET state = 'pending', intent = ? WHERE payment_id = ? "
         .. "AND state = 'reserved'",
     paymentsOpen = "SELECT payment_id, operation_id, kind, state, account_id, counter_id, amount, intent, "
@@ -117,6 +119,23 @@ Repo.SQL = {
         .. "VALUES (?, ?, 1, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), version = version + 1, "
         .. "updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)",
     setFunding = "UPDATE sx_fleet_register SET funding_account = ?, updated_at = ? WHERE vehicle_uid = ?",
+    -- Køb og salg (F7).
+    setRadio = "UPDATE sx_fleet_register SET radio_id = ?, updated_at = ? WHERE vehicle_uid = ?",
+    withoutRadio = "SELECT vehicle_uid FROM sx_fleet_register WHERE radio_id IS NULL ORDER BY created_at, vehicle_uid",
+    archive = "UPDATE sx_fleet_register SET archived_at = ?, cab_station = NULL, cab_hook = NULL, updated_at = ? "
+        .. "WHERE vehicle_uid = ? AND archived_at IS NULL",
+    unitSeries = "SELECT series_key, next_value FROM sx_fleet_series WHERE series_key LIKE 'unit:%'",
+    ordersRecent = "SELECT order_id, order_no, state, wait_reason, department, category, model, station, district, "
+        .. "equipment, price, account_id, payment_id, vehicle_uid, unit, ordered_by, ordered_name, ready_at, "
+        .. "created_at, updated_at FROM sx_fleet_orders WHERE state IN ('preparing', 'waiting') OR order_no > ? "
+        .. "ORDER BY order_no DESC",
+    orderMaxNo = "SELECT MAX(order_no) FROM sx_fleet_orders",
+    deliveredPrices = "SELECT vehicle_uid, price FROM sx_fleet_orders WHERE state = 'delivered'",
+    orderInsert = "INSERT INTO sx_fleet_orders (order_id, order_no, state, department, category, model, station, "
+        .. "district, equipment, price, account_id, payment_id, ordered_by, ordered_name, ready_at, created_at, "
+        .. "updated_at) VALUES (?, ?, 'preparing', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    orderState = "UPDATE sx_fleet_orders SET state = ?, wait_reason = ?, vehicle_uid = ?, unit = ?, updated_at = ? "
+        .. "WHERE order_id = ? AND state = ?",
 }
 
 -- opts: db (databaseadapter), encode (tabel → JSON), decode (JSON → tabel)
@@ -153,6 +172,13 @@ function Repo.new(opts)
 
     function r.plateInUse(plate)
         local c = db.Scalar(SQL.plateInUse, { plate })
+        if not c.ok then return c end
+        return Result.ok((tonumber(c.data) or 0) > 0)
+    end
+
+    ---Er pladen nogensinde brugt (også af solgte køretøjer)? Tilfældige plader genbruges aldrig.
+    function r.plateEver(plate)
+        local c = db.Scalar(SQL.plateEver, { plate })
         if not c.ok then return c end
         return Result.ok((tonumber(c.data) or 0) > 0)
     end
@@ -402,6 +428,11 @@ function Repo.new(opts)
         local st = r.paymentStateStatement(id, from, to, actor, at, note)
         return db.Update(st[1], st[2])
     end
+    function r.paymentGet(id)
+        local q = db.Scalar(SQL.paymentGet, { id })
+        if not q.ok then return q end
+        return Result.ok(q.data)
+    end
     function r.paymentPending(id, intent) return db.Update(SQL.paymentPending, { encode(intent), id }) end
     function r.paymentsOpen()
         local q = db.Query(SQL.paymentsOpen, {})
@@ -430,6 +461,47 @@ function Repo.new(opts)
     end
 
     function r.setFundingStatement(uid, account, now) return { SQL.setFunding, { account, now, uid } } end
+
+    -- Køb og salg (F7) ------------------------------------------------------------------------------------------
+
+    function r.setRadioStatement(uid, radio, now) return { SQL.setRadio, { radio, now, uid } } end
+    function r.withoutRadio() return rows(SQL.withoutRadio) end
+    function r.archiveStatement(uid, now) return { SQL.archive, { now, now, uid } } end
+    function r.unitSeries()
+        local q = db.Query(SQL.unitSeries, {})
+        if not q.ok then return q end
+        local out = {}
+        for _, v in ipairs(q.data) do out[v.series_key] = tonumber(v.next_value) end
+        return Result.ok(out)
+    end
+    ---Åbne ordrer og de seneste afsluttede (order_no over grænsen).
+    function r.orders(sinceNo)
+        local q = db.Query(SQL.ordersRecent, { sinceNo or 0 })
+        if not q.ok then return q end
+        for _, v in ipairs(q.data) do
+            if type(v.equipment) == "string" then
+                local ok, t = pcall(decode, v.equipment)
+                v.equipment = ok and t or {}
+            end
+        end
+        return q
+    end
+    function r.deliveredPrices() return rows(SQL.deliveredPrices) end
+    function r.orderMaxNo()
+        local q = db.Scalar(SQL.orderMaxNo, {})
+        if not q.ok then return q end
+        return Result.ok(tonumber(q.data) or 0)
+    end
+    ---o: { id, no, department, category, model, station, district, equipment, price, account?, payment?, by?,
+    ---     name?, readyAt, at }
+    function r.orderInsertStatement(o)
+        return { SQL.orderInsert, table.pack(o.id, o.no, o.department, o.category, o.model, o.station, o.district,
+            encode(o.equipment or {}), o.price, o.account, o.payment, o.by, o.name, o.readyAt, o.at, o.at) }
+    end
+    function r.orderStateStatement(id, from, to, now, extra)
+        extra = extra or {}
+        return { SQL.orderState, table.pack(to, extra.reason, extra.vehicleUid, extra.unit, now, id, from) }
+    end
 
     function r.transaction(statements) return db.Transaction(statements) end
 

@@ -441,6 +441,9 @@ function Issue.new(app, g)
         return nil
     end
 
+    ---Står der en bil på pladsen (F7)?
+    function svc.spaceTaken(stationId, spaceId) return holderOf(nil, stationId, spaceId) ~= nil end
+
     ---En ledig plads på stationen, som køretøjet må stå på (ingen bil er parkeret der), ellers nil.
     function svc.freeSpace(stationId, category)
         local st = g.stations.get(stationId)

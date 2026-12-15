@@ -17,6 +17,44 @@ function Registry.unit(series, n, digits)
     return series .. " " .. num
 end
 
+---Vognnummer efter formatet (F7, ADR-0014): {series}, {district} og {n} (med mindst `digits` cifre). Dobbelte
+---mellemrum fjernes, så en serie uden navn giver fx "11 07".
+function Registry.formatUnit(format, series, district, n, digits)
+    local num = ("%0" .. tostring(digits or 2) .. "d"):format(n)
+    local out = format:gsub("{series}", function() return series or "" end)
+        :gsub("{district}", function() return district or "" end):gsub("{n}", function() return num end)
+    return (out:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+---Kan nummerformatet bruges sikkert? Returnerer nil eller årsagen. Ugyldigt format blokerer kun nye køb.
+function Registry.numberingProblem(cfg)
+    local nb = cfg.Numbering or {}
+    local f = nb.Format or ""
+    local rest = f:gsub("{series}", ""):gsub("{district}", ""):gsub("{n}", "")
+    if rest:find("[{}]") then return "unknown_token" end
+    if not f:find("{n}", 1, true) then return "missing_n" end
+    if nb.PerDistrict and not f:find("{district}", 1, true) then return "missing_district" end
+    -- Kategorier med samme bogstavkode deler tæller. Uden {series} skal alle kategorier dele én tæller.
+    if not f:find("{series}", 1, true) then return "missing_series" end
+    for _, c in pairs(cfg.Categories or {}) do
+        if #Registry.formatUnit(f, c.series, "0000", 10 ^ (c.digits or 2) * 10, c.digits) > 24 then
+            return "too_long"
+        end
+    end
+    return nil
+end
+
+-- Danske plader (noter 14. december 2026): to bogstaver uden I og Q og fem cifre 10000–99999, fx AB12345.
+local LETTERS = "ABCDEFGHJKLMNOPRSTUVWXYZ"
+function Registry.randomPlate(rand, blocked)
+    for _ = 1, 50 do
+        local a, b = rand(1, #LETTERS), rand(1, #LETTERS)
+        local pre = LETTERS:sub(a, a) .. LETTERS:sub(b, b)
+        if not (blocked or {})[pre] then return ("%s%05d"):format(pre, rand(10000, 99999)) end
+    end
+    return nil
+end
+
 ---Stelnummer: præfiks + år + 10-cifret løbenummer (17 tegn).
 function Registry.vin(prefix, year, n)
     return ("%s%04d%010d"):format(prefix, year, n)
@@ -57,6 +95,9 @@ function Registry.new(app, deps)
         return Result.fail(CONFLICTS[reason] and "conflict" or "invalid_argument", { details = details })
     end
 
+    local blockedPlates = {}
+    for _, b in ipairs(cfg.Register.PlateBlocked or {}) do blockedPlates[b:upper()] = true end
+
     ---Opretter et køretøj. a: { category, model, station?, space?, plate?, actor = { type, charId?, name? } }
     ---cb(result) kaldes, når køen har behandlet oprettelsen. data = rækken fra databasen.
     function reg.create(a, cb)
@@ -66,6 +107,21 @@ function Registry.new(app, deps)
     end
 
     function reg.createNow(a)
+        local p = reg.prepare(a)
+        if not p.ok then return p end
+        local t = repo.transaction(p.data.statements)
+        if not t.ok then
+            return Result.fail("conflict", { details = { reason = "unique_or_db", code = t.err.code } })
+        end
+        local row = repo.get(p.data.v.vehicleUid)
+        if not row.ok or not row.data then return Result.fail("internal", { details = { reason = "reload" } }) end
+        return Result.ok(row.data)
+    end
+
+    ---Forbereder en oprettelse uden at skrive (F7): tællere, identiteter og sætninger til én transaktion.
+    ---Ekstra felter: district (kredsens nummer: nyt nummerformat), installs (udstyr ved køb), funding (konto),
+    ---history (ekstra data i historikken). Returnerer { v, statements }.
+    function reg.prepare(a)
         local catCfg = cfg.Categories[a.category or ""]
         if not catCfg then return fail("unknown_category", { category = a.category }) end
         -- Modelnavne sammenlignes uden forskel på store og små bogstaver (GTA's hash er det også). Registret gemmer
@@ -109,13 +165,35 @@ function Registry.new(app, deps)
         end
         local vinN = nextValue("vin")
         if not vinN.ok then return vinN end
-        local unitKey = "unit:" .. (catCfg.series == "" and ("#" .. a.category) or catCfg.series)
+        local seriesId = catCfg.series == "" and ("#" .. a.category) or catCfg.series
+        local unitKey = "unit:" .. seriesId
+        local perDistrict = a.district and cfg.Numbering.PerDistrict
+        if perDistrict then unitKey = unitKey .. ":" .. a.district end
         local unitN = nextValue(unitKey)
         if not unitN.ok then return unitN end
-        if not plate then
+        if not plate and cfg.Register.PlateFormat == "random" then
+            for _ = 1, 20 do
+                local candidate = Registry.randomPlate(math.random, blockedPlates)
+                local used = candidate and repo.plateEver(candidate)
+                if used and used.ok and not used.data then
+                    plate = candidate
+                    break
+                end
+            end
+            if not plate then return fail("plate_exhausted") end
+        elseif not plate then
             local plateN = nextValue("plate")
             if not plateN.ok then return plateN end
             plate = Registry.plate(cfg.Register.PlateFormat, plateN.data)
+        end
+        local radio
+        if a.radio ~= false then
+            local pc = cfg.Purchase or {}
+            local radioN = nextValue("radio")
+            if not radioN.ok then return radioN end
+            local value = (pc.RadioFirst or 5100001) + radioN.data - 1
+            if value > (pc.RadioLast or 5199999) then return fail("radio_exhausted") end
+            radio = tostring(value)
         end
         local inUse = repo.plateInUse(plate)
         if not inUse.ok then return inUse end
@@ -123,13 +201,17 @@ function Registry.new(app, deps)
         local v = {
             vehicleUid = core.newId(),
             vin = Registry.vin(cfg.Register.VinPrefix, year(), vinN.data),
-            unit = Registry.unit(catCfg.series, unitN.data, catCfg.digits),
+            unit = a.district and Registry.formatUnit(cfg.Numbering.Format, catCfg.series, a.district, unitN.data,
+                catCfg.digits) or Registry.unit(catCfg.series, unitN.data, catCfg.digits),
             category = a.category, model = a.model, plate = plate, station = station, space = space,
             createdBy = a.actor and (a.actor.charId or a.actor.type) or "system",
         }
         statements[#statements + 1] = repo.insertStatement(v, now)
+        if radio then statements[#statements + 1] = repo.setRadioStatement(v.vehicleUid, radio, now) end
+        if a.funding then statements[#statements + 1] = repo.setFundingStatement(v.vehicleUid, a.funding, now) end
+        v.radio = radio
         -- Modellens udstyrsprofil kopieres til køretøjet (F5). Senere katalogændringer ændrer det ikke.
-        for _, st in ipairs((Equipment.snapshot(repo, cfg, v.vehicleUid, a.model, now))) do
+        for _, st in ipairs((Equipment.snapshot(repo, cfg, v.vehicleUid, a.model, now, a.installs))) do
             statements[#statements + 1] = st
         end
         statements[#statements + 1] = repo.historyStatement({ id = core.newId(), operationId = v.vehicleUid,
@@ -137,14 +219,8 @@ function Registry.new(app, deps)
             actorType = a.actor and a.actor.type or "system", charId = a.actor and a.actor.charId,
             name = a.actor and a.actor.name,
             data = { vin = v.vin, unit = v.unit, plate = plate, category = a.category, model = a.model,
-                station = station, space = space } })
-        local t = repo.transaction(statements)
-        if not t.ok then
-            return Result.fail("conflict", { details = { reason = "unique_or_db", code = t.err.code } })
-        end
-        local row = repo.get(v.vehicleUid)
-        if not row.ok or not row.data then return Result.fail("internal", { details = { reason = "reload" } }) end
-        return Result.ok(row.data)
+                station = station, space = space, radio = radio, order = a.history } })
+        return Result.ok({ v = v, statements = statements })
     end
 
     function reg.listActive() return repo.listActive() end

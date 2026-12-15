@@ -123,7 +123,27 @@ function Engine.new(o)
 
     local function rtLabel(rt) return rt.row.unit end
 
+    -- Køretøjstypen til CreateVehicleServerSetter. En forkert type giver en entity, som serveren kender, men som
+    -- ingen klient kan se (fund i F7 med en add-on-model). Typen måles derfor af en klient pr. model (e.types) og
+    -- går forud for kategoriens type.
+    local VEHICLE_TYPES = { automobile = true, bike = true, boat = true, heli = true, plane = true,
+        submarine = true, trailer = true, train = true }
+    -- Målte køretøjstyper huskes på tværs af genstart (KVP), så et køretøj skabes rigtigt første gang.
+    local TYPES_KVP = "sx-fleet:garage:types"
+    e.types = {}
+    do
+        local text = n.GetResourceKvpString and n.GetResourceKvpString(TYPES_KVP)
+        local ok, data = pcall(n.json.decode, text or "")
+        if ok and type(data) == "table" then
+            for m, t in pairs(data) do
+                if type(m) == "string" and VEHICLE_TYPES[t] then e.types[m] = t end
+            end
+        end
+    end
+    local typesAskedAt = 0
     local function vehicleType(rt)
+        local measured = e.types[tostring(rt.row.model):lower()]
+        if measured then return measured end
         local c = o.categories[rt.row.category]
         return c and c.type or "automobile"
     end
@@ -415,6 +435,22 @@ function Engine.new(o)
         local now = o.clock()
         local players = playerPositions()
 
+        -- Modeller uden målt type: én spiller måler dem (højst hvert 30. sekund).
+        if players[1] and now - typesAskedAt >= 30000 then
+            local want, seen = {}, {}
+            for _, rt in pairs(e.vehicles) do
+                local m = tostring(rt.row.model):lower()
+                if rt.row.archived_at == nil and not e.types[m] and not seen[m] and #want < 64 then
+                    seen[m] = true
+                    want[#want + 1] = m
+                end
+            end
+            if #want > 0 then
+                typesAskedAt = now
+                o.send(players[1].src, "garage:types", { models = want })
+            end
+        end
+
         -- Kontrol af bindinger (regel 3 og 4): entity væk eller anden model = teknisk tab.
         for _, rt in pairs(e.vehicles) do
             if rt.entity then
@@ -491,8 +527,9 @@ function Engine.new(o)
                 end
                 if owner and not rt.applied and (not rt.appliedSentAt or now - rt.appliedSentAt >= APPLY_RETRY_MS) then
                     rt.appliedSentAt = now
+                    if rt.extras == nil and o.extrasFor then rt.extras = o.extrasFor(rt) or false end
                     o.send(owner, "garage:apply", { netId = rt.netId, token = rt.token, plate = rt.row.plate,
-                        condition = bestCondition(rt), fix = rt.fixNext == true })
+                        condition = bestCondition(rt), fix = rt.fixNext == true, extras = rt.extras or nil })
                 end
                 if rt.removing and now - rt.removing.at >= SAMPLE_TIMEOUT_MS then
                     removeNow(rt, rt.removing.reason)
@@ -546,6 +583,43 @@ function Engine.new(o)
         rt.applied = true
         rt.fixNext = nil
         return true
+    end
+
+    ---Målte køretøjstyper fra en klient. En entity, der er skabt med en anden type, fjernes og skabes igen.
+    function e.onTypes(types)
+        for model, t in pairs(type(types) == "table" and types or {}) do
+            if type(model) == "string" and #model <= 32 and VEHICLE_TYPES[t] then
+                local m = model:lower()
+                if e.types[m] ~= t then
+                    e.types[m] = t
+                    if n.SetResourceKvp then pcall(n.SetResourceKvp, TYPES_KVP, n.json.encode(e.types)) end
+                    for _, rt in pairs(e.vehicles) do
+                        local ent = rt.entity or (rt.clarify and rt.clarify.entity)
+                        if tostring(rt.row.model):lower() == m and ent and n.GetVehicleType
+                            and n.DoesEntityExist(ent) then
+                            local actual = n.GetVehicleType(ent)
+                            if actual and actual ~= t then
+                                local info = { unit = rtLabel(rt), model = rt.row.model, actual = tostring(actual),
+                                    expected = t }
+                                -- Udleverede, flyttede eller besatte køretøjer røres ikke. De skabes med den rigtige
+                                -- type næste gang, de indlæses på pladsen. removeNow gemmer standen først.
+                                local keep = rt.row.issue_state == "issued" or (rt.row.car_state or "space") ~= "space"
+                                    or occupied(ent)
+                                if keep then
+                                    log("warn", "garage.type_mismatch_kept", info)
+                                elseif rt.entity then
+                                    if removeNow(rt, "type") then log("warn", "garage.type_mismatch", info) end
+                                else
+                                    log("warn", "garage.type_mismatch", info)
+                                    n.DeleteEntity(ent)
+                                    rt.state, rt.clarify = "unloaded", nil
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end
 
     function e.onSample(src, netId, token, sample, size)
@@ -689,6 +763,13 @@ function Engine.new(o)
     function e.release(rt, reason)
         if not rt.entity then return true end
         return removeNow(rt, reason)
+    end
+
+    ---Fjerner et arkiveret køretøj (solgt eller udfaset, F7) fra motoren. Enheden fjernes først, standen gemmes.
+    function e.forget(rt)
+        if rt.entity and not removeNow(rt, "archived") then return false end
+        e.vehicles[rt.row.vehicle_uid] = nil
+        return true
     end
 
     function e.setLocked(rt, locked)

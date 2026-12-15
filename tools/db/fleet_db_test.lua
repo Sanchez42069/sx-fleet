@@ -20,7 +20,7 @@ end }
 
 local function make()
     local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
-        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings" }
+        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
@@ -320,6 +320,48 @@ function TestFleetDb.testEconomyAccountsTransactionsAndPayments()
     lu.assertTrue(repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001",
         "p01"), 10), repo.setFundingStatement(U1, st.id, 11) }).ok)
     lu.assertEquals(repo.get(U1).data.funding_account, st.id)
+    lu.assertEquals(refused, {})
+end
+
+function TestFleetDb.testPurchaseOrdersRadioArchiveAndSeries()
+    local repo, refused = make()
+    local o = { id = "01HZZZZZZZZZZZZZZZZZZZZOR1", no = 1, department = "faerdsel", category = "faerdsel",
+        model = "police2", station = "vestby", district = "11", equipment = { "anpg" }, price = 470000,
+        account = "district:koebenhavns_politi", payment = "01HZZZZZZZZZZZZZZZZZZZZOR1", by = "char1:a",
+        name = "Eva Krag", readyAt = 10, at = 1 }
+    lu.assertTrue(repo.transaction({ repo.orderInsertStatement(o) }).ok)
+    lu.assertFalse(repo.transaction({ repo.orderInsertStatement(o) }).ok, "ordren findes")
+    lu.assertEquals(repo.orderMaxNo().data, 1)
+    local list = repo.orders(0)
+    lu.assertEquals(#list.data, 1)
+    lu.assertEquals(list.data[1].equipment, { "anpg" })
+    lu.assertEquals(list.data[1].state, "preparing")
+    -- Levering: køretøj, Radio ID og ordrens status i én transaktion.
+    local t = repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 11 01", "DK48213",
+        "p01"), 2), repo.setRadioStatement(U1, "5100001", 2), repo.setFundingStatement(U1, o.account, 2),
+        repo.setKeyStatement(U1, "vestby", 1, 2),
+        repo.orderStateStatement(o.id, "preparing", "delivered", 2, { vehicleUid = U1, unit = "Bravo 11 01" }) })
+    lu.assertTrue(t.ok, t.err and t.err.code)
+    lu.assertEquals(repo.get(U1).data.radio_id, "5100001")
+    lu.assertEquals(#repo.orders(1).data, 0, "afsluttede ældre end grænsen")
+    lu.assertEquals(tonumber(repo.deliveredPrices().data[1].price), 470000)
+    -- Radio ID er unikt.
+    lu.assertTrue(repo.transaction({ repo.insertStatement(vehicle(U2, "SXQ20260000000002", "Bravo 11 02", "DK48214",
+        "p02"), 3) }).ok)
+    lu.assertEquals(repo.withoutRadio().data[1].vehicle_uid, U2)
+    lu.assertFalse(repo.transaction({ repo.setRadioStatement(U2, "5100001", 3) }).ok)
+    -- Tæller pr. bogstavkode og kreds.
+    local n = repo.seriesNext("unit:Bravo:11", 4)
+    lu.assertTrue(repo.transaction({ repo.seriesBumpStatement("unit:Bravo:11", n.data, 4) }).ok)
+    lu.assertEquals(repo.unitSeries().data["unit:Bravo:11"], 2)
+    -- Salg: arkiveret, nøglen væk, pladen genbruges aldrig.
+    lu.assertTrue(repo.transaction({ repo.archiveStatement(U1, 5) }).ok)
+    local r = repo.get(U1).data
+    lu.assertNotNil(r.archived_at)
+    lu.assertNil(r.cab_hook)
+    lu.assertTrue(repo.plateEver("DK48213").data)
+    lu.assertFalse(repo.plateInUse("DK48213").data)
+    lu.assertNil(repo.paymentGet("01HZZZZZZZZZZZZZZZZZZZZNOP").data)
     lu.assertEquals(refused, {})
 end
 

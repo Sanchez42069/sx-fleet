@@ -32,26 +32,72 @@ end
 
 ---Modellens udstyrsprofil (modelnavnet sammenlignes uden forskel på store og små bogstaver). Modeller uden egen
 ---profil bruger "default".
-function Equipment.profile(cfg, model)
-    local models = cfg.Models or {}
-    local want = type(model) == "string" and model:lower() or ""
-    for name, p in pairs(models) do
-        if name:lower() == want then return p end
+-- Produktets standardmodeller (F7): en kunde, der skriver sine egne Models, beholder standardprofilen og
+-- standardmodellerne. Kundens poster går forud for standarderne med samme navn.
+local function productModels()
+    local ok, Product = pcall(require, "shared.product")
+    local f = ok and Product.schema and Product.schema.fields
+    return f and f.Models and f.Models.default or {}
+end
+
+---Standardmodellerne flettes med kundens Models. Purchase.DefaultModels = false: kun kundens modeller (og
+---standardprofilen "default", som modeller uden egen profil bruger).
+function Equipment.models(cfg)
+    local out = {}
+    local defaults = (cfg.Purchase or {}).DefaultModels ~= false
+    for k, v in pairs(productModels()) do
+        if defaults or k:lower() == "default" then out[k:lower()] = v end
     end
-    return models.default or { equipment = {}, kit = {} }
+    for k, v in pairs(cfg.Models or {}) do out[k:lower()] = v end
+    return out
+end
+
+---Kan modellen vælges i kataloget? Med Purchase.DefaultModels = false kun modeller i kundens Models.
+function Equipment.inCatalog(cfg, model)
+    if (cfg.Purchase or {}).DefaultModels ~= false then return true end
+    local want = type(model) == "string" and model:lower() or ""
+    for k in pairs(cfg.Models or {}) do
+        if k:lower() == want and want ~= "default" then return true end
+    end
+    return false
+end
+
+function Equipment.profile(cfg, model)
+    local models = Equipment.models(cfg)
+    local want = type(model) == "string" and model:lower() or ""
+    local base = models.default or { equipment = {}, kit = {} }
+    for name, p in pairs(models) do
+        if name:lower() == want then
+            -- En model med kun navn, pris og billede (F7) bruger standardprofilens udstyr og materiel.
+            return { label = p.label, price = p.price, image = p.image, extras = p.extras,
+                standardExtras = p.standardExtras,
+                equipment = next(p.equipment or {}) and p.equipment or base.equipment,
+                kit = next(p.kit or {}) and p.kit or base.kit }
+        end
+    end
+    return base
+end
+
+---Modellens navn i brugerfladen (F7): label fra Models, ellers spawnnavnet.
+function Equipment.label(cfg, model)
+    local p = Equipment.profile(cfg, model)
+    return (p.label and p.label ~= "") and p.label or tostring(model)
 end
 
 ---Kopierer modellens profil til køretøjet. Returnerer (sætninger, udstyrsrækker, materielrækker).
-function Equipment.snapshot(repo, cfg, uid, model, now)
+---installs (F7): udstyr, der monteres ved køb (standard og valgte tilvalg). Fastmonteret er altid monteret.
+function Equipment.snapshot(repo, cfg, uid, model, now, installs)
     local p = Equipment.profile(cfg, model)
+    installs = installs or {}
     local statements, eq, kit = {}, {}, {}
     for _, id in ipairs(sortedKeys(p.equipment)) do
         local fit = p.equipment[id]
         if fit.mode ~= "none" and (cfg.Equipment or {})[id] then
+            local on = fit.mode == "fixed" or installs[id] == true
             local row = { vehicle_uid = uid, item = id, compat = fit.mode, is_required = fit.required and 1 or 0,
-                installed = fit.mode == "fixed" and 1 or 0, func_state = "ok" }
+                installed = on and 1 or 0, func_state = "ok" }
             statements[#statements + 1] = repo.equipmentInsertStatement({ vehicleUid = uid, item = id,
-                compat = fit.mode, required = fit.required, installed = fit.mode == "fixed" }, now)
+                compat = fit.mode, required = fit.required, installed = on }, now)
             eq[id] = row
         end
     end

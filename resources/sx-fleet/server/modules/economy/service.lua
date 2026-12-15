@@ -417,15 +417,17 @@ function Economy.new(opts)
         if e.disposable(x) < a.amount then
             return fail("conflict", "insufficient_funds", { account = x.label, disposable = e.disposable(x) })
         end
-        local now, id = clock(), newId()
+        local now, id = clock(), a.paymentId or newId()
         local p = { id = id, operationId = newId(), kind = a.kind or "purchase", state = "reserved", account = x.id,
             amount = a.amount, intent = { text = cleanText(a.text), refType = a.refType, refId = a.refId },
             name = actor and actor.name, at = now }
         local after = copyAcc(x)
         after.reserved = after.reserved + a.amount
-        local t = repo.transaction({ repo.paymentInsertStatement({ id = id, operationId = p.operationId,
+        local statements = { repo.paymentInsertStatement({ id = id, operationId = p.operationId,
             kind = p.kind, state = "reserved", account = x.id, amount = a.amount, intent = p.intent,
-            by = actor and actor.charId, name = p.name, at = now }), repo.accountStatement(after, now) })
+            by = actor and actor.charId, name = p.name, at = now }), repo.accountStatement(after, now) }
+        for _, st in ipairs(a.extra or {}) do statements[#statements + 1] = st end
+        local t = repo.transaction(statements)
         if not t.ok then return t end
         x.reserved = after.reserved
         e.open[id] = p
@@ -433,14 +435,16 @@ function Economy.new(opts)
     end
 
     ---Frigiver en reservation uden betaling.
-    function e.release(actor, paymentId, note)
+    function e.release(actor, paymentId, note, extra)
         local p = e.open[paymentId]
         if not p or p.state ~= "reserved" then return fail("conflict", "payment_state") end
         local x, now = acc(p.account), clock()
         local after = copyAcc(x)
         after.reserved = math.max(0, after.reserved - p.amount)
-        local t = repo.transaction({ repo.paymentStateStatement(p.id, "reserved", "released", actor, now, note),
-            repo.accountStatement(after, now) })
+        local statements = { repo.paymentStateStatement(p.id, "reserved", "released", actor, now, note),
+            repo.accountStatement(after, now) }
+        for _, st in ipairs(extra or {}) do statements[#statements + 1] = st end
+        local t = repo.transaction(statements)
         if not t.ok then return t end
         x.reserved = after.reserved
         e.open[paymentId] = nil
@@ -462,10 +466,10 @@ function Economy.new(opts)
                 refType = it.refType, refId = it.refId } } })
     end
 
-    ---Indtægt på en konto (fx salg af et køretøj). a: { account, amount, type?, text?, refType?, refId? }
+    ---Indtægt på en konto (fx salg af et køretøj). a: { account, amount, type?, text?, refType?, refId?, extra? }
     function e.income(actor, a)
         if not amountOk(a.amount) then return fail("invalid", "amount") end
-        return execute({ id = a.operationId or newId(), kind = a.type or "income", actor = actor,
+        return execute({ id = a.operationId or newId(), kind = a.type or "income", actor = actor, extra = a.extra,
             history = { type = "economy.income", account = a.account, amount = a.amount },
             lines = { { account = a.account, amount = a.amount, type = a.type or "income", text = cleanText(a.text),
                 refType = a.refType, refId = a.refId } } })
@@ -477,6 +481,14 @@ function Economy.new(opts)
         local st = acc("station:" .. tostring(stationId))
         if e.settings.stationBudgets and st and st.active then return st.id end
         return (e.districtOf or {})[stationId]
+    end
+
+    ---En betalings status i databasen (også afsluttede): reserved, pending, done, failed, unknown eller released.
+    function e.paymentState(paymentId)
+        local p = e.open[paymentId]
+        if p then return p.state end
+        local q = repo.paymentGet(paymentId)
+        return q.ok and q.data or nil
     end
 
     -- Afstemning ----------------------------------------------------------------------------------------------

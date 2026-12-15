@@ -94,5 +94,5 @@
       "optional": false
     }
   ],
-  "clientFilesLiteral": ["config/sounds/*"]
+  "clientFilesLiteral": ["config/sounds/*", "config/images/*"]
 }

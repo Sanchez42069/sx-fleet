@@ -91,7 +91,7 @@ function Nui.start(app)
     -- Økonomi (F6): data videresendes, serveren kontrollerer skema og rettigheder. Fejlens årsag sendes med, så
     -- siden kan vise den.
     for _, name in ipairs({ "economy:view", "economy:tx", "economy:transfer", "economy:adjust", "economy:reconcile",
-        "economy:settings" }) do
+        "economy:settings", "purchase:view", "purchase:buy", "purchase:cancel", "vehicle:sell", "vehicle:move" }) do
         n.RegisterNUICallback(name, function(body, cb)
             local data = type(body) == "table" and type(body.data) == "table" and body.data or {}
             if not open then return cb({ v = 1, ok = false }) end
@@ -100,7 +100,8 @@ function Nui.start(app)
                 if not reply.ok then
                     local d = reply.err and reply.err.details or {}
                     err = { code = reply.err and reply.err.code or "error", details = { reason = d.reason,
-                        account = d.account, disposable = d.disposable, society = d.society } }
+                        account = d.account, disposable = d.disposable, society = d.society, station = d.station,
+                        district = d.district } }
                 end
                 cb({ v = 1, ok = reply.ok == true, data = reply.ok and reply.data or nil, err = err })
             end)

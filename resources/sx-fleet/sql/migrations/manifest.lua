@@ -13,5 +13,6 @@ return {
         { version = 8, name = "stations", file = "0008_stations.sql" },
         { version = 9, name = "workshop_space", file = "0009_workshop_space.sql" },
         { version = 10, name = "economy", file = "0010_economy.sql" },
+        { version = 11, name = "purchase", file = "0011_purchase.sql" },
     },
 }

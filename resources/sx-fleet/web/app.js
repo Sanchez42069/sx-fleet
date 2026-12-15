@@ -6,6 +6,7 @@ import { esc, patchHTML } from "./shared/core/dom.js";
 import { createCabinet } from "./cabinet.js";
 import { createCreator } from "./creator.js";
 import { createEconomy } from "./economy.js";
+import { createPurchase } from "./purchase.js";
 
 const resource = typeof GetParentResourceName === "function" ? GetParentResourceName() : "sx-fleet";
 const bus = createBus({ resource, target: window });
@@ -25,6 +26,9 @@ const IC = {
     '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/>',
   economy: '<rect x="3.5" y="6" width="17" height="13" rx="2"/><path d="M3.5 10h17M15.5 14.5h2"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+  purchase:
+    '<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   materiel: '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/><path d="M12 12v8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   left: '<path d="M15 6l-6 6 6 6"/>',
@@ -32,6 +36,20 @@ const IC = {
 };
 const ic = (k) => `<svg class="i" viewBox="0 0 24 24">${IC[k]}</svg>`;
 const eco = createEconomy({ bus, t, esc, $, ic, rerender: () => render() });
+// Indkøb (F7). Efter salg eller flytning hentes køretøjslisten igen. Et solgt køretøj forlader stamkortet.
+const pur = createPurchase({
+  bus,
+  t,
+  esc,
+  $,
+  ic,
+  rerender: () => render(),
+  onChanged: (sold) => {
+    state.vehicles = null;
+    if (sold) state.veh = null;
+    render();
+  },
+});
 // Neutralt mærke fra S14. Ingen myndighedslogoer.
 const NEUTRAL =
   '<svg viewBox="0 0 46 52" aria-hidden="true"><rect x="3" y="5" width="40" height="40" rx="10" fill="#14284b"/><path d="M13 20h20M13 26h14M13 32h20" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -80,6 +98,7 @@ function render() {
   const pages = ["overview"]
     .concat(view ? ["vehicles"] : [])
     .concat(view && state.equipment ? ["materiel"] : [])
+    .concat(state.actions["purchase.view"] === true ? ["purchase"] : [])
     .concat(state.actions["economy.view"] === true ? ["economy"] : [])
     .concat(["workshop", "settings"]);
   patchHTML(
@@ -110,6 +129,10 @@ function render() {
       $("pS").textContent = h.sub;
     } else $("pS").textContent = t("nui.eco.sub");
     return patchHTML($("pB"), eco.page());
+  }
+  if (state.page === "purchase") {
+    $("pS").textContent = t("nui.pur.sub");
+    return patchHTML($("pB"), pur.page());
   }
   if (state.page === "vehicles") return patchHTML($("pB"), pgVehicles());
   if (state.page === "materiel") return patchHTML($("pB"), pgMateriel());
@@ -244,6 +267,7 @@ function pgRecord(v) {
     ["nui.p.category", esc(v.category)],
     ["nui.p.model", esc(v.model)],
     ["nui.p.station", esc(v.station || "–") + (v.space ? " · " + esc(v.space) : "")],
+    ...pur.recordRows(v),
     ["nui.p.km", `<span class="num">${num(v.odometerKm)} km</span>`],
     [
       "nui.p.fuel",
@@ -252,7 +276,7 @@ function pgRecord(v) {
   ]);
   return (
     `<button type="button" class="back" data-back="vehicles">${ic("left")} ${esc(t("nui.nav.vehicles"))}</button>` +
-    `<section class="card"><div class="vhead"><div><h2>${esc(v.unit)}</h2><p>${esc(v.model)} · ${esc(v.plate)}</p></div>${statusDot(v)}${revokeButton(v)}</div></section>` +
+    `<section class="card"><div class="vhead"><div><h2>${esc(v.unit)}</h2><p>${esc(v.model)} · ${esc(v.plate)}</p></div>${statusDot(v)}${revokeButton(v)}${pur.recordButtons(v, state.actions)}</div></section>` +
     `<div class="cols"><section class="card"><div class="chead"><h2>${esc(t("nui.p.base"))}</h2></div>${base}</section>` +
     (v.equipment
       ? `<div class="stack2"><section class="card"><div class="chead"><h2>${esc(t("nui.term.eq.item"))}</h2></div>${equipmentTable(v.equipment)}</section>` +
@@ -504,6 +528,7 @@ bus
     state.veh = null;
     state.cm = null;
     eco.reset();
+    pur.reset();
     render();
     $("frame").hidden = false;
   })
@@ -523,6 +548,14 @@ bus
 
 document.addEventListener("click", (e) => {
   if (state.page === "economy" && !$("frame").hidden && eco.onClick(e)) return;
+  if (!$("frame").hidden && (state.page === "purchase" || pur.hasModal()) && pur.onClick(e)) return;
+  const rec =
+    typeof e.target?.closest === "function" ? e.target.closest("button[data-pur-rec]") : null;
+  if (rec) {
+    const v = (state.vehicles || []).find((x) => x.uid === rec.dataset.uid);
+    if (v) pur.openRecord(rec.dataset.purRec, v);
+    return;
+  }
   const row =
     typeof e.target?.closest === "function" ? e.target.closest("tr[data-veh],tr[data-cm]") : null;
   if (row) {
@@ -556,6 +589,7 @@ document.addEventListener("click", (e) => {
     state.cm = null;
     if (el.dataset.page === "vehicles") state.vehicles = null; // frisk liste ved hvert besøg
     if (el.dataset.page === "economy") eco.reset();
+    if (el.dataset.page === "purchase") pur.reset();
     render();
   } else if (el.dataset.theme) {
     state.theme = el.dataset.theme;
@@ -567,9 +601,11 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (state.page === "economy") eco.onInput(e);
+  else pur.onInput(e);
 });
 document.addEventListener("keydown", (e) => {
   if (state.page === "economy" && !$("frame").hidden && eco.onKey(e)) return;
+  if (!$("frame").hidden && pur.onKey(e)) return;
   if (e.key === "Escape" && !$("frame").hidden) close();
   if (e.key === "Escape" && !$("vframe").hidden) {
     $("vframe").hidden = true;

@@ -5,8 +5,40 @@ local Stations = require("server.modules.stations")
 local Registry = require("server.modules.registry.service")
 local Engine = require("server.modules.garage.engine")
 local RepoModule = require("server.modules.registry.repo")
+local Equipment = require("server.modules.equipment.service")
 
 local Garage = { current = nil }
+
+---Extras ved indlæsning (F7): Models.<model>.extras knytter udstyr til en extra (fx anpg = 12). Med
+---Purchase.ExtrasOff er alle andre extras slået fra. nil = Fleet rører ikke modellens extras.
+function Garage.extrasFor(app, rt)
+    local cfg = app.config
+    local prof = Equipment.profile(cfg, rt.row.model)
+    local map, std = prof.extras or {}, prof.standardExtras or {}
+    local all = (cfg.Purchase or {}).ExtrasOff == true
+    if not all and next(map) == nil and #std == 0 then return nil end
+    local repo = RepoModule.new({ db = app.db, encode = app.natives.json.encode, decode = app.natives.json.decode })
+    local rows = repo.equipmentOf(rt.row.vehicle_uid)
+    local on, ids, seen = {}, {}, {}
+    local function add(list, id)
+        if not seen[list][id] then
+            seen[list][id] = true
+            list[#list + 1] = id
+        end
+    end
+    seen[on], seen[ids] = {}, {}
+    for _, id in pairs(map) do add(ids, id) end
+    for _, id in ipairs(std) do
+        add(ids, id)
+        add(on, id)
+    end
+    for _, x in ipairs(rows.ok and rows.data or {}) do
+        if (x.installed == true or tonumber(x.installed) == 1) and map[x.item] then add(on, map[x.item]) end
+    end
+    table.sort(ids)
+    table.sort(on)
+    return { all = all, on = on, ids = ids }
+end
 
 ---@param app table
 function Garage.start(app)
@@ -47,6 +79,7 @@ function Garage.start(app)
         n = n, clock = app.core.clock, garage = garage, stations = stations, registry = registry, log = log,
         categories = app.config.Categories, newToken = app.core.newId, condition = app.config.Condition,
         send = function(src, name, payload) n.TriggerClientEvent(res .. ":cl:" .. name, src, payload) end,
+        extrasFor = function(rt) return Garage.extrasFor(app, rt) end,
     })
     Garage.current = { app = app, garage = garage, stations = stations, registry = registry, engine = engine,
         raw = raw, setups = setups }
@@ -77,6 +110,10 @@ function Garage.start(app)
             return type(p) == "table" and intOk(p.netId) and tokenOk(p.token) and type(p.condition) == "table"
         end,
     }, function(src, p) engine.onSample(src, p.netId, p.token, p.condition, p.size) end)
+
+    app.guard.on(res .. ":sv:garage:types", { perSecond = 2,
+        validate = function(p) return type(p) == "table" and type(p.types) == "table" end,
+    }, function(_, p) engine.onTypes(p.types) end)
 
     n.CreateThread(function()
         while not Garage.current.stopped do
