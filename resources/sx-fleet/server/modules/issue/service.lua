@@ -15,7 +15,7 @@
 
 local Result = require("packages.bridge.core.server.result")
 local Patrols = require("server.modules.issue.patrols")
-local Parking = require("server.modules.parking")
+local Parking = require("shared.parking")
 
 -- Grundflade kun til nødstilfælde: når ingen bil af modellen endnu er målt af en spiller (meter). Normalt
 -- sender ejeren modellens faktiske mål ved første måling, så motorcykler, varevogne og store biler vurderes
@@ -28,7 +28,7 @@ local function fail(reason, details)
     details = details or {}
     details.reason = reason
     local conflicts = { vehicle_issued = true, holder_has_issue = true, target_has_issue = true, not_holder = true,
-        hook_empty = true, hook_taken = true, no_key = true }
+        hook_empty = true, hook_taken = true, no_key = true, park_first = true }
     return Result.fail(conflicts[reason] and "conflict" or "invalid_argument", { details = details })
 end
 
@@ -158,7 +158,7 @@ function Issue.new(app, g)
         if r.availability == "workshop" then return fail("in_workshop") end
         if r.availability ~= "ready" then return fail("not_ready", { availability = r.availability }) end
         if rt.state == "clarify" then return fail("clarify") end
-        if (r.car_state or "space") == "away" then return fail("car_away") end
+        -- En bil, der står ude med nøglen i skabet (fx efter en tilbagekaldt nøgle), kan tages ud igen og parkeres.
         local block = svc.blockOf(rt)
         if block then return fail(block) end
         if svc.byHolder[actor.charId] then return fail("holder_has_issue") end
@@ -284,13 +284,12 @@ function Issue.new(app, g)
     local function carState(rt) return rt.row.car_state or "space" end
     local function keyStation(rt) return rt.row.cab_station or rt.row.station end
 
-    ---Hænger nøglen synligt i skabet? Kun når bilen er til rådighed: nøglen er afleveret, bilen står på en plads
-    ---eller er frigivet på værkstedet, og den ellers er driftsklar.
+    ---Hænger nøglen synligt i skabet? Kun når bilen er til rådighed: nøglen er afleveret, og bilen er driftsklar.
+    ---En bil, der står ude med nøglen i skabet (tilbagekaldt nøgle), vises også, så den kan hentes.
     function svc.keyVisible(rt)
         local r = rt.row
         return r.archived_at == nil and r.issue_state == "parked" and not svc.active[r.vehicle_uid]
-            and r.availability == "ready" and rt.state ~= "clarify" and carState(rt) ~= "away"
-            and not svc.blockOf(rt)
+            and r.availability == "ready" and rt.state ~= "clarify" and not svc.blockOf(rt)
     end
 
     ---Det nøgleskab, spilleren står ved (stationens id og skab).
@@ -356,7 +355,7 @@ function Issue.new(app, g)
                 local r = rt.row
                 local home = g.stations.get(r.station)
                 keys[#keys + 1] = { hook = h, unit = r.unit, model = r.model, plate = r.plate,
-                    place = carState(rt) == "workshop" and "workshop" or "space", space = r.space,
+                    place = carState(rt), space = r.space,
                     station = r.station ~= stationId and (home and home.label or r.station) or nil }
             end
         end
@@ -383,6 +382,8 @@ function Issue.new(app, g)
         local hooks, at = layout(stationId)
         if hook < 1 or hook > hooks then return fail("hook_empty") end
         if at[hook] then return fail("hook_taken") end
+        -- Nøglen afleveres først, når bilen er parkeret på en plads (eller står i et værkstedsområde).
+        if carState(rt) == "away" then return fail("park_first") end
         local now = core.clock()
         return finish(rt, actor, "returned", nil, nil,
             { repo.setKeyStatement(rt.row.vehicle_uid, stationId, hook, now) },
@@ -433,14 +434,23 @@ function Issue.new(app, g)
     local function holderOf(rt, stationId, spaceId)
         for _, other in pairs(engine.vehicles) do
             if other ~= rt and other.row.archived_at == nil and other.row.station == stationId
-                and other.row.space == spaceId then
+                and other.row.space == spaceId and (other.row.car_state or "space") == "space" then
                 return other
             end
         end
         return nil
     end
 
-    ---Det felt, bilen er parkeret korrekt i (ADR-0011). Returnerer (station, plads, reserveret af) eller
+    ---En ledig plads på stationen, som køretøjet må stå på (ingen bil er parkeret der), ellers nil.
+    function svc.freeSpace(stationId, category)
+        local st = g.stations.get(stationId)
+        for _, sp in ipairs(st and st.spaces or {}) do
+            if g.stations.spaceAllows(sp, category) and not holderOf(nil, stationId, sp.id) then return sp.id end
+        end
+        return nil
+    end
+
+    ---Det felt, bilen er parkeret korrekt i (ADR-0011). Returnerer (station, plads, værkstedsbil) eller
     ---(nil, årsag), hvor årsagen er sat, når bilen står i et felt uden at være parkeret korrekt.
     local function fieldAt(rt, x, y, z)
         local size = rt.size or engine.sizes[rt.row.model] or DEFAULT_SIZE
@@ -451,9 +461,9 @@ function Issue.new(app, g)
                 local ok, why, touched = Parking.check(car, Parking.field(sp, cfg.Parking), cfg.Parking)
                 if ok and not g.stations.spaceAllows(sp, rt.row.category) then ok, why = false, "category" end
                 local holder = ok and holderOf(rt, id, sp.id) or nil
-                -- Optaget, når en anden bil faktisk står på pladsen. En bil, der ikke er i verden (fx på
-                -- værksted), holder ikke pladsen: den får den parkerende bils tidligere plads i stedet.
-                if holder and carState(holder) == "space" and holder.entity then ok, why = false, "taken" end
+                -- Optaget, når en anden bil er parkeret på pladsen. Pladsen tilhører stationen, og biler bytter
+                -- aldrig plads. En bil på værksted reserverer ingen plads: den mister pladsen (ADR-0011).
+                if holder and holder.row.availability ~= "workshop" then ok, why = false, "taken" end
                 if ok then return id, sp.id, holder end
                 if touched then reason = reason or why end
             end
@@ -473,24 +483,19 @@ function Issue.new(app, g)
         return { type = "player", charId = issue and issue.char_id, name = issue and issue.holder_name }
     end
 
-    ---Bilen står stille og forladt på en ledig plads: pladsen bliver bilens plads. Er pladsen reserveret af en bil,
-    ---der ikke står på den, bytter de reservation.
-    local function park(rt, stationId, spaceId, reservedBy, position)
+    ---Bilen står stille og forladt på en ledig plads: den er parkeret der. En bil på værksted, der stadig stod
+    ---registreret på pladsen, mister den (ingen bytte).
+    local function park(rt, stationId, spaceId, workshopCar, position)
         local r, now = rt.row, core.clock()
         local odometer = engine.flushTrip(rt)
-        local oldStation, oldSpace = r.station, r.space
         local statements = {}
-        if reservedBy then
-            statements[#statements + 1] = repo.setPlaceStatement(reservedBy.row.vehicle_uid,
-                carState(reservedBy), reservedBy.row.station, nil, reservedBy.row.last_position, now)
+        if workshopCar then
+            statements[#statements + 1] = repo.setPlaceStatement(workshopCar.row.vehicle_uid, "workshop",
+                workshopCar.row.station, nil, workshopCar.row.last_position, now)
         end
         -- Bilen bliver stående: den faktiske position og retning gemmes (ingen teleport, ingen opretning).
         statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "space", stationId, spaceId, position,
             now)
-        if reservedBy then
-            statements[#statements + 1] = repo.setPlaceStatement(reservedBy.row.vehicle_uid,
-                carState(reservedBy), oldStation, oldSpace, reservedBy.row.last_position, now)
-        end
         statements[#statements + 1] = repo.saveTripStatement(r.vehicle_uid, odometer, position, now)
         if rt.sample then
             statements[#statements + 1] = repo.saveConditionStatement(r.vehicle_uid, engine.bestCondition(rt), now)
@@ -505,15 +510,17 @@ function Issue.new(app, g)
         r.car_state, r.station, r.space, r.last_position = "space", stationId, spaceId, position
         r.odometer_m = math.floor(odometer)
         if rt.trip then rt.trip.position = position end
-        if reservedBy then reservedBy.row.station, reservedBy.row.space = oldStation, oldSpace end
+        if workshopCar then workshopCar.row.car_state, workshopCar.row.space = "workshop", nil end
         return true
     end
 
+    ---Bilen er ude eller i et værkstedsområde: den har ingen aktuel plads (pladsen er fri igen).
     local function setPlace(rt, state, position)
         local r = rt.row
-        local t = repo.transaction({ repo.setPlaceStatement(r.vehicle_uid, state, r.station, r.space, position,
+        local space = state == "space" and r.space or nil
+        local t = repo.transaction({ repo.setPlaceStatement(r.vehicle_uid, state, r.station, space, position,
             core.clock()) })
-        if t.ok then r.car_state, r.last_position = state, position end
+        if t.ok then r.car_state, r.space, r.last_position = state, space, position end
         return t.ok
     end
 
@@ -550,9 +557,9 @@ function Issue.new(app, g)
                         elseif not s.done and now - s.at >= wait then
                             s.done = true
                             -- Uden station er spaceId årsagen, når bilen står skævt i et felt.
-                            local stationId, spaceId, reservedBy = fieldAt(rt, x, y, z)
+                            local stationId, spaceId, workshopCar = fieldAt(rt, x, y, z)
                             if stationId then
-                                park(rt, stationId, spaceId, reservedBy, here(rt, x, y, z))
+                                park(rt, stationId, spaceId, workshopCar, here(rt, x, y, z))
                             elseif spaceId then
                                 hint(rt, x, y, z)
                             elseif carState(rt) == "away" and g.stations.workshopAt(x, y, z) and g.workshop then

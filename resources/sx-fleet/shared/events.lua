@@ -11,6 +11,20 @@ return {
       desc = "Spilleren vil åbne portalen. Serveren kontrollerer adgangen og svarer med de handlinger, " ..
           "spilleren må bruge (kun visning)." },
 
+    -- Garage Creator (F5c): kun administratorer. En station sendes som JSON i dele (net-payloads er højst 8 KB).
+    { name = "sx-fleet:sv:creator:open", channel = "net", from = "client", to = "server", v = 1,
+      data = {}, reply = { stations = { type = "any" }, models = { type = "any" }, categories = { type = "any" },
+          rules = { type = "any" }, occupied = { type = "any" } },
+      permission = "garage.creator", rate = { burst = 5, perSecond = 1 },
+      desc = "Åbn Garage Creator: alle stationer, modeller, kategorier, parkeringsregler og optagne pladser." },
+    { name = "sx-fleet:sv:creator:save", channel = "net", from = "client", to = "server", v = 1,
+      data = { upload = { type = "string", min = 8, max = 32 }, part = { type = "integer", min = 1, max = 40 },
+          parts = { type = "integer", min = 1, max = 40 }, text = { type = "string", min = 1, max = 6000 } },
+      reply = { stations = { type = "any" }, occupied = { type = "any" }, received = { type = "any" } },
+      permission = "garage.creator", rate = { burst = 40, perSecond = 20 },
+      desc = "Gem en station (del for del). Når sidste del er modtaget, kontrolleres og gemmes stationen og " ..
+          "gælder med det samme. JSON: { id, setup } eller { id, deleted = true }." },
+
     -- Nøgleskabet (F5b): spilleren står ved stationens skab. Krogene tælles fra 1.
     { name = "sx-fleet:sv:cabinet:open", channel = "net", from = "client", to = "server", v = 1,
       data = {}, reply = { cabinet = { type = "any" } },
@@ -58,7 +72,7 @@ return {
       desc = "Bjærg bilen til stationens værkstedsområde (target på bilen hvor som helst)." },
     { name = "sx-fleet:sv:target:info", channel = "net", from = "client", to = "server", v = 1,
       data = {}, reply = { equipment = { type = "any" }, workshops = { type = "any" }, cabinets = { type = "any" },
-          can = { type = "any" } },
+          computers = { type = "any" }, can = { type = "any" } },
       permission = "terminal.open", rate = { burst = 3, perSecond = 1 },
       desc = "Værkstedsområder og spillerens Fleet-handlinger til target-menuen (kun visning)." },
     { name = "sx-fleet:sv:vehicle:panel", channel = "net", from = "client", to = "server", v = 1,

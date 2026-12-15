@@ -160,9 +160,12 @@ return {
 
     -- Portalen. Command er chatkommandoen. Key er en valgfri standardtast (fx "F7"). Spilleren kan selv ændre
     -- tasten i FiveMs tastindstillinger.
+    -- KeySound: egen lyd i nøgleskabet. Læg filen i config/sounds/ og skriv stien, fx "config/sounds/keys.mp3".
+    -- Tom = den indbyggede nøglelyd.
     UI = {
         Command = "fleet",
         Key = "",
+        KeySound = "",
     },
 
     -- Tjenesteintegration (valgfri, slået fra som standard).

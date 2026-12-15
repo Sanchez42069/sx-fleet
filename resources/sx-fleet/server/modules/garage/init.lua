@@ -4,6 +4,7 @@
 local Stations = require("server.modules.stations")
 local Registry = require("server.modules.registry.service")
 local Engine = require("server.modules.garage.engine")
+local RepoModule = require("server.modules.registry.repo")
 
 local Garage = { current = nil }
 
@@ -14,7 +15,26 @@ function Garage.start(app)
 
     local raw, loadProblem = Stations.load(n, res)
     local garage, problems
-    if raw then garage, problems = Stations.prepare(raw) else problems = { loadProblem } end
+    local setups = {}
+    if raw then
+        -- Stationer fra Garage Creator (F5c). En opsætning, der ikke kan bruges, springes over med en fejl i
+        -- konsollen, så resten af stationerne stadig virker.
+        local q = RepoModule.new({ db = app.db, encode = n.json.encode, decode = n.json.decode }).stationSetups()
+        if q.ok then setups = q.data else log("warn", "creator.load_failed", { code = q.err.code }) end
+        garage, problems = Stations.prepare(Stations.merge(raw, setups))
+        if not garage and next(setups) then
+            for id, one in pairs(setups) do
+                local _, own = Stations.prepare(Stations.merge(raw, { [id] = one }))
+                if #own > 0 then
+                    setups[id] = nil
+                    app.log:error(app:t("creator.setup_invalid", { station = id, problem = own[1] }))
+                end
+            end
+            garage, problems = Stations.prepare(Stations.merge(raw, setups))
+        end
+    else
+        problems = { loadProblem }
+    end
     if not garage then
         for _, p in ipairs(problems) do app.log:error(app:t("garage.config_problem", { problem = p })) end
         app.log:error(app:t("garage.disabled", {}))
@@ -28,7 +48,8 @@ function Garage.start(app)
         categories = app.config.Categories, newToken = app.core.newId, condition = app.config.Condition,
         send = function(src, name, payload) n.TriggerClientEvent(res .. ":cl:" .. name, src, payload) end,
     })
-    Garage.current = { app = app, garage = garage, stations = stations, registry = registry, engine = engine }
+    Garage.current = { app = app, garage = garage, stations = stations, registry = registry, engine = engine,
+        raw = raw, setups = setups }
 
     local rows = registry.listActive()
     if not rows.ok then

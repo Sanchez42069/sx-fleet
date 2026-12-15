@@ -4,12 +4,14 @@ import { createBus } from "./shared/core/bus.js";
 import { createI18n } from "./shared/core/i18n.js";
 import { esc, patchHTML } from "./shared/core/dom.js";
 import { createCabinet } from "./cabinet.js";
+import { createCreator } from "./creator.js";
 
 const resource = typeof GetParentResourceName === "function" ? GetParentResourceName() : "sx-fleet";
 const bus = createBus({ resource, target: window });
 const t = createI18n();
 const $ = (id) => document.getElementById(id);
 const { closeCabinet } = createCabinet({ bus, t, esc, $ });
+createCreator({ resource, t, esc, $ });
 
 const IC = {
   overview:

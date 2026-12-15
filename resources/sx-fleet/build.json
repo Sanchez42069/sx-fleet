@@ -93,5 +93,6 @@
       "to": "docs/INSTALL.md",
       "optional": false
     }
-  ]
+  ],
+  "clientFilesLiteral": ["config/sounds/*"]
 }

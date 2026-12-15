@@ -97,10 +97,17 @@ function Workshop.new(app, g)
         if r.issue_state ~= "parked" and not parked then return fail("vehicle_issued") end
         if r.archived_at ~= nil then return fail("archived") end
         local order, statements = newOrder(rt, actor, nil, reason)
+        -- En bil på værksted reserverer ingen plads: står den på en plads, kommer den på værkstedet.
+        local fromSpace = (r.car_state or "space") == "space"
+        if fromSpace then
+            statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "workshop", r.station, nil, nil,
+                core.clock())
+        end
         local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         w.open[r.vehicle_uid] = order
         r.availability = "workshop"
+        if fromSpace then r.car_state, r.space, r.last_position = "workshop", nil, nil end
         return Result.ok({ unit = r.unit, estimate = order.estimate })
     end
 
@@ -180,13 +187,35 @@ function Workshop.new(app, g)
         if order.profile == "realistic" and not allowed(src, "vehicle.release.strict") then
             return fail("release_strict")
         end
-        local t = repo.transaction(releaseStatements(rt, order, actor, core.clock()))
+        local statements = releaseStatements(rt, order, actor, core.clock())
+        -- En bil uden plads og uden position (fx bjærget til en station uden punkter) får en ledig plads.
+        local r = rt.row
+        local free = (r.car_state or "space") ~= "space" and r.last_position == nil and g.issue
+            and g.issue.freeSpace(r.station, r.category) or nil
+        if free then
+            statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "space", r.station, free, nil,
+                core.clock())
+        end
+        local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         applyRelease(rt)
+        if free then r.car_state, r.space = "space", free end
         return Result.ok({ unit = rt.row.unit })
     end
 
     -- Bjærgning -------------------------------------------------------------------------------------
+
+    ---Hvor en bjærget bil sættes: (car_state, plads, position).
+    local function towTarget(rt)
+        local r = rt.row
+        local st = g.stations.get(r.station) or {}
+        local p = (st.tows or {})[1] or (st.workshops or {})[1]
+        if p then return "workshop", nil, { x = p.x, y = p.y, z = p.z, h = p.h or 0.0 } end
+        local free = g.issue and g.issue.freeSpace(r.station, r.category)
+        if free then return "space", free, nil end
+        local c = st.center or { x = 0.0, y = 0.0, z = 0.0 }
+        return "workshop", nil, { x = c.x, y = c.y, z = c.z, h = 0.0 }
+    end
 
     function w.tow(actor, rt, reason)
         local r = rt.row
@@ -198,6 +227,7 @@ function Workshop.new(app, g)
         if rt.entity and engine.isOccupied(rt) then return fail("occupied") end
         local now = core.clock()
         local towId = core.newId()
+        local why = reason or (lost and "lost" or issued and "issued" or "away")
         local position
         if rt.entity then
             local _, p = engine.flushTrip(rt)
@@ -208,10 +238,9 @@ function Workshop.new(app, g)
         local statements = {
             repo.towInsertStatement({ id = towId, vehicleUid = r.vehicle_uid,
                 issueId = issued and g.issue and g.issue.issueOf(rt) and g.issue.issueOf(rt).issue_id or nil,
-                reason = reason or (lost and "lost" or "issued"), position = position, fee = cfg.Workshop.TowFee,
+                reason = why, position = position, fee = cfg.Workshop.TowFee,
                 by = actor.charId, name = actor.name, at = now }),
-            history(rt, towId, "workshop.towed", actor, { unit = r.unit, fee = cfg.Workshop.TowFee,
-                reason = reason or (lost and "lost" or "issued") }),
+            history(rt, towId, "workshop.towed", actor, { unit = r.unit, fee = cfg.Workshop.TowFee, reason = why }),
         }
         -- Udleveringen afsluttes kontrolleret (km, brændstof, stand, nøgler, historik) i samme transaktion.
         local finishIssue
@@ -223,18 +252,16 @@ function Workshop.new(app, g)
         end
         local order, orderStatements = newOrder(rt, actor, towId, "tow")
         for _, st in ipairs(orderStatements) do statements[#statements + 1] = st end
-        -- Bilen bjærges til stationens værkstedsområde (F5b). Har stationen intet, kommer den hjem på sin plads.
-        local zone = (g.stations.get(r.station) or {}).workshops
-        zone = zone and zone[1]
-        local place = zone and { x = zone.x, y = zone.y, z = zone.z, h = 0.0 } or nil
-        statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, place and "workshop" or "space", r.station,
-            r.space, place, now)
+        -- Bilen bjærges til stationens bjærgningspunkt eller værkstedsområde. Har stationen ingen af dem,
+        -- kommer den på en ledig plads. Den beholder ingen plads, mens den er på værksted (ADR-0011).
+        local carState, space, place = towTarget(rt)
+        statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, carState, r.station, space, place, now)
         local t = repo.transaction(statements)
         if not t.ok then return fail("conflict_db", { code = t.err.code }) end
         if finishIssue then finishIssue() end
         w.open[r.vehicle_uid] = order
         r.availability = "workshop"
-        r.car_state, r.last_position = place and "workshop" or "space", place
+        r.car_state, r.space, r.last_position = carState, space, place
         engine.towHome(rt)
         return Result.ok({ unit = r.unit, fee = cfg.Workshop.TowFee })
     end

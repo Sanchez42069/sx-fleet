@@ -88,7 +88,8 @@ function Nui.start(app)
         end)
     end
 
-    n.RegisterNUICallback("portal:revoke", function(data, cb)
+    n.RegisterNUICallback("portal:revoke", function(body, cb)
+        local data = type(body) == "table" and body.data or nil
         if not open or type(data) ~= "table" or type(data.unit) ~= "string" then return cb({ v = 1, ok = false }) end
         request("portal:revoke", { unit = data.unit }, function(reply)
             cb({ v = 1, ok = reply.ok == true })

@@ -81,6 +81,12 @@ Repo.SQL = {
     setEquipmentAt = "UPDATE sx_fleet_register SET equipment_at = ?, updated_at = ? WHERE vehicle_uid = ?",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    -- Garage Creator (F5c): stationer i databasen.
+    stationSetups = "SELECT station_id, setup, deleted, version FROM sx_fleet_station_setups",
+    stationSetupSave = "INSERT INTO sx_fleet_station_setups (station_id, setup, deleted, version, updated_by, "
+        .. "updated_name, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?) ON DUPLICATE KEY UPDATE setup = VALUES(setup), "
+        .. "deleted = VALUES(deleted), version = version + 1, updated_by = VALUES(updated_by), "
+        .. "updated_name = VALUES(updated_name), updated_at = VALUES(updated_at)",
 }
 
 -- opts: db (databaseadapter), encode (tabel → JSON), decode (JSON → tabel)
@@ -288,6 +294,31 @@ function Repo.new(opts)
     end
 
     function r.setEquipmentAtStatement(uid, at) return { SQL.setEquipmentAt, { at, at, uid } } end
+
+    ---Stationer fra Garage Creator: id → { setup, deleted, version }. Kan en opsætning ikke læses, springes den
+    ---over.
+    function r.stationSetups()
+        local q = db.Query(SQL.stationSetups, {})
+        if not q.ok then return q end
+        local out = {}
+        for _, v in ipairs(q.data) do
+            local setup = v.setup
+            if type(setup) == "string" then
+                local ok, t = pcall(decode, setup)
+                setup = ok and t or nil
+            end
+            if type(setup) == "table" then
+                out[v.station_id] = { setup = setup, deleted = tonumber(v.deleted) == 1,
+                    version = tonumber(v.version) or 1 }
+            end
+        end
+        return Result.ok(out)
+    end
+
+    function r.stationSetupStatement(id, setup, deleted, actor, now)
+        return { SQL.stationSetupSave, { id, encode(setup), deleted and 1 or 0, actor and actor.charId,
+            actor and actor.name, now } }
+    end
 
     function r.transaction(statements) return db.Transaction(statements) end
 

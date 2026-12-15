@@ -20,7 +20,7 @@ end }
 
 local function make()
     local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
-        "equipment", "kit" }
+        "equipment", "kit", "station_setups" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
@@ -235,6 +235,22 @@ function TestFleetDb.testCarPlaceAndKeyHook()
     row = repo.get(U1).data
     lu.assertEquals({ row.car_state, row.space }, { "space", "p03" })
     lu.assertNil(row.last_position)
+end
+
+function TestFleetDb.testStationSetupsAreUpsertedWithVersion()
+    local repo = make()
+    local actor = { charId = "char1:abc", name = "Ejer" }
+    lu.assertTrue(repo.transaction({ repo.stationSetupStatement("nordby", { label = "Nordby", spaces = {} }, false,
+        actor, 10) }).ok)
+    lu.assertTrue(repo.transaction({ repo.stationSetupStatement("nordby", { label = "Nordby Station", spaces = {} },
+        false, actor, 20) }).ok)
+    lu.assertTrue(repo.transaction({ repo.stationSetupStatement("gammel", {}, true, actor, 30) }).ok)
+    local list = repo.stationSetups()
+    lu.assertTrue(list.ok)
+    lu.assertEquals(list.data.nordby.setup.label, "Nordby Station")
+    lu.assertEquals(list.data.nordby.version, 2)
+    lu.assertFalse(list.data.nordby.deleted)
+    lu.assertTrue(list.data.gammel.deleted)
 end
 
 return { TestFleetDb = TestFleetDb }

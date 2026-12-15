@@ -1,11 +1,18 @@
--- Stationer og pladser (M2, F1) fra config/garage.lua. Kun serveren læser filen.
--- Filen kontrolleres ved start. Fejl vises med sti og gør, at garagemotoren ikke starter (resten kører videre).
+-- Stationer og pladser (M2, F1) fra config/garage.lua og Garage Creator (F5c). Kun serveren læser dem.
+-- config/garage.lua kontrolleres ved start. Fejl vises med sti og gør, at garagemotoren ikke starter (resten kører
+-- videre). Stationer fra Garage Creator ligger i databasen og erstatter stationen med samme id fra filen.
 
 local Validate = require("packages.bridge.core.validate")
 
 local Stations = {}
 
 local coords = { type = "table", fields = {
+    x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
+    h = { type = "number", default = 0.0 },
+} }
+
+-- Et punkt med retning (administrationscomputer, bjærgningspunkt).
+local point = { type = "table", fields = {
     x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
     h = { type = "number", default = 0.0 },
 } }
@@ -28,8 +35,30 @@ Stations.schema = { type = "table", fields = {
         -- Nøgleskabet (F5b): åbnes med ox_target ved punktet. hooks = antal kroge.
         cabinet = { type = "table", optional = true, fields = {
             x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
+            h = { type = "number", default = 0.0 },
             hooks = { type = "integer", min = 1, max = 60, default = 20 },
         } },
+        -- Garage Creator (F5c): administrationscomputere (åbner portalen), bjærgningspunkter (hvor bjærgede biler
+        -- sættes), garageområdet (et rektangel, der viser stationens grænse) og etager (kun til visning i editoren).
+        computers = { type = "array", default = {}, of = point },
+        tows = { type = "array", default = {}, of = point },
+        -- Garageområdet er en polygon: hjørnerne (points) sættes ét ad gangen i Garage Creator. Et rektangel
+        -- (x, y, h, w, l) fra en tidligere version virker stadig.
+        area = { type = "table", optional = true, fields = {
+            x = { type = "number", optional = true }, y = { type = "number", optional = true },
+            z = { type = "number" },
+            h = { type = "number", default = 0.0 },
+            w = { type = "number", optional = true, min = 2.0, max = 400.0 },
+            l = { type = "number", optional = true, min = 2.0, max = 400.0 },
+            points = { type = "array", optional = true, of = { type = "table", fields = {
+                x = { type = "number" }, y = { type = "number" },
+            } } },
+        } },
+        floors = { type = "array", default = {}, of = { type = "table", fields = {
+            id = { type = "integer", min = -20, max = 50 },
+            label = { type = "string", min = 1, max = 32 },
+            z = { type = "number" },
+        } } },
         -- Udleveringsterminaler fra F2-F5. Ikke brugt siden F5b: har stationen intet nøgleskab, står det ved den
         -- første terminal.
         terminals = { type = "array", default = {}, of = { type = "table", fields = {
@@ -51,6 +80,7 @@ Stations.schema = { type = "table", fields = {
                 w = { type = "number", min = 0.8, max = 6.0 }, l = { type = "number", min = 1.5, max = 15.0 },
             } },
             heightTolerance = { type = "number", optional = true, min = 0.3, max = 5.0 },
+            floor = { type = "integer", optional = true, min = -20, max = 50 },
             categories = { type = "array", optional = true, of = { type = "string", min = 1, max = 32 } },
         } } },
     } } },
@@ -87,7 +117,21 @@ function Stations.prepare(raw)
             st.spaceById[sp.id] = sp
             sx, sy, sz = sx + sp.coords.x, sy + sp.coords.y, sz + sp.coords.z
         end
-        if not st.center and #st.spaces > 0 then
+        local area = st.area
+        if area and area.points then
+            if #area.points < 3 or #area.points > 64 then
+                problems[#problems + 1] = ("Garage.Stations.%s.area: et område skal have 3 til 64 hjørner"):format(id)
+            else
+                local ax, ay = 0, 0
+                for _, p in ipairs(area.points) do ax, ay = ax + p.x, ay + p.y end
+                area.x, area.y = area.x or ax / #area.points, area.y or ay / #area.points
+            end
+        elseif area and not (area.x and area.y and area.w and area.l) then
+            problems[#problems + 1] = ("Garage.Stations.%s.area: points eller x, y, w og l mangler"):format(id)
+        end
+        if not st.center and area and area.x then
+            st.center = { x = area.x, y = area.y, z = area.z }
+        elseif not st.center and #st.spaces > 0 then
             st.center = { x = sx / #st.spaces, y = sy / #st.spaces, z = sz / #st.spaces }
         end
         st.LoadDistance = st.LoadDistance or value.LoadDistance
@@ -101,9 +145,25 @@ function Stations.prepare(raw)
     return value, problems
 end
 
+---Lægger stationer fra Garage Creator oven på config/garage.lua. setups: id → { setup, deleted }.
+---Returnerer en ny rå tabel (den oprindelige ændres ikke).
+function Stations.merge(raw, setups)
+    local out = {}
+    for k, v in pairs(raw) do out[k] = v end
+    local list = {}
+    for id, st in pairs(type(raw.Stations) == "table" and raw.Stations or {}) do list[id] = st end
+    for id, s in pairs(setups or {}) do
+        if s.deleted then list[id] = nil else list[id] = s.setup end
+    end
+    out.Stations = list
+    return out
+end
+
 ---@param garage table resultatet af Stations.prepare
 function Stations.new(garage)
     local s = { garage = garage }
+    ---Skifter stationerne ud uden genstart (Garage Creator). Motorens øvrige indstillinger er uændrede.
+    function s.replace(prepared) garage.Stations = prepared.Stations end
     function s.get(id) return garage.Stations[id] end
     function s.all() return garage.Stations end
     function s.space(station, space)

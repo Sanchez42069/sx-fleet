@@ -162,6 +162,14 @@ for product in $SELECTED; do
             cp "$old" "$new"
             say "     config/$name bevaret fra den installerede version"
         done
+        # Undermapper (fx config/sounds/ med kundens egen nøglelyd) bevares også.
+        for olddir in "$dest/config/"*/; do
+            [ -d "$olddir" ] || continue
+            name="$(basename "$olddir")"
+            mkdir -p "$TARGET/$product/config/$name"
+            cp -a "$olddir." "$TARGET/$product/config/$name/"
+            say "     config/$name/ bevaret fra den installerede version"
+        done
     fi
     dest=""
     installed="$installed $product"

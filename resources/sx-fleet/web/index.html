@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="portal.css" />
     <link rel="stylesheet" href="frame.css" />
     <link rel="stylesheet" href="cabinet.css" />
+    <link rel="stylesheet" href="creator.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -93,6 +94,170 @@
           </div>
           <div class="pbody" id="pB"></div>
         </main>
+      </div>
+    </div>
+    <div class="gcframe" id="gcframe" hidden>
+      <div class="gcstage" id="gcStage"></div>
+      <div class="gchelp" id="gcHelp"></div>
+      <div class="gccoords" id="gcCoords"></div>
+      <aside class="gcpanel">
+        <div class="gchead">
+          <div><small data-t="nui.gc.brand"></small><b data-t="nui.gc.title"></b></div>
+          <span class="gcdirty" id="gcDirty"></span>
+          <button type="button" class="gcx" id="gcClose" data-t-title="nui.portal.close">
+            &times;
+          </button>
+        </div>
+        <div class="gcbody">
+          <h3 data-t="nui.gc.district_station"></h3>
+          <div class="gcrow">
+            <select id="gcStation"></select>
+            <button type="button" class="gcb sm" id="gcNew" data-t="nui.gc.new_station"></button>
+          </div>
+          <datalist id="gcDistricts"></datalist>
+          <h3 data-t="nui.gc.floor"></h3>
+          <div class="gcfloors" id="gcFloors"></div>
+          <h3 data-t="nui.gc.place"></h3>
+          <div class="gctools" id="gcTools">
+            <button type="button" class="gcb" data-tool="space" data-t="nui.gc.type.space"></button>
+            <button type="button" class="gcb" data-tool="area" data-t="nui.gc.type.area"></button>
+            <button
+              type="button"
+              class="gcb"
+              data-tool="cabinet"
+              data-t="nui.gc.type.cabinet"
+            ></button>
+            <button
+              type="button"
+              class="gcb"
+              data-tool="computer"
+              data-t="nui.gc.type.computer"
+            ></button>
+            <button
+              type="button"
+              class="gcb"
+              data-tool="workshop"
+              data-t="nui.gc.type.workshop"
+            ></button>
+            <button type="button" class="gcb" data-tool="tow" data-t="nui.gc.type.tow"></button>
+          </div>
+          <div id="gcInsp"></div>
+        </div>
+        <div class="gcfoot">
+          <button type="button" class="gcb sm" id="gcUndo" data-t="nui.gc.undo"></button>
+          <button type="button" class="gcb sm" id="gcRedo" data-t="nui.gc.redo"></button>
+          <button type="button" class="gcb sm" id="gcTest" data-t="nui.gc.test"></button>
+          <button type="button" class="gcb sm" id="gcImport" data-t="nui.gc.import_btn"></button>
+          <button type="button" class="gcb sm" id="gcExport" data-t="nui.gc.export_btn"></button>
+          <span class="gcsp"></span>
+          <button type="button" class="gcb" id="gcCancel" data-t="nui.gc.cancel"></button>
+          <button type="button" class="gcb pri" id="gcSave" data-t="nui.gc.save"></button>
+        </div>
+      </aside>
+      <div class="gctest" id="gcTestHud"><div class="gcres wait" id="gcTestRes"></div></div>
+      <div class="gctoast" id="gcToast" hidden></div>
+      <div class="gcmodal" id="gcRowDlg" hidden>
+        <div class="gcdlg">
+          <h4 data-t="nui.gc.row"></h4>
+          <div class="gcf">
+            <label data-t="nui.gc.row_count"></label
+            ><input id="gcRowCount" type="number" min="1" max="40" value="4" />
+          </div>
+          <div class="gcf">
+            <label data-t="nui.gc.row_gap"></label>
+            <div class="gcnum">
+              <input id="gcRowGap" type="number" step="0.1" value="2.8" /><span>m</span>
+            </div>
+          </div>
+          <div class="gcf">
+            <label data-t="nui.gc.row_dir"></label
+            ><select id="gcRowDir">
+              <option value="1" data-t="nui.gc.right"></option>
+              <option value="-1" data-t="nui.gc.left"></option>
+            </select>
+          </div>
+          <p class="gcnote" data-t="nui.gc.row_note"></p>
+          <div class="gcacts end">
+            <button type="button" class="gcb" data-close data-t="nui.gc.cancel"></button
+            ><button type="button" class="gcb pri" id="gcRowOk" data-t="nui.gc.create"></button>
+          </div>
+        </div>
+      </div>
+      <div class="gcmodal" id="gcNewDlg" hidden>
+        <div class="gcdlg">
+          <h4 data-t="nui.gc.new_station_title"></h4>
+          <div class="gcf">
+            <label data-t="nui.gc.name"></label><input id="gcNewName" maxlength="48" />
+          </div>
+          <div class="gcf">
+            <label data-t="nui.gc.district"></label
+            ><input id="gcNewDistrict" list="gcDistricts" maxlength="48" />
+          </div>
+          <p class="gcnote" data-t="nui.gc.new_note"></p>
+          <div class="gcacts end">
+            <button type="button" class="gcb" data-close data-t="nui.gc.cancel"></button
+            ><button type="button" class="gcb pri" id="gcNewOk" data-t="nui.gc.create"></button>
+          </div>
+        </div>
+      </div>
+      <div class="gcmodal" id="gcDelDlg" hidden>
+        <div class="gcdlg">
+          <h4 data-t="nui.gc.delete_station"></h4>
+          <p class="gcnote" data-t="nui.gc.delete_note"></p>
+          <div class="gcacts end">
+            <button type="button" class="gcb" data-close data-t="nui.gc.cancel"></button
+            ><button type="button" class="gcb pri" id="gcDelOk" data-t="nui.gc.delete"></button>
+          </div>
+        </div>
+      </div>
+      <div class="gcmodal" id="gcDiscardDlg" hidden>
+        <div class="gcdlg">
+          <h4 data-t="nui.gc.discard_title"></h4>
+          <p class="gcnote" data-t="nui.gc.discard_note"></p>
+          <div class="gcacts end">
+            <button type="button" class="gcb" data-close data-t="nui.gc.keep"></button
+            ><button
+              type="button"
+              class="gcb pri"
+              id="gcDiscardOk"
+              data-t="nui.gc.discard"
+            ></button>
+          </div>
+        </div>
+      </div>
+      <div class="gcmodal" id="gcTestDlg" hidden>
+        <div class="gcdlg">
+          <h4 data-t="nui.gc.test"></h4>
+          <div class="gcf">
+            <label data-t="nui.gc.preview_car"></label
+            ><select id="gcTestModel"></select>
+          </div>
+          <p class="gcnote" data-t="nui.gc.test_note"></p>
+          <div class="gcacts end">
+            <button type="button" class="gcb" data-close data-t="nui.gc.cancel"></button
+            ><button
+              type="button"
+              class="gcb pri"
+              id="gcTestOk"
+              data-t="nui.gc.test_start"
+            ></button>
+          </div>
+        </div>
+      </div>
+      <div class="gcmodal" id="gcJsonDlg" hidden>
+        <div class="gcdlg">
+          <h4 id="gcJsonTitle"></h4>
+          <textarea id="gcJson" spellcheck="false"></textarea>
+          <div class="gcacts end">
+            <button type="button" class="gcb" data-close data-t="nui.portal.close"></button
+            ><button
+              type="button"
+              class="gcb pri"
+              id="gcJsonOk"
+              data-t="nui.gc.import_btn"
+            ></button>
+          </div>
+        </div>
       </div>
     </div>
   </body>

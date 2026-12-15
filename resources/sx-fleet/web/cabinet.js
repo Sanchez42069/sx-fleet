@@ -3,31 +3,17 @@
 // hæng den der. Træk en nøgle til en anden krog = flyt den. Hold musen over en nøgle = model, nummerplade og plads.
 // Serveren afgør alt. Afvises en handling, sker der ingenting (skabet viser ingen tekst).
 
-// Nøglelyd: genereret i NUI (metalliske klik fra nøglering og brik), ingen lydfil.
-let ac = null;
-function hit(t, gain, base) {
-  const out = ac.createGain();
-  out.gain.setValueAtTime(gain, t);
-  out.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-  out.connect(ac.destination);
-  for (const f of [base, base * 1.47, base * 2.09, base * 2.76]) {
-    const o = ac.createOscillator();
-    const g = ac.createGain();
-    o.type = "sine";
-    o.frequency.value = f * (0.97 + Math.random() * 0.06);
-    g.gain.value = 0.25;
-    o.connect(g);
-    g.connect(out);
-    o.start(t);
-    o.stop(t + 0.18);
-  }
-}
-function keySound() {
+// Nøglelyd (F5c): egne lydfiler i web/sounds (genereret med tools/sounds/make_key.py, ingen optagelser). Kunden kan
+// bruge sin egen fil med UI.KeySound i config/config.lua (fx "config/sounds/keys.mp3").
+let custom = "";
+const cache = {};
+function keySound(kind) {
   try {
-    ac = ac ?? new AudioContext();
-    if (ac.state === "suspended") ac.resume();
-    const t = ac.currentTime + 0.01;
-    [0, 0.07, 0.13, 0.22].forEach((d, i) => hit(t + d, 0.2 - i * 0.03, 2600 + Math.random() * 900));
+    const src = custom ? `../${custom}` : `sounds/key-${kind === "take" ? "take" : "hang"}.ogg`;
+    const base = (cache[src] = cache[src] ?? new Audio(src));
+    const a = base.cloneNode();
+    a.volume = 0.8;
+    a.play().catch(() => {});
   } catch {
     // Ingen lyd i miljøet. Det er ikke en fejl.
   }
@@ -109,7 +95,7 @@ export function createCabinet({ bus, t, esc, $ }) {
     const reply = await bus.send("cab:action", Object.assign({ action }, data));
     cab.busy = false;
     if (!reply.ok || !reply.data?.cabinet) return; // afvist: der sker ingenting
-    keySound();
+    keySound(action === "cab_take" ? "take" : "hang");
     if (action === "cab_take" && el) {
       el.classList.add("lift");
       await new Promise((r) => setTimeout(r, 260));
@@ -138,7 +124,9 @@ export function createCabinet({ bus, t, esc, $ }) {
     const place =
       k.place === "workshop"
         ? t("nui.cab.workshop")
-        : t("nui.cab.space", { space: k.space || "" }) + (k.station ? ` · ${k.station}` : "");
+        : k.place === "away" || !k.space
+          ? t("nui.cab.away")
+          : t("nui.cab.space", { space: k.space }) + (k.station ? ` · ${k.station}` : "");
     tip.innerHTML = `<b>${esc(k.modelLabel || k.model)}</b>${esc(k.plate)}<br><span>${esc(place)}</span>`;
     tip.hidden = false;
     const c = $("cab").getBoundingClientRect();
@@ -215,6 +203,10 @@ export function createCabinet({ bus, t, esc, $ }) {
   bus
     .on("cab:open", (d) => {
       cab.data = d.cabinet;
+      custom =
+        typeof d.sound === "string" && /^config\/sounds\/[\w.-]+\.(ogg|mp3|wav)$/.test(d.sound)
+          ? d.sound
+          : "";
       cab.busy = false;
       render();
       $("cClose").textContent = t("nui.portal.close");

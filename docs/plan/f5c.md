@@ -30,5 +30,5 @@ blev afvist: værktøjet skal vise zonerne i spillet.
 - Serveren validerer alt (rettighed, dubletter, størrelser) og gemmer i Fleets egne tabeller.
 - `config/garage.lua` virker fortsat og kan importeres én gang.
 
-**Database (forslag):** `sx_fleet_stations`, `sx_fleet_spaces` og `sx_fleet_points` (skab, computer, værksted,
-bjærgning). Migreres, når prototypen er godkendt.
+**Database:** `sx_fleet_station_setups` (migration 0008): én række pr. station med stationen som JSON, samme felter
+som i `config/garage.lua`. Stationen sendes til serveren i dele (net-payloads er højst 8 KB).

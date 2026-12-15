@@ -8,7 +8,9 @@
 1. En parkeringsplads er et roteret rektangulært felt: midtpunkt (x, y, z), bredde, længde, rotation og
    højdetolerance (etage). Ikke et enkelt koordinat.
 2. Pladser er ikke permanent tildelt bestemte køretøjer. Alle kompatible, ledige pladser på stationen kan bruges.
-   En plads kan valgfrit begrænses til bestemte køretøjskategorier.
+   En plads kan valgfrit begrænses til bestemte køretøjskategorier. Pladsen tilhører stationen: et køretøj har kun
+   en aktuel plads, når det er registreret som parkeret der. Biler bytter aldrig plads, og en bil på værksted
+   reserverer ingen plads (præciseret 15. december 2026).
 3. Automatisk aflevering kræver, at
    - hele køretøjets grundflade (de fire hjørner af modellens dimensioner) ligger inden for feltet med en lille,
      konfigurerbar tolerance. Det er ikke nok, at midtpunktet er i feltet,
@@ -34,6 +36,8 @@
    automatisk nummerering, redigering og sletning, valgfri køretøjskategorier pr. plads, nøgleskabe,
    administrationscomputere, værkstedsområder og bjærgningspunkter, forhåndsvisning og test før gemning, fortryd og
    annullér, import og eksport af stationer som JSON.
+   Garageområdet er en polygon, der tegnes hjørne for hjørne (ejerens ønske 15. december 2026). Parkeringsfelterne
+   er fortsat rektangler, fordi kontrollen af bilens grundflade bygger på dem.
 3. Uafhængig af maps og MLO'er. Understøtter underjordiske garager og parkeringshuse med flere etager.
 4. Ingen obligatoriske eksterne placeringsscripts. Prøvebiler er lokale entities, aldrig flådekøretøjer.
 5. Ændringer gælder uden servergenstart.

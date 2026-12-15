@@ -388,7 +388,8 @@ export function assembleProduct(root, product) {
       server: unique(pick(cfg.scripts.server)),
     },
     uiPage: cfg.uiPage && files.has(cfg.uiPage) ? cfg.uiPage : null,
-    files: unique(pick(cfg.clientFiles)),
+    // clientFilesLiteral: mønstre, der skrives uændret i fxmanifest (filer, kunden selv lægger ind, fx en lyd).
+    files: unique([...pick(cfg.clientFiles), ...(cfg.clientFilesLiteral ?? [])]),
     escrowIgnore: all.filter((f) => f.endsWith(".lua") && matchesAny(f, cfg.escrowIgnore)),
   });
   add("fxmanifest.lua", manifest);

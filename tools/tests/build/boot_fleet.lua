@@ -71,7 +71,7 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.7.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.8.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
@@ -136,13 +136,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 7 af 7")
+    lu.assertStrContains(text, "Database: version 9 af 9")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 7).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 9).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -271,6 +271,10 @@ end
 
 local function engine(s)
     return s.env[RES].SxModules.require("server.modules.garage.init").current.engine
+end
+
+local function Garage(s)
+    return s.env[RES].SxModules.require("server.modules.garage.init").current
 end
 
 local function create(s, args)
@@ -810,20 +814,19 @@ function TestFleetIssue.testParkingInATakenSpaceDoesNotCount()
     lu.assertEquals(rt.row.car_state, "away", "optaget plads")
 end
 
-function TestFleetIssue.testACarThatIsNotInTheWorldDoesNotHoldItsSpace()
+function TestFleetIssue.testSpacesBelongToTheStationAndCarsNeverSwap()
     local s = team()
     lu.assertTrue(take(s, 1, "Bravo 01").ok)
     local rt = driveAway(s, "Bravo 01")
     Mock.run(s, 1500)
-    -- Bravo 02 er ikke i verden (fx på værksted), men står stadig på p02 i registret.
+    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "away", nil }, "ude: ingen aktuel plads")
+    -- Bravo 02 er på værksted, men står stadig registreret på p02: den reserverer ikke pladsen.
     local other = rtOf(s, "Bravo 02")
-    s.coords[rt.entity] = { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z }
-    s.G.DeleteEntity(other.entity)
-    Mock.run(s, 200)
-    lu.assertNil(other.entity)
+    other.row.availability = "workshop"
     parkAt(s, "Bravo 01", { x = SPACES.p02.x, y = SPACES.p02.y, z = SPACES.p02.z, h = 90.0 })
-    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "space", "p02" }, "pladsen er ikke optaget")
-    lu.assertEquals(other.row.space, "p01", "Bravo 02 får Bravo 01's tidligere plads")
+    lu.assertEquals({ rt.row.car_state, rt.row.space }, { "space", "p02" })
+    lu.assertEquals({ other.row.car_state, other.row.space }, { "workshop", nil }, "ingen bytte")
+    lu.assertNil(s.db.fleet.register[other.row.vehicle_uid].space)
 end
 
 function TestFleetIssue.testKeyCanBeReturnedUnusedAndCarAwayHidesTheKey()
@@ -838,9 +841,18 @@ function TestFleetIssue.testKeyCanBeReturnedUnusedAndCarAwayHidesTheKey()
     s.vehicles[rt.entity].seats[-1] = nil
     Mock.run(s, 8000)
     lu.assertEquals(rt.row.car_state, "away", "ude i byen: ikke parkeret")
-    lu.assertTrue(giveBack(s, 1).ok)
-    lu.assertFalse(hasKey(s, "Bravo 01"), "bilen er ikke til rådighed, før den står på en plads")
+    local r = giveBack(s, 1)
+    lu.assertEquals(reason(r), "park_first", "nøglen afleveres først, når bilen er parkeret")
+    lu.assertEquals(rt.row.issue_state, "issued")
+    lu.assertFalse(hasKey(s, "Bravo 01"))
     lu.assertNotNil(s.db.fleet.register[rt.row.vehicle_uid].last_position)
+end
+
+-- En glemt nøgle tilbagekaldes, mens bilen står ude: nøglen hænger, og bilen kan hentes og parkeres.
+local function revoke(s, unit)
+    s.aces["3"] = { ["sx-fleet.admin"] = true }
+    local r = rpc(s, 3, "portal:revoke", { unit = unit })
+    lu.assertTrue(r.ok, tostring(reason(r)))
 end
 
 function TestFleetIssue.testKeysCanBeMovedBetweenHooks()
@@ -958,7 +970,8 @@ function TestFleetIssue.testCarParkedAwayStaysWhereItIsAfterRestart()
     local rt = driveAway(s, "Bravo 01", 30)
     s.vehicles[rt.entity].seats[-1] = nil
     Mock.run(s, 8000)
-    lu.assertTrue(giveBack(s, 1).ok)
+    revoke(s, "Bravo 01")
+    lu.assertTrue(hasKey(s, "Bravo 01"), "nøglen hænger, og bilen kan hentes")
     local where = { x = s.coords[rt.entity].x, y = s.coords[rt.entity].y }
     Mock.stop(s, RES)
     for e in pairs(s.vehicles) do s.vehicles[e], s.coords[e] = nil, nil end
@@ -1265,7 +1278,8 @@ function TestFleetWorkshop.testCarLeftInTownWithKeyReturnedCanBeTowed()
     local rt = driveAway(s, "Bravo 01", 30)
     s.vehicles[rt.entity].seats[-1] = nil
     Mock.run(s, 8000)
-    lu.assertTrue(giveBack(s, 1).ok)
+    s.aces["3"] = { ["sx-fleet.admin"] = true }
+    lu.assertTrue(rpc(s, 3, "portal:revoke", { unit = "Bravo 01" }).ok)
     lu.assertEquals(rt.row.car_state, "away")
     local t = car(s, 5, "vehicle:tow", "Bravo 01")
     lu.assertTrue(t.ok, reason(t))
@@ -1484,6 +1498,52 @@ function TestFleetClient.testCommandAsksServerAndOpensOnlyOnYes()
     lu.assertFalse(s.nui.focus[1])
 end
 
+function TestFleetClient.testGarageCreatorOpensOnlyForAdminsAndCloses()
+    local s = sim()
+    s.output = {}
+    Mock.start(s, RES, "client")
+    lu.assertNotNil(s.commands.garagecreator, "kommandoen /garagecreator findes")
+    s.commands.garagecreator(0, {})
+    local req = s.serverEvents[#s.serverEvents]
+    lu.assertEquals(req.name, RES .. ":sv:creator:open")
+    Mock.netEvent(s, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req.args[1].reqId, ok = false,
+        err = { code = "forbidden" } })
+    lu.assertFalse(s.nui.focus[1], "afslag: intet åbnes")
+    -- Kameraet og tegningen findes kun i spillet: enkle erstatninger her.
+    local G, calls = s.G, {}
+    for _, name in ipairs({ "SetCamCoord", "SetCamRot", "SetCamFov", "RenderScriptCams", "DestroyCam",
+        "SetFocusPosAndVel", "ClearFocus", "FreezeEntityPosition", "DisplayRadar", "DisableAllControlActions",
+        "SetEntityVisible", "DrawPoly", "DrawLine", "DrawMarker", "SetDrawOrigin", "SetTextScale", "SetTextFont",
+        "SetTextCentre", "SetTextOutline", "SetTextColour", "BeginTextCommandDisplayText",
+        "AddTextComponentSubstringPlayerName", "EndTextCommandDisplayText", "ClearDrawOrigin" }) do
+        G[name] = function() calls[name] = (calls[name] or 0) + 1 end
+    end
+    G.CreateCam = function() return 7 end
+    G.GetEntityHeading = function() return 90.0 end
+    G.GetCamFov = function() return 60.0 end
+    G.GetActiveScreenResolution = function() return 1920, 1080 end
+    G.GetGroundZFor_3dCoord = function() return true, 27.5 end
+    s.commands.garagecreator(0, {})
+    req = s.serverEvents[#s.serverEvents]
+    Mock.netEvent(s, RES .. ":cl:sys:reply", 0, { v = 1, reqId = req.args[1].reqId, ok = true,
+        data = { stations = {}, models = { "police" }, categories = {}, rules = {}, occupied = {} } })
+    lu.assertTrue(s.nui.focus[1], "panelet har fokus")
+    local open
+    for _, m in ipairs(s.nui.messages) do
+        if m.type == "gc:open" then open = m.data end
+    end
+    lu.assertNotNil(open, "panelet får stationerne")
+    assert(open)
+    lu.assertEquals(open.here.z, 27.5, "jordhøjden, hvor spilleren står")
+    lu.assertEquals(open.pose.fov, 60.0)
+    Mock.run(s, 100)
+    lu.assertTrue((calls.SetCamCoord or 0) > 0, "kameraet styres")
+    s.nui.callbacks["gc:close"]({ v = 1, data = {} }, function() end)
+    Mock.run(s, 100)
+    lu.assertFalse(s.nui.focus[1], "lukket")
+    lu.assertTrue((calls.DestroyCam or 0) > 0)
+end
+
 function TestFleetClient.testTargetOptionsCabinetAndOnlyOnFleetVehicles()
     local s0 = sim()
     s0.output = {}
@@ -1525,8 +1585,122 @@ function TestFleetClient.testTargetOptionsCabinetAndOnlyOnFleetVehicles()
     lu.assertFalse(options[3].canInteract(77) and true or false, "betjenten bjærger ikke")
 end
 
+
+-- Garage Creator (F5c) --------------------------------------------------------------------------------------
+local TestFleetCreator = {}
+
+-- Samme upload-id for alle dele.
+local function save(s, src, doc)
+    local text = Mock.encode(doc)
+    local parts = math.max(1, math.ceil(#text / 500))
+    local up, r = "upload" .. tostring(rid()):sub(1, 12), nil
+    for i = 1, parts do
+        r = rpc(s, src, "creator:save", { upload = up, part = i, parts = parts, text = text:sub((i - 1) * 500 + 1,
+            i * 500) })
+        if i < parts then lu.assertTrue(r.ok, "del " .. i) end
+    end
+    return r
+end
+
+local NORD = { label = "Nordby Station", district = "Nordby Politikreds",
+    cabinet = { x = 100.0, y = 200.0, z = 30.0, h = 90.0, hooks = 12 },
+    computers = { { x = 102.0, y = 200.0, z = 30.0, h = 90.0 } },
+    tows = { { x = 120.0, y = 190.0, z = 30.0, h = 0.0 } },
+    area = { z = 30.0, points = { { x = 95.0, y = 185.0 }, { x = 125.0, y = 185.0 }, { x = 125.0, y = 205.0 },
+        { x = 100.0, y = 210.0 }, { x = 95.0, y = 200.0 } } },
+    floors = { { id = 0, label = "Gade", z = 30.0 }, { id = -1, label = "Kælder -1", z = 26.4 } },
+    spaces = {
+        { id = "n01", coords = { x = 105.0, y = 190.0, z = 30.0, h = 0.0 }, size = { w = 2.8, l = 5.6 }, floor = 0 },
+        { id = "n02", coords = { x = 107.8, y = 190.0, z = 30.0, h = 0.0 }, size = { w = 2.8, l = 5.6 }, floor = 0,
+            categories = { "patrol" } },
+        { id = "k01", coords = { x = 105.0, y = 190.0, z = 26.4, h = 180.0 }, heightTolerance = 1.2, floor = -1 },
+    } }
+
+function TestFleetCreator.testOnlyAdminsMayOpen()
+    local s = team()
+    local r = rpc(s, 1, "creator:open")
+    lu.assertFalse(r.ok)
+    lu.assertEquals(r.err.code, "forbidden")
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    r = rpc(s, 1, "creator:open")
+    lu.assertTrue(r.ok)
+    local ids = {}
+    for _, st in ipairs(r.data.stations) do ids[#ids + 1] = st.id .. ":" .. st.source end
+    lu.assertEquals(ids, { "vestby:config" })
+    lu.assertEquals(r.data.occupied.vestby, { p01 = "Bravo 01", p02 = "Bravo 02" })
+    lu.assertEquals(r.data.rules.tolerance, 0.3)
+end
+
+function TestFleetCreator.testNewStationWorksImmediatelyAndAfterRestart()
+    local s = team()
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    local r = save(s, 1, { id = "nordby", setup = NORD })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    local st = Garage(s).stations.get("nordby")
+    lu.assertNotNil(st, "gælder uden genstart")
+    lu.assertEquals(#st.spaces, 3)
+    lu.assertEquals(Garage(s).stations.cabinet("nordby").hooks, 12)
+    lu.assertEquals(#st.area.points, 5, "garageområdet er en polygon")
+    lu.assertTrue(math.abs(st.center.x - 108.0) < 0.01, "midten af hjørnerne")
+    lu.assertEquals(#events(s, "stations:changed", -1), 1, "alle klienter får besked")
+    lu.assertEquals(s.db.fleet.setups.nordby.version, 1)
+    -- Efter genstart læses stationen fra databasen.
+    Mock.stop(s, RES)
+    boot(s)
+    lu.assertNotNil(Garage(s).stations.get("nordby"))
+    lu.assertEquals(Garage(s).stations.space("nordby", "k01").heightTolerance, 1.2)
+end
+
+function TestFleetCreator.testInvalidStationIsRejectedWithProblems()
+    local s = team()
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    local bad = { label = "X", spaces = { { id = "a", coords = { x = 1, y = 2, z = 3 } },
+        { id = "a", coords = { x = 4, y = 5, z = 6 } } } }
+    local r = save(s, 1, { id = "x", setup = bad })
+    lu.assertFalse(r.ok)
+    lu.assertEquals(reason(r), "invalid")
+    lu.assertStrContains(r.err.details.problems[1], "findes allerede")
+    local open = { label = "Y", area = { z = 1.0, points = { { x = 0, y = 0 }, { x = 1, y = 1 } } } }
+    lu.assertStrContains(save(s, 1, { id = "y", setup = open }).err.details.problems[1], "3 til 64 hjørner")
+    lu.assertNil(Garage(s).stations.get("x"))
+    lu.assertEquals(reason(save(s, 1, { id = "Ikke Gyldig", setup = NORD })), "station_id")
+end
+
+function TestFleetCreator.testParkedCarsAreNeverLost()
+    local s = team()
+    s.aces["1"] = { ["sx-fleet.admin"] = true }
+    local open = rpc(s, 1, "creator:open")
+    local vestby = open.data.stations[1].setup
+    -- Pladsen p01 slettes, mens Bravo 01 står der: afvises.
+    local without = {}
+    for k, v in pairs(vestby) do without[k] = v end
+    without.spaces = {}
+    for _, sp in ipairs(vestby.spaces) do
+        if sp.id ~= "p01" then without.spaces[#without.spaces + 1] = sp end
+    end
+    local r = save(s, 1, { id = "vestby", setup = without })
+    lu.assertFalse(r.ok)
+    lu.assertEquals(reason(r), "space_in_use")
+    lu.assertEquals(r.err.details.units, { "Bravo 01 (p01)" })
+    -- Pladsen p01 flyttes 3 m: bilen bliver stående, hvor den er.
+    local rt = rtOf(s, "Bravo 01")
+    local before = { x = s.coords[rt.entity].x, y = s.coords[rt.entity].y }
+    for _, sp in ipairs(vestby.spaces) do
+        if sp.id == "p01" then sp.coords.x = sp.coords.x + 3.0 end
+    end
+    r = save(s, 1, { id = "vestby", setup = vestby })
+    lu.assertTrue(r.ok, tostring(reason(r)))
+    lu.assertEquals({ rt.row.last_position.x, rt.row.last_position.y }, { before.x, before.y })
+    Mock.run(s, 2000)
+    lu.assertEquals({ s.coords[rt.entity].x, s.coords[rt.entity].y }, { before.x, before.y }, "ikke flyttet")
+    -- En station med køretøjer kan ikke slettes.
+    r = save(s, 1, { id = "vestby", deleted = true })
+    lu.assertEquals(reason(r), "station_in_use")
+    lu.assertNotNil(Garage(s).stations.get("vestby"))
+end
+
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,
     TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient,
-    TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue,
+    TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue, TestFleetCreator = TestFleetCreator,
     TestFleetCondition = TestFleetCondition, TestFleetWorkshop = TestFleetWorkshop,
     TestFleetEquipment = TestFleetEquipment }
