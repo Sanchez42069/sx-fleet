@@ -39,32 +39,33 @@
 12. **Integrationer:** Fleet ejer køretøjets registrerede oplysninger og udstyr. Bifrost, ANPG og Pace Track virker
     fortsat selvstændigt og kan senere læse fra Fleets API. Ingen ændringer i andre SX-resources nu.
 
-## Sammenligning med de eksisterende kategorier (ingen ændres uden godkendelse)
+## Afgjort af projektejeren 15. december 2026
+1. **Foxtrot er helikopter** (som i Danmark). Standardkategorien `foxtrot` bliver "Helikopter" i afdelingen
+   Luftstøtte (type heli). Eksisterende køretøjer i kategorien beholder model, vognnummer og historik. Ændringen
+   gælder kun nye køb.
+2. **Kilo og Kilo Lima** hedder fortsat "Kriminaltekniker" og "Kriminaltekniker (Kilo Lima)" og hører til
+   afdelingen Efterforskning.
+3. **Ny kategori "Uniformeret færdselsvogn"** med bogstavkoden Bravo i afdelingen Færdsel. **Reaktionspatruljen**
+   hører til Beredskab.
+4. **Tæller pr. bogstavkode og politikreds** (`unit:<serie>:<kreds>`): Bravo 11 01 og Bravo 09 01 kan findes
+   samtidig. Kategorier med samme bogstavkode deler stadig tæller i samme kreds. Formatet skal indeholde `{kreds}`,
+   når tælleren er pr. kreds (kontrolleres ved start), så to vognnumre aldrig kan blive ens. Den gamle tæller pr.
+   serie og de eksisterende vognnumre (fx Bravo 01) bevares uændret.
+5. **Radio ID:** migrationen giver eksisterende køretøjer et unikt Radio ID fra intervallet. Vognnummer og plade
+   ændres ikke.
 
-| Eksisterende | Serie | Model | Dokumentet | Vurdering |
-|---|---|---|---|---|
-| bravo "Almen" | Bravo | police, police2 | Beredskab – uniformeret (B) | Passer. Navnet kan blive "Uniformeret patruljevogn" |
-| hotel "Hundevogn" | Hotel | policet | Hunde – hundevogn (H) | Passer |
-| mikekilo "Civil" | Mike Kilo | police4, fbi | Færdsel – civil (MK) | Passer. Hører til Færdsel |
-| mike "Motorcykel" | Mike | policeb | Færdsel – motorcykel (M) | Passer |
-| lima "Indsatsleder" | Lima | police3 | Ledelse (L) | Passer |
-| kilo "Kriminaltekniker" | Kilo | policet | Efterforskning – civil (K) | **Navn og model afviger** |
-| kilolima "Kriminaltekniker (Kilo Lima)" | Kilo Lima | policet | Efterforskning – civil specialvogn (KL) | **Navnet afviger** |
-| foxtrot "Foxtrot" | Foxtrot | fbi2 | Luftstøtte – helikopter (F) | **Konflikt: bil i dag, helikopter i dokumentet** |
-| rp "Reaktionspatruljen" | (ingen) | riot | (ikke nævnt) | Beholdes, forslag: under Beredskab |
-| (ny) Færdsel – uniformeret | Bravo | (vælges) | Færdsel – uniformeret (B) | Ny kategori. Deler Bravo-tælleren |
+## Kategorier før og efter
 
-## Konflikter og åbne spørgsmål
-1. **Foxtrot:** i dag en bil (fbi2; i S14 en mandskabsvogn), i dokumentet en helikopter. Forslag: behold den
-   eksisterende kategori og tilføj en ny kategori "Helikopter" i afdelingen Luftstøtte. Hvis begge bruger serien
-   Foxtrot, deler de tæller, og numrene er stadig unikke.
-2. **Kilo og Kilo Lima:** i dag "Kriminaltekniker" med en varevogn (policet), i dokumentet civil efterforskning.
-   Kræver godkendelse af nyt navn og modeller.
-3. **Tæller pr. kreds:** dokumentet bruger den eksisterende tæller (pr. bogstavkode, på tværs af kredse). Ønskes
-   numrene talt pr. kreds (Bravo 11 01 og Bravo 09 01 samtidig), er det en ny valgmulighed, som kræver godkendelse.
-4. **Radio ID til eksisterende køretøjer:** forslag: migrationen giver eksisterende køretøjer et Radio ID fra
-   intervallet. Vognnummer og plade ændres ikke.
-5. **Kaldesignal i spec v1.0:** spec v1.0 bruger flere steder "kaldesignal" om vognnummeret. Fremover er
-   vognnummer køretøjets nummer, og kaldesignal er patruljens.
-6. **Indkøb i S14:** S14 har rekvisitioner med godkendelse, bestilling, opbygning og levering. F7 bruger kun
-   direkte køb med en valgfri leveringstid. Godkendelser er udskudt (ADR-0012).
+| Kategori | Før | Efter | Afdeling |
+|---|---|---|---|
+| bravo | Almen, Bravo | Uniformeret patruljevogn, Bravo | Beredskab |
+| rp | Reaktionspatruljen | uændret | Beredskab |
+| faerdsel (ny) | – | Uniformeret færdselsvogn, Bravo | Færdsel |
+| mikekilo | Civil, Mike Kilo | Civil færdselsvogn, Mike Kilo | Færdsel |
+| mike | Motorcykel, Mike | uændret | Færdsel |
+| hotel | Hundevogn, Hotel | uændret | Hundeafdelingen |
+| lima | Indsatsleder, Lima | uændret | Ledelse |
+| kilo, kilolima | Kriminaltekniker | uændret | Efterforskning |
+| foxtrot | Foxtrot (fbi2) | Helikopter, Foxtrot | Luftstøtte |
+
+Kunden kan ændre alle navne, koder, modeller, afdelinger og regler i config.
