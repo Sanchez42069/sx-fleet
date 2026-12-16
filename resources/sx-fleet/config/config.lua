@@ -204,13 +204,23 @@ return {
     --   roles = {
     --       officer = { jobs = { police = 0 } },        -- Betjent
     --       fleet_manager = { jobs = { police = 3 } },  -- Flådeansvarlig
-    --       management = { jobs = { police = 4 } },     -- Ledelse
+    --       management = { jobs = { police = 4 } },     -- Politidirektør
+    --       chief = { jobs = { police = 6 } },          -- Rigspolitichef
     --       mechanic = { jobs = { mechanic = 0 } },     -- Mekaniker
     --   },
     -- Administrator kræver ACE-rettigheden sx-fleet.admin i server.cfg, fx:
     --   add_ace group.admin sx-fleet.admin allow
     -- Egne regler (custom) skrives i config/access_custom.lua.
     Access = {},
+
+    -- Organisation (F11). Rollen afgør, hvad en person må, og tilknytningen (portalen → Indstillinger → Adgang)
+    -- hvor. "org": Rigspolitichef ser alt, Politidirektør sin politikreds, Flådeansvarlig sin station. "global": alle
+    -- med en portalrolle ser hele organisationen (en server med én kreds eller station). Administrator ser altid alt.
+    --   Org = {
+    --       Model = "org",
+    --       Scopes = { chief = "all", management = "district", fleet_manager = "station" },
+    --       Labels = { chief = "Rigspolitichef", management = "Politidirektør", fleet_manager = "Flådeansvarlig" },
+    --   },
 
     -- Hvilke andre resources der må kalde sx-fleets følsomme API'er. Tom = ingen.
     Api = {

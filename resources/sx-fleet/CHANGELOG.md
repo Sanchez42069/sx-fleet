@@ -1,5 +1,17 @@
 # Ændringslog – sx-fleet
 
+## 0.12.0 (pre-alpha) – F11 Portal: organisation og stationer
+
+- Organisation og adgang (ADR-0015): Rigspolitichef, Politidirektør, Flådeansvarlig og Administrator. Rollen afgør
+  hvad, tilknytningen (Indstillinger → Adgang) hvor. `Org.Model = "org"` eller `"global"`. Migration 0013.
+- Al data i portalen filtreres på serveren efter brugerens område: køretøjer, stamkortets handlinger, indkøb,
+  økonomi, stationer og historik.
+- Organisationsvælger øverst til højre (hele organisationen, en politikreds eller en station).
+- Nye sider: Stationer (kort med kapacitet, og pr. station Overblik, Garage med plan og pladskort, Nøgleskab kun til
+  visning og Køretøjer), Udleveringer og Historik. Overblik viser nøgletal, opgaver og seneste aktivitet.
+- Værksted og Materiel er skjult i portalen, mens de er på pause.
+- Fejldetaljer (fx linje og udstyr i en samlet bestilling) sendes nu med til portalen.
+
 ## 0.11.0 (pre-alpha) – F7b Samlet bestilling
 
 - Indkøb: de fire trin sammensætter én linje ad gangen (køretøj, udstyr, station og antal), og linjerne samles i

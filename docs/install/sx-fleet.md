@@ -220,3 +220,22 @@ Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og 
 ## Portalen
 
 Chatkommandoen er `/fleet` (kan ændres i `UI.Command`). Serveren kontrollerer adgangen, før portalen åbnes.
+
+## Organisation og adgang (F11)
+
+- **Roller** (job og mindste grad i `Access.roles`): Betjent (ingen portal), Flådeansvarlig (police 3), Politidirektør
+  (`management`, police 4) og Rigspolitichef (`chief`, police 6). Administrator er ACE `sx-fleet.admin` og er en
+  separat, teknisk rolle: kun administratoren ser Indstillinger, Garage Creator og saldojusteringer.
+- **Område:** `Org.Model = "org"` (standard): Rigspolitichefen ser alt, Politidirektøren sin politikreds og
+  Flådeansvarlig sin station. `Org.Model = "global"`: alle med en portalrolle ser hele organisationen.
+- **Tilknytning:** i portalen under Indstillinger → Adgang knytter administratoren en karakter til en politikreds
+  (Politidirektør) eller en station (Flådeansvarlig). Uden tilknytning ser personen ingen data. Efter opdatering
+  fra 0.11.0 skal eksisterende ledelse og flådeansvarlige tilknyttes, eller `Org.Model` sættes til `"global"`.
+- **Siderne** Overblik, Stationer, Køretøjer, Udleveringer, Indkøb, Økonomi og Historik viser kun stationer, køretøjer
+  og konti i personens område. Organisationsvælgeren øverst til højre indsnævrer visningen.
+- **Stationer:** pladserne tegnes automatisk ud fra Garage Creators koordinater, retning og størrelse (fanen Garage,
+  "Plan"), eller som kort ("Pladser"). Etager fra Garage Creator bruges som faner. Nøgleskabet vises kun til
+  orientering.
+- **Kapacitet:** "Plads til flere" er det laveste af kompatible pladser (minus blokerede, tilknyttede og bestilte
+  køretøjer) og ledige nøglekroge. Pladser til køretøjer på patrulje eller andre steder regnes som reserverede.
+  Blokeret betyder, at noget andet står på pladsen, så køretøjet ikke kan indlæses, eller at det er uafklaret.
