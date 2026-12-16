@@ -45,6 +45,15 @@ function Net.start(app)
         return s.ok and s.data or {}
     end
 
+    -- Område (F11): brugeren ser og køber kun til stationer i sit område.
+    local function scopeOf(src)
+        local org = require("server.modules.org").current
+        if not org then return { all = true, stations = {}, districts = {} }, nil end
+        return org.scope(src), org
+    end
+    local function inScope(scope, stationId) return scope.all or scope.stations[stationId or ""] == true end
+    local function outOfScope() return Result.fail("forbidden", { details = { reason = "out_of_scope" } }) end
+
     local function label(map, id)
         local x = map[id or ""]
         return x and x.label or id
@@ -80,12 +89,13 @@ function Net.start(app)
         return deps
     end
 
-    local function stations()
+    local function stations(scope)
         local e = EconomyNet.current
         local counters = repo.unitSeries()
         counters = counters.ok and counters.data or {}
         local list = {}
         for id, st in pairs(g.stations.all()) do
+            if not inScope(scope, id) then goto next end
             local d = p.districtOf(id)
             local item = { id = id, label = st.label, district = d and { number = d.number, label = d.label,
                 active = d.active } or nil }
@@ -106,14 +116,16 @@ function Net.start(app)
                 end
             end
             list[#list + 1] = item
+            ::next::
         end
         table.sort(list, function(a, b) return a.label < b.label end)
         return list
     end
 
-    local function orders()
+    local function orders(scope)
         local out = {}
         for _, o in pairs(p.orders) do
+            if not inScope(scope, o.station) then goto next end
             local cat = cfg.Categories[o.category] or {}
             local eq = {}
             for _, id in ipairs(o.equipment or {}) do eq[#eq + 1] = label(cfg.Equipment, id) end
@@ -122,6 +134,7 @@ function Net.start(app)
                 model = Equipment.label(cfg, o.model), category = cat.label or o.category,
                 station = label(g.stations.all(), o.station), equipment = eq, price = tonumber(o.price),
                 unit = o.unit, readyAt = tonumber(o.ready_at), at = tonumber(o.created_at), name = o.ordered_name }
+            ::next::
         end
         table.sort(out, function(a, b) return a.no > b.no end)
         while #out > 200 do out[#out] = nil end
@@ -139,7 +152,8 @@ function Net.start(app)
 
     local function view(src)
         local e = EconomyNet.current
-        return { departments = catalog(), stations = stations(), orders = orders(), problem = p.problem,
+        local scope = scopeOf(src)
+        return { departments = catalog(), stations = stations(scope), orders = orders(scope), problem = p.problem,
             economy = e ~= nil and e.settings.enabled == true, delivery = cfg.Purchase.DeliveryMinutes,
             format = cfg.Numbering.Format, maxPerOrder = cfg.Purchase.MaxPerOrder,
             perDistrict = cfg.Numbering.PerDistrict, rights = rights(src),
@@ -169,6 +183,10 @@ function Net.start(app)
             lines = { { department = d.department, category = d.category, model = d.model, station = d.station,
                 options = d.options, qty = 1 } }
         end
+        local scope = scopeOf(req.src)
+        for _, l in ipairs(lines) do
+            if not inScope(scope, l.station) then return outOfScope() end
+        end
         local r = p.order(g.issue.actor(req.src), lines)
         if not r.ok then return r end
         p.deliverDue()
@@ -178,6 +196,13 @@ function Net.start(app)
 
     handle("purchase:cancel", function(req)
         local actor = g.issue.actor(req.src)
+        local scope = scopeOf(req.src)
+        for _, o in pairs(p.orders) do
+            if (req.data.batch and (tonumber(o.batch_no) or tonumber(o.order_no)) == req.data.batch)
+                or (req.data.order and o.order_id == req.data.order) then
+                if not inScope(scope, o.station) then return outOfScope() end
+            end
+        end
         local r
         if req.data.batch then
             r = p.cancelBatch(actor, req.data.batch)
@@ -189,7 +214,16 @@ function Net.start(app)
         return Result.ok({ purchase = view(req.src), cancelled = d.cancelled, skipped = d.skipped })
     end)
 
+    local function vehicleInScope(src, uid, target)
+        local scope = scopeOf(src)
+        local rt = g.engine.vehicles[uid or ""]
+        if rt and not inScope(scope, rt.row.station) then return false end
+        if target and not inScope(scope, target) then return false end
+        return true
+    end
+
     handle("vehicle:sell", function(req)
+        if not vehicleInScope(req.src, req.data.uid) then return outOfScope() end
         local r = p.sell(g.issue.actor(req.src), req.data.uid, math.tointeger(req.data.price))
         if not r then return Result.fail("internal") end
         if not r.ok then return r end
@@ -198,6 +232,7 @@ function Net.start(app)
     end)
 
     handle("vehicle:move", function(req)
+        if not vehicleInScope(req.src, req.data.uid, req.data.station) then return outOfScope() end
         local r = p.move(g.issue.actor(req.src), req.data.uid, req.data.station)
         if not r then return Result.fail("internal") end
         if not r.ok then return r end

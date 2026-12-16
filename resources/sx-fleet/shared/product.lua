@@ -22,6 +22,20 @@ fields.Organisation = { type = "table", default = {}, fields = {
     logo = { type = "string", min = 0, max = 64, default = "" },
 } }
 
+-- Organisation og adgang (F11). Rollen afgør, hvad en person må, og tilknytningen (Indstillinger → Adgang) hvor.
+-- Model "org": Rigspolitichef ser alt, Politidirektør sin politikreds, Flådeansvarlig sin station. Model "global":
+-- alle med en portalrolle ser hele organisationen (en server med én kreds eller station). Administrator (ACE
+-- sx-fleet.admin) ser altid alt. Scopes: områdets niveau pr. rolle (all, district, station eller none).
+-- Labels: rollernes navne i portalen. Rollerne selv (job og grad) står i Access.roles.
+fields.Org = { type = "table", default = {}, fields = {
+    Model = { type = "enum", values = { "org", "global" }, default = "org" },
+    Scopes = { type = "map", of = { type = "enum", values = { "all", "district", "station", "none" } }, default = {
+        chief = "all", management = "district", fleet_manager = "station", mechanic = "station", officer = "none" } },
+    Labels = { type = "map", of = { type = "string", min = 1, max = 32 }, default = {
+        chief = "Rigspolitichef", management = "Politidirektør", fleet_manager = "Flådeansvarlig",
+        mechanic = "Mekaniker", officer = "Betjent" } },
+} }
+
 -- Patruljekilde, når både Bifrost og omik_polititablet kører (godkendt 14. december 2026). Fleet administrerer
 -- ikke patruljer og kaldenavne, kun køretøjer.
 fields.Patrols = { type = "table", default = {}, fields = {
@@ -326,7 +340,8 @@ return {
     -- dbguard først: Fleet bruger kun egne tabeller og aldrig kernens Bifrost-SQL.
     serverModules = { "server.modules.dbguard", "server.modules.portal", "server.modules.garage.init",
         "server.modules.issue.net", "server.modules.creator.net", "server.modules.economy.net",
-        "server.modules.purchase.net", "server.modules.admin.commands" },
+        "server.modules.purchase.net", "server.modules.org", "server.modules.sites",
+        "server.modules.admin.commands" },
     clientModules = { "client.modules.nui", "client.modules.entities", "client.modules.target",
         "client.modules.creator" },
     schema = schema,

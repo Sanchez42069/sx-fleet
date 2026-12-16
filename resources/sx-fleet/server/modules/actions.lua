@@ -3,18 +3,19 @@
 -- config/config.lua (Access.roles). Adminrettigheden kontrolleres på serveren og er uafhængig af politijobbet.
 -- Handlingerne for køretøjer, værksted, økonomi og indstillinger tilføjes i deres faser (F1-F12).
 -- Betjente, flådeansvarlige og ledelse (redigerbart forslag), eller administrator.
-local OFFICERS = { anyOf = { { roles = { "officer", "fleet_manager", "management" } }, { ace = "sx-fleet.admin" } } }
+local OFFICERS = { anyOf = { { roles = { "officer", "fleet_manager", "management", "chief" } },
+    { ace = "sx-fleet.admin" } } }
 
 return {
     actions = {
         ["admin.status"] = { module = "admin", scope = "player", sensitive = false, audit = false,
             default = { ace = "sx-fleet.admin" }, desc = "Kapabilitetsrapport og status." },
         ["portal.open"] = { module = "portal", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "chief", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Åbn administrationsportalen. Hvad der vises, afgøres af de enkelte handlinger." },
         ["terminal.open"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "chief", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Bruge nøgleskabet og Fleet-valgene ved bilen (ox_target)." },
         ["vehicle.issue"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
@@ -34,14 +35,15 @@ return {
             default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
             desc = "Melde service udført på et køretøj." },
         ["vehicle.workshop"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "chief", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Ikke brugt siden F5b: en bil indleveres ved at blive parkeret i værkstedsområdet." },
         ["vehicle.repair"] = { module = "vehicle", scope = "player", sensitive = false, audit = true,
             default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
             desc = "Reparere et køretøj på værkstedet." },
         ["workshop.approve"] = { module = "vehicle", scope = "player", sensitive = false, audit = true,
-            default = { anyOf = { { roles = { "fleet_manager", "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "fleet_manager", "management", "chief" } },
+                { ace = "sx-fleet.admin" } } },
             desc = "Godkende reparation over reparationsgrænsen (Workshop.RepairLimit)." },
         ["vehicle.release"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
             default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
@@ -56,7 +58,7 @@ return {
             default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
             desc = "Eftermontere, afmontere og reparere udstyr på værkstedet." },
         ["equipment.report"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "chief", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Se bilens materiel og udstyr og melde fejl på udstyr (ved bilen)." },
         ["access.mechanic"] = { module = "vehicle", scope = "player", sensitive = true, audit = true,
@@ -66,7 +68,7 @@ return {
             default = { anyOf = { { roles = { "mechanic", "fleet_manager" } }, { ace = "sx-fleet.admin" } } },
             desc = "Ikke brugt siden F5b (midlertidig bjærgningsadgang er udgået)." },
         ["vehicle.fault.report"] = { module = "vehicle", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "mechanic" } },
+            default = { anyOf = { { roles = { "officer", "fleet_manager", "management", "chief", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Melde fejl på en bil (ved bilen)." },
         ["issue.revoke"] = { module = "portal", scope = "player", sensitive = true, audit = true,
@@ -76,7 +78,7 @@ return {
             default = { ace = "sx-fleet.admin" },
             desc = "Garage Creator: oprette og rette stationer, parkeringsfelter, nøgleskabe og punkter i spillet." },
         ["fleet.view"] = { module = "portal", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "fleet_manager", "management", "mechanic" } },
+            default = { anyOf = { { roles = { "fleet_manager", "management", "chief", "mechanic" } },
                 { ace = "sx-fleet.admin" } } },
             desc = "Se køretøjsregistret, stamkort og kataloget i portalen." },
         ["admin.vehicles"] = { module = "admin", scope = "player", sensitive = true, audit = true,
@@ -84,23 +86,26 @@ return {
             desc = "Oprette køretøjer, se registret og afklare uklar garagestatus (/sx-fleet:vehicle)." },
         -- Køb og salg (F7).
         ["purchase.view"] = { module = "portal", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "fleet_manager", "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "fleet_manager", "management", "chief" } },
+                { ace = "sx-fleet.admin" } } },
             desc = "Se indkøb: katalog og ordrer." },
         ["purchase.buy"] = { module = "portal", scope = "player", sensitive = true, audit = true,
-            default = { anyOf = { { roles = { "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "management", "chief" } }, { ace = "sx-fleet.admin" } } },
             desc = "Købe køretøjer og annullere ordrer." },
         ["vehicle.sell"] = { module = "portal", scope = "player", sensitive = true, audit = true,
-            default = { anyOf = { { roles = { "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "management", "chief" } }, { ace = "sx-fleet.admin" } } },
             desc = "Sælge køretøjer fra stamkortet." },
         ["vehicle.move"] = { module = "portal", scope = "player", sensitive = true, audit = true,
-            default = { anyOf = { { roles = { "fleet_manager", "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "fleet_manager", "management", "chief" } },
+                { ace = "sx-fleet.admin" } } },
             desc = "Flytte køretøjer mellem stationer." },
         -- Økonomi (F6). Kun visning for flådeansvarlig, flytning af penge for ledelse, resten for administrator.
         ["economy.view"] = { module = "portal", scope = "player", sensitive = false, audit = false,
-            default = { anyOf = { { roles = { "fleet_manager", "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "fleet_manager", "management", "chief" } },
+                { ace = "sx-fleet.admin" } } },
             desc = "Se økonomien: konti, saldi og transaktioner." },
         ["economy.transfer"] = { module = "portal", scope = "player", sensitive = true, audit = true,
-            default = { anyOf = { { roles = { "management" } }, { ace = "sx-fleet.admin" } } },
+            default = { anyOf = { { roles = { "management", "chief" } }, { ace = "sx-fleet.admin" } } },
             desc = "Tildele budget og overføre penge mellem konti." },
         ["economy.adjust"] = { module = "portal", scope = "player", sensitive = true, audit = true,
             default = { ace = "sx-fleet.admin" },
@@ -114,9 +119,11 @@ return {
         ["admin.settings"] = { module = "admin", scope = "player", sensitive = true, audit = true,
             default = { ace = "sx-fleet.admin" }, desc = "Ændre systemindstillinger og stationer." },
     },
-    -- Standardforslag (spec v1.0 afsnit 4): police grad 0-2 Betjent, 3 Flådeansvarlig, 4 Ledelse, mechanic
-    -- Mekaniker. Grad er mindste grad. Kunden retter det i Config.Access.roles.
+    -- Standardforslag (spec v1.0 afsnit 4): police grad 0-2 Betjent, 3 Flådeansvarlig, 4 Ledelse
+    -- (Politidirektør), 6 Rigspolitichef (F11), mechanic Mekaniker. Grad er mindste grad. Kunden retter det i
+    -- Config.Access.roles. Rigspolitichefen er ikke administrator: tekniske indstillinger kræver ACE.
     defaultRoles = {
+        chief = { jobs = { police = 6 } },
         officer = { jobs = { police = 0 } },
         fleet_manager = { jobs = { police = 3 } },
         management = { jobs = { police = 4 } },

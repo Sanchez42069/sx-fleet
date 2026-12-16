@@ -279,6 +279,7 @@ function Engine.new(o)
         if not free then
             stats.postponed = stats.postponed + 1
             rt.state, rt.retryAt = "unloaded", o.clock() + BLOCKED_RETRY_MS
+            rt.blockedAt = o.clock() -- portalen viser pladsen som blokeret (F11)
             return false
         end
         local c = sp.coords

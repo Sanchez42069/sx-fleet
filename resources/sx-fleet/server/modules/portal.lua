@@ -46,8 +46,16 @@ function Portal.start(app)
     local repo = require("server.modules.registry.repo").new({ db = app.db, encode = n.json.encode,
         decode = n.json.decode })
 
-    local function vehicleList(g)
+    -- Område (F11): kun køretøjer, hvis station ligger i brugerens område.
+    local function scopeOf(src)
+        local org = require("server.modules.org").current
+        if not org then return { all = true, stations = {} } end
+        return org.scope(src)
+    end
+
+    local function vehicleList(g, src)
         local cfg, list = app.config, {}
+        local scope = scopeOf(src)
         -- Monteret udstyr og købspris (F7) til stamkortet.
         local installed, prices = {}, {}
         local eq = repo.equipmentAll()
@@ -62,7 +70,7 @@ function Portal.start(app)
         for _, x in ipairs(pr.ok and pr.data or {}) do prices[x.vehicle_uid] = tonumber(x.price) end
         for _, rt in pairs(g.engine.vehicles) do
             local r = rt.row
-            if r.archived_at == nil then
+            if r.archived_at == nil and (scope.all or scope.stations[r.station or ""]) then
                 local st = r.station and g.stations.get(r.station)
                 local issue = g.issue.active[r.vehicle_uid]
                 local cat = cfg.Categories[r.category or ""]
@@ -93,10 +101,10 @@ function Portal.start(app)
     rpc.handle(app.resource .. ":sv:portal:vehicles", {
         context = function() return Result.ok({}) end,
         key = function() return "portal" end,
-        run = function()
+        run = function(req)
             local g = garage()
             if not g then return Result.fail("unavailable") end
-            return Result.ok({ vehicles = vehicleList(g) })
+            return Result.ok({ vehicles = vehicleList(g, req.src) })
         end,
     })
 
@@ -111,9 +119,13 @@ function Portal.start(app)
                 if x.row.unit == req.data.unit then rt = x end
             end
             if not rt then return Result.fail("not_found", { details = { reason = "unknown_vehicle" } }) end
+            local scope = scopeOf(req.src)
+            if not (scope.all or scope.stations[rt.row.station or ""]) then
+                return Result.fail("forbidden", { details = { reason = "out_of_scope" } })
+            end
             local r = g.issue.revokeKey(g.issue.actor(req.src), rt)
             if not r.ok then return r end
-            return Result.ok({ vehicles = vehicleList(g) })
+            return Result.ok({ vehicles = vehicleList(g, req.src) })
         end,
     })
 

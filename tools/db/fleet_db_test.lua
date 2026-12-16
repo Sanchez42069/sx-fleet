@@ -20,7 +20,7 @@ end }
 
 local function make()
     local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
-        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders" }
+        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders", "org_members" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
@@ -251,6 +251,32 @@ function TestFleetDb.testStationSetupsAreUpsertedWithVersion()
     lu.assertEquals(list.data.nordby.version, 2)
     lu.assertFalse(list.data.nordby.deleted)
     lu.assertTrue(list.data.gammel.deleted)
+end
+
+function TestFleetDb.testOrgMembersAndRecentHistory()
+    local repo, refused = make()
+    lu.assertTrue(repo.orgMemberSave({ char = "char1:a", name = "Eva", level = "district", target = "koebenhavn",
+        by = "Admin", at = 10 }).ok)
+    lu.assertTrue(repo.orgMemberSave({ char = "char1:a", name = "Eva", level = "station", target = "vestby",
+        by = "Admin", at = 20 }).ok)
+    local list = repo.orgMembers()
+    lu.assertTrue(list.ok)
+    lu.assertEquals(#list.data, 1)
+    lu.assertEquals({ list.data[1].level, list.data[1].target, tonumber(list.data[1].updated_at) },
+        { "station", "vestby", 20 })
+    lu.assertTrue(repo.orgMemberRemove("char1:a").ok)
+    lu.assertEquals(#repo.orgMembers().data, 0)
+    for i = 1, 3 do
+        lu.assertTrue(repo.transaction({ repo.historyStatement({ id = "01HIST000000000000000000" .. i .. "0",
+            operationId = "01HOPS000000000000000000" .. i .. "0", at = i * 100, type = "vehicle.issued",
+            subjectType = "vehicle", subjectId = "v1", actorType = "player", name = "Ida", data = { unit = "B" } }) })
+            .ok)
+    end
+    local h = repo.historyRecent()
+    lu.assertTrue(h.ok)
+    lu.assertEquals({ tonumber(h.data[1].at), tonumber(h.data[3].at) }, { 300, 100 })
+    lu.assertEquals(#repo.historyRecent(200).data, 1)
+    lu.assertEquals(refused, {})
 end
 
 function TestFleetDb.testEconomyAccountsTransactionsAndPayments()

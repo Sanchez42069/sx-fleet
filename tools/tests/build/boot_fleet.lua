@@ -27,7 +27,18 @@ end
 
 local function out(s) return table.concat(s.output, "\n") end
 
+-- De ældre tests (F0-F7b) kender ikke organisationen (F11): uden Org i config kører de med den globale model,
+-- så ledelse og flådeansvarlige ser hele flåden som før. Organisationstestene sætter selv Org.
+local function globalOrg(s)
+    local key = RES .. "/config/config.lua"
+    local c = s.saved[key]
+    if c and not c:find("Org%s*=") then
+        s.saved[key] = c:gsub("^%s*return%s*{", 'return { Org = { Model = "global" },', 1)
+    end
+end
+
 local function boot(s, ms)
+    if not s.boot_noglobal then globalOrg(s) end
     s.output = {}
     s.env = s.env or {}
     s.env[RES] = Mock.start(s, RES)
@@ -71,7 +82,7 @@ local TestFleetBoot = {}
 
 function TestFleetBoot.testStartsAloneWithVersionLogAndReport()
     local text = boot(sim())
-    lu.assertStrContains(text, "sx-fleet 0.11.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
+    lu.assertStrContains(text, "sx-fleet 0.12.0 (pre-alpha) · API 0.1 · bridge 0.6.1")
     lu.assertStrContains(text, "Status: klar")
     lu.assertStrContains(text, "es_extended (krævet): kører")
     lu.assertStrContains(text, "oxmysql (krævet): kører")
@@ -136,13 +147,13 @@ function TestFleetMigrations.testFreshDatabaseThenUpToDate()
     local s = sim()
     local text = boot(s)
     lu.assertStrContains(text, "Migration 1 (init) gennemført")
-    lu.assertStrContains(text, "Database: version 12 af 12")
+    lu.assertStrContains(text, "Database: version 13 af 13")
     lu.assertNotNil(s.db.stores.sx_fleet_, "sx-fleet bruger præfikset sx_fleet_")
     for prefix in pairs(s.db.stores) do lu.assertEquals(prefix, "sx_fleet_", "kun egne tabeller") end
     lu.assertIsNil(s.db.stores.sx_fleet_.lock, "låsen frigives")
     Mock.stop(s, RES)
     local again = boot(s)
-    lu.assertStrContains(again, "Databasen er opdateret (version 12).")
+    lu.assertStrContains(again, "Databasen er opdateret (version 13).")
     lu.assertNil(again:find("gennemført", 1, true))
 end
 
@@ -601,6 +612,16 @@ local function rpc(s, src, name, data)
     error("intet svar på " .. name)
 end
 
+-- Tilknytning (F11): en administrator (spiller 2) tilknytter en karakter til en kreds eller station.
+local function assign(s, char, level, target)
+    local had = s.aces["2"]
+    s.aces["2"] = { ["sx-fleet.admin"] = true }
+    local r = rpc(s, 2, "org:assign", { char = char, level = level, target = target })
+    s.aces["2"] = had
+    lu.assertTrue(r.ok, tostring(r.err and (r.err.details and r.err.details.reason or r.err.code)))
+    return r
+end
+
 local function rtOf(s, unit)
     for _, rt in pairs(engine(s).vehicles) do
         if rt.row.unit == unit then return rt end
@@ -872,6 +893,9 @@ end
 function TestFleetIssue.testForgottenKeyIsRevokedInThePortal()
     local s = team()
     s.esx.add(3, { identifier = "char1:ccc", job = CHIEF, firstName = "Kim", lastName = "Lund" })
+    lu.assertEquals(rpc(s, 3, "portal:revoke", { unit = "Bravo 01" }).err.details.reason, "out_of_scope",
+        "en flådeansvarlig uden tilknytning ser ingen stationer (F11)")
+    assign(s, "char1:ccc", "station", "vestby")
     lu.assertTrue(take(s, 1, "Bravo 01").ok)
     lu.assertEquals(rpc(s, 1, "portal:revoke", { unit = "Bravo 01" }).err.code, "forbidden")
     local r = rpc(s, 3, "portal:revoke", { unit = "Bravo 01" })
@@ -1343,6 +1367,7 @@ function TestFleetEquipment.testEquipmentIsOffByDefault()
     lu.assertEquals(rpc(s, 3, "portal:catalog").err.code, "unavailable")
     local open = rpc(s, 3, "portal:open")
     lu.assertFalse(open.data.equipment)
+    assign(s, "char1:ccc", "station", "vestby")
     lu.assertNil(rpc(s, 3, "portal:vehicles").data.vehicles[1].equipment, "stamkortet uden udstyr")
     lu.assertEquals(count(s.db.fleet.equipment), 12, "profilen kopieres stadig ved oprettelsen")
 end
@@ -1769,6 +1794,8 @@ local STATIONS = 'return { Economy = { StationBudgets = true } }\n'
 function TestFleetEconomy.testOneDistrictAccountByDefaultAndRights()
     local s = ecoWorld()
     lu.assertFalse(rpc(s, 1, "economy:view").ok, "en betjent ser ikke økonomien")
+    lu.assertEquals(#view(s, 3).accounts, 0, "uden tilknytning ser den flådeansvarlige ingen konti (F11)")
+    assign(s, "char1:ccc", "station", "vestby")
     local v = view(s, 3) -- flådeansvarlig: kun visning
     lu.assertTrue(v.enabled)
     lu.assertFalse(v.stationBudgets)
@@ -2403,9 +2430,117 @@ function TestFleetPurchase.testAnpgNeedsBifrost()
     lu.assertEquals(installedOf(s, byUnit(s, "Bravo 11 01").vehicle_uid), { "anpg", "bifrost", "emergency", "sine" })
 end
 
+-- Organisation og stationer (F11) ----------------------------------------------------------------------------
+
+local TestFleetOrg = {}
+local CHIEF_RP = { name = "police", label = "Politi", grade = 6, grade_name = "rigspolitichef", onDuty = true }
+local ORG = 'return { Purchase = { DeliveryMinutes = 0 } }\n' -- uden Org: organisationsmodellen (standard)
+
+local function orgWorld(config)
+    local s = world({ garage = PUR_GARAGE })
+    s.esx.add(6, { identifier = "char1:fff", job = MANAGER, firstName = "Eva", lastName = "Krag" })
+    s.esx.add(7, { identifier = "char1:ggg", job = CHIEF_RP, firstName = "Lene", lastName = "Vind" })
+    s.saved[RES .. "/config/config.lua"] = config or ORG
+    s.boot_noglobal = true
+    boot(s)
+    s.aces["9"] = nil
+    s.aces["3"] = { ["sx-fleet.admin"] = true }
+    return s
+end
+
+local function ids(list)
+    local out = {}
+    for _, x in ipairs(list) do out[#out + 1] = x.id end
+    table.sort(out)
+    return out
+end
+
+function TestFleetOrg.testRoleDecidesWhatAndAssignmentDecidesWhere()
+    local s = orgWorld()
+    fund(s, KBH, 2000000)
+    fund(s, NSJ, 2000000)
+    -- Politidirektør uden tilknytning: ingen stationer, ingen konti, intet køb.
+    local o = rpc(s, 6, "org:view").data.org
+    lu.assertEquals({ o.role, o.level, o.roleLabel }, { "management", "district", "Politidirektør" })
+    lu.assertEquals(o.tree, {})
+    lu.assertEquals(rpc(s, 6, "portal:stations").data.stations, {})
+    lu.assertEquals(#rpc(s, 6, "economy:view").data.economy.accounts, 0)
+    lu.assertEquals(reason(buy(s, 6, { "beredskab", "bravo", "police", "vestby" })), "out_of_scope")
+    lu.assertEquals(rpc(s, 6, "org:assign", { char = "char1:fff", level = "district", target = "koebenhavn" })
+        .err.code, "forbidden", "kun administrator tilknytter")
+    -- Tilknyttet Københavns Politi: kun Vestby.
+    assign(s, "char1:fff", "district", "koebenhavn")
+    lu.assertEquals(ids(rpc(s, 6, "portal:stations").data.stations), { "vestby" })
+    lu.assertEquals(ids(rpc(s, 6, "purchase:view").data.purchase.stations), { "vestby" })
+    local acc = rpc(s, 6, "economy:view").data.economy.accounts
+    lu.assertEquals(#acc, 1)
+    lu.assertEquals(acc[1].id, KBH)
+    lu.assertEquals(reason(buy(s, 6, { "beredskab", "bravo", "police", "paleto" })), "out_of_scope")
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
+    local t = rpc(s, 6, "economy:transfer", { from = KBH, to = NSJ, amount = 1000, text = "x" })
+    lu.assertEquals(t.err.details.reason, "out_of_scope", "ikke til en anden kreds")
+    -- Rigspolitichefen ser hele organisationen, men er ikke administrator.
+    local c = rpc(s, 7, "org:view").data.org
+    lu.assertEquals({ c.role, c.level, c.all }, { "chief", "all", true })
+    lu.assertNil(c.admin)
+    lu.assertEquals(ids(rpc(s, 7, "portal:stations").data.stations), { "paleto", "vestby" })
+    -- Administrator får personer og roller.
+    local a = rpc(s, 3, "org:view").data.org
+    lu.assertEquals(a.role, "admin")
+    local found
+    for _, p in ipairs(a.admin.people) do if p.charId == "char1:fff" then found = p end end
+    lu.assertEquals({ found.at, found.atLevel }, { "koebenhavn", "district" })
+    -- Fjernes tilknytningen, ser direktøren intet igen.
+    assign(s, "char1:fff", "none")
+    lu.assertEquals(rpc(s, 6, "portal:stations").data.stations, {})
+    lu.assertEquals(count(s.db.fleet.members), 0)
+end
+
+function TestFleetOrg.testTheSimpleModelShowsEverything()
+    local s = orgWorld('return { Purchase = { DeliveryMinutes = 0 }, Org = { Model = "global" } }\n')
+    lu.assertEquals(ids(rpc(s, 6, "portal:stations").data.stations), { "paleto", "vestby" })
+    lu.assertEquals(rpc(s, 1, "portal:stations").err.code, "forbidden", "en betjent har ingen portal")
+end
+
+function TestFleetOrg.testStationShowsSpacesKeysAndCapacity()
+    local s = orgWorld()
+    fund(s, KBH, 2000000)
+    assign(s, "char1:fff", "station", "vestby") -- forkert niveau for en direktør: ingen adgang
+    lu.assertEquals(rpc(s, 6, "portal:stations").data.stations, {})
+    assign(s, "char1:fff", "district", "koebenhavn")
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
+    local list = rpc(s, 6, "portal:stations").data.stations
+    local cap = list[1].cap
+    lu.assertEquals({ cap.spaces, cap.occupied, cap.vehicles, cap.hooks, cap.hooksFree }, { 3, 1, 1, 4, 3 })
+    lu.assertEquals(list[1].district, "Københavns Politi")
+    local d = rpc(s, 6, "portal:station", { id = "vestby" }).data.station
+    lu.assertEquals(#d.spaces, 3)
+    local p01
+    for _, sp in ipairs(d.spaces) do if sp.id == "p01" then p01 = sp end end
+    lu.assertEquals({ p01.state, p01.unit, p01.h, p01.kind }, { "occupied", "Bravo 11 01", 90.0, "automobile" })
+    local h01
+    for _, sp in ipairs(d.spaces) do if sp.id == "h01" then h01 = sp end end
+    lu.assertEquals({ h01.state, h01.kind }, { "free", "heli" })
+    lu.assertEquals(#d.keys, 1)
+    lu.assertEquals({ d.keys[1].unit, d.keys[1].out }, { "Bravo 11 01", false })
+    local car, heli
+    for _, t in ipairs(d.cap.types) do
+        if t.kind == "automobile" then car = t elseif t.kind == "heli" then heli = t end
+    end
+    lu.assertEquals({ car.spaces, car.assigned, car.room }, { 2, 1, 1 })
+    lu.assertEquals({ heli.spaces, heli.room }, { 1, 1 })
+    lu.assertEquals(rpc(s, 6, "portal:station", { id = "paleto" }).err.code, "not_found", "uden for området")
+    -- Historikken viser købet og leveringen i området.
+    local h = rpc(s, 6, "portal:history").data.history
+    lu.assertTrue(#h >= 1)
+    local seen = false
+    for _, e in ipairs(h) do if e.unit == "Bravo 11 01" then seen = true end end
+    lu.assertTrue(seen)
+end
+
 return { TestFleetBoot = TestFleetBoot, TestFleetMigrations = TestFleetMigrations,
     TestFleetAccess = TestFleetAccess, TestFleetClient = TestFleetClient,
     TestFleetGarage = TestFleetGarage, TestFleetIssue = TestFleetIssue, TestFleetCreator = TestFleetCreator,
     TestFleetCondition = TestFleetCondition, TestFleetWorkshop = TestFleetWorkshop,
     TestFleetEquipment = TestFleetEquipment, TestFleetEconomy = TestFleetEconomy,
-    TestFleetPurchase = TestFleetPurchase }
+    TestFleetPurchase = TestFleetPurchase, TestFleetOrg = TestFleetOrg }

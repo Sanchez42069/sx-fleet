@@ -11,12 +11,23 @@ local function copy(v)
     return out
 end
 
+---Historikken nyeste først (højst 300), evt. før et tidspunkt.
+function FleetDb.history(list, before)
+    local out = {}
+    for _, h in ipairs(list) do
+        if not before or h.at < before then out[#out + 1] = copy(h) end
+    end
+    table.sort(out, function(a, b) return a.at > b.at end)
+    while #out > 300 do out[#out] = nil end
+    return out
+end
+
 ---@param fake table FakeSql-instans
 ---@param SQL table Repo.SQL
 function FleetDb.attach(fake, SQL)
     local data = { register = {}, series = {}, history = {}, issues = {}, grants = {}, faults = {}, workorders = {},
         tows = {}, equipment = {}, kit = {}, setups = {}, accounts = {}, transactions = {}, payments = {},
-        settings = {}, orders = {} }
+        settings = {}, orders = {}, members = {} }
     fake.fleet = data
     local byText = {}
     for name, text in pairs(SQL) do byText[text] = name end
@@ -242,6 +253,23 @@ function FleetDb.attach(fake, SQL)
             r.funding_account, r.updated_at = p[1], p[2]
             return 1
         end,
+        orgMembers = function()
+            local out = {}
+            for _, m in pairs(data.members) do out[#out + 1] = copy(m) end
+            return out
+        end,
+        orgMemberSave = function(p)
+            data.members[p[1]] = { char_id = p[1], name = p[2], level = p[3], target = p[4], assigned_by = p[5],
+                updated_at = p[6] }
+            return 1
+        end,
+        orgMemberRemove = function(p)
+            local had = data.members[p[1]] ~= nil
+            data.members[p[1]] = nil
+            return had and 1 or 0
+        end,
+        historyRecent = function() return FleetDb.history(data.history, nil) end,
+        historyBefore = function(p) return FleetDb.history(data.history, p[1]) end,
         stationSetups = function()
             local out = {}
             for id, v in pairs(data.setups) do

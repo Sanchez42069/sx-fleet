@@ -83,6 +83,17 @@ Repo.SQL = {
     setEquipmentAt = "UPDATE sx_fleet_register SET equipment_at = ?, updated_at = ? WHERE vehicle_uid = ?",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    -- Organisatorisk tilknytning (F11).
+    orgMembers = "SELECT char_id, name, level, target, assigned_by, updated_at FROM sx_fleet_org_members",
+    orgMemberSave = "INSERT INTO sx_fleet_org_members (char_id, name, level, target, assigned_by, updated_at) "
+        .. "VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), level = VALUES(level), "
+        .. "target = VALUES(target), assigned_by = VALUES(assigned_by), updated_at = VALUES(updated_at)",
+    orgMemberRemove = "DELETE FROM sx_fleet_org_members WHERE char_id = ?",
+    -- Portalens samlede historik (F11): de seneste hændelser, nyeste først.
+    historyRecent = "SELECT id, at, event_type, subject_type, subject_id, actor_name, data FROM sx_fleet_history "
+        .. "ORDER BY at DESC LIMIT 300",
+    historyBefore = "SELECT id, at, event_type, subject_type, subject_id, actor_name, data FROM sx_fleet_history "
+        .. "WHERE at < ? ORDER BY at DESC LIMIT 300",
     -- Garage Creator (F5c): stationer i databasen.
     stationSetups = "SELECT station_id, setup, deleted, version FROM sx_fleet_station_setups",
     stationSetupSave = "INSERT INTO sx_fleet_station_setups (station_id, setup, deleted, version, updated_by, "
@@ -210,6 +221,17 @@ function Repo.new(opts)
 
     function r.saveConditionStatement(uid, condition, now)
         return { SQL.saveCondition, { encode(condition), now, now, uid } }
+    end
+
+    function r.orgMembers() return db.Query(SQL.orgMembers, {}) end
+    function r.orgMemberSave(m)
+        return db.Update(SQL.orgMemberSave, { m.char, m.name, m.level, m.target, m.by, m.at })
+    end
+    function r.orgMemberRemove(char) return db.Update(SQL.orgMemberRemove, { char }) end
+
+    function r.historyRecent(before)
+        if before then return db.Query(SQL.historyBefore, { before }) end
+        return db.Query(SQL.historyRecent, {})
     end
 
     ---e: { id, operationId, at, type, subjectType, subjectId, actorType, charId?, name?, data? }
