@@ -27,7 +27,7 @@ function code(unit) {
   return letters.join("").toUpperCase() + digits.join("");
 }
 
-function keySvg(esc, label) {
+export function keySvg(esc, label) {
   return `<svg viewBox="0 0 96 150" aria-hidden="true">
 <g transform="translate(42.5 34.5) rotate(7)">
  <circle cx="0" cy="2" r="4" fill="none" stroke="url(#gMetal)" stroke-width="2"/>

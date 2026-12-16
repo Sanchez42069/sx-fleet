@@ -1,0 +1,504 @@
+/* Organisation og stationer (F11) efter simulation S14: organisationsvælger, stationskort, garageplan og -kort,
+   nøgleskab (kun visning), kapacitet og historik. Bruger portalens farver (portal.css). */
+.phead {
+  align-items: flex-start;
+}
+.org {
+  position: relative;
+  margin-left: auto;
+}
+.orgbtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  border-radius: 10px;
+  padding: 0 12px;
+  min-height: 46px;
+  min-width: 250px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--ink);
+}
+.orgbtn span {
+  flex: 1;
+}
+.orgbtn small {
+  display: block;
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.orgbtn[disabled] {
+  cursor: default;
+}
+.orgdd {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px -14px rgba(16, 24, 40, 0.3);
+  padding: 6px;
+  min-width: 300px;
+  z-index: 30;
+  display: grid;
+}
+.orgdd[hidden] {
+  display: none;
+}
+.orgdd button {
+  border: 0;
+  background: none;
+  padding: 9px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.orgdd button:hover {
+  background: var(--hover);
+}
+.orgdd button[aria-current="true"] {
+  background: var(--navybg);
+  color: var(--navy);
+  font-weight: 600;
+}
+.orgdd .l1 {
+  padding-left: 28px;
+}
+.orgdd .l2 {
+  padding-left: 46px;
+  color: var(--mut);
+}
+.mebox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 14px 8px 8px;
+}
+.mebox:empty {
+  display: none;
+}
+.mebox strong {
+  display: block;
+  font-size: 14px;
+}
+.mebox small {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+}
+.muted {
+  color: var(--mut);
+}
+.badge {
+  display: inline-block;
+  border-radius: 99px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--navybg);
+  color: var(--navy);
+}
+.pad {
+  padding: 20px 24px 4px;
+}
+.pad0 {
+  margin: 0;
+  padding: 0 24px 18px;
+}
+.pad2 {
+  padding: 0 24px 24px;
+}
+.wrap {
+  white-space: normal;
+}
+.msg.warn,
+.msg.bad {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.msg .grow {
+  flex: 1;
+}
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 4px 24px 18px;
+}
+.tl li {
+  display: grid;
+  grid-template-columns: 130px 14px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  font-size: 14px;
+}
+.tl time {
+  color: var(--mut);
+  font-size: 13px;
+}
+.tl i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--navy);
+  margin-top: 6px;
+}
+.row2 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+.row2 .grow {
+  flex: 1;
+}
+.row2 b {
+  display: block;
+}
+.row2 small {
+  color: var(--mut);
+  font-size: 13px;
+}
+
+/* Stationskort */
+.stgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
+}
+.stc {
+  display: grid;
+  gap: 14px;
+  text-align: left;
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.stc:hover {
+  border-color: var(--navy);
+}
+.stc-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.stc-h strong {
+  font-size: 16px;
+  display: block;
+}
+.stc-h small {
+  color: var(--mut);
+  font-size: 13.5px;
+}
+.stc-g {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.stc-g > span {
+  display: grid;
+}
+.stc-g span span {
+  color: var(--mut);
+  font-size: 12.5px;
+}
+.stc-g b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.stc-f {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--mut);
+  font-size: 13.5px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.stc-f b {
+  color: var(--ink);
+}
+.cbar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.cbar i {
+  display: block;
+  height: 100%;
+}
+.b-occ,
+.sw.occ {
+  background: var(--navy);
+}
+.b-res,
+.sw.res {
+  background: color-mix(in srgb, var(--navy) 35%, var(--surf));
+}
+.b-blk,
+.sw.blk {
+  background: repeating-linear-gradient(-45deg, var(--mut) 0 2px, transparent 2px 5px);
+}
+.sw.free {
+  background: var(--surf);
+  border: 1px solid var(--line);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  color: var(--mut);
+  font-size: 14px;
+}
+.legend span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.sw {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+/* Kapacitet */
+.capline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  padding: 0 24px 20px;
+}
+.capbox {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--surf2);
+}
+.capbox span {
+  color: var(--mut);
+  font-size: 13px;
+}
+.capbox b {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+}
+.capbox small {
+  color: var(--mut);
+  font-size: 12.5px;
+}
+.capbox.bad b {
+  color: var(--bad);
+}
+
+/* Garage: kort (S14) og plan */
+.floorbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px 16px;
+}
+.lot {
+  margin: 0 24px 24px;
+  background: var(--surf2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+}
+.psrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+.ps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 168px;
+  padding: 10px 6px;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+  background: var(--surf);
+  color: var(--mut);
+  text-align: center;
+  font-size: 13px;
+}
+.ps.occ {
+  border-style: solid;
+  border-color: var(--navy);
+  background: var(--navybg);
+  cursor: pointer;
+}
+.ps.occ strong {
+  color: var(--navy);
+}
+.ps.blk {
+  background: repeating-linear-gradient(-45deg, var(--surf2) 0 8px, var(--hover) 8px 16px);
+  border-style: solid;
+}
+.pid {
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 14px;
+}
+.pic {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+.plab {
+  display: grid;
+  gap: 1px;
+  min-height: 36px;
+  align-content: end;
+}
+.plab strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.cartop {
+  width: 42px;
+  height: 76px;
+  color: var(--mut);
+}
+.cartop .cb {
+  fill: var(--brand);
+}
+.cartop .cw {
+  fill: #9fb3d6;
+}
+.cartop .cl {
+  fill: #2f6fe0;
+}
+.frame[data-ui="dark"] .cartop .cb {
+  fill: #3a5487;
+}
+.lane {
+  margin-top: 18px;
+  border-top: 3px dashed color-mix(in srgb, var(--mut) 45%, transparent);
+  text-align: center;
+  color: var(--mut);
+  font-size: 13px;
+  padding-top: 10px;
+}
+.plan {
+  margin: 0 24px 24px;
+  background: var(--surf2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+}
+.plan svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+  margin: auto;
+}
+.plan .area {
+  fill: var(--surf);
+  stroke: color-mix(in srgb, var(--mut) 45%, transparent);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+}
+.plan .sp {
+  fill: var(--surf);
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.plan g.occ {
+  cursor: pointer;
+}
+.plan g.occ .sp {
+  fill: var(--navybg);
+  stroke: var(--navy);
+  stroke-dasharray: none;
+}
+.plan g.blk .sp {
+  fill: url(#hatch);
+  stroke: var(--mut);
+  stroke-dasharray: none;
+}
+.plan .h1 {
+  fill: var(--surf2);
+}
+.plan .h2 {
+  fill: var(--hover);
+}
+.plan text {
+  font-weight: 600;
+  font-family: Inter, system-ui, sans-serif;
+  fill: var(--mut);
+}
+.plan .pid2 {
+  fill: var(--ink);
+}
+.plan .lbl rect {
+  fill: var(--brand);
+  opacity: 0.92;
+}
+.plan .lbl text {
+  fill: #fff;
+}
+.frame[data-ui="dark"] .plan .lbl rect {
+  fill: #9db8e8;
+}
+.frame[data-ui="dark"] .plan .lbl text {
+  fill: #0d121b;
+}
+
+/* Nøgleskabet i portalen: samme skab som i spillet (cabinet.css), kun til visning */
+.cabwrap {
+  margin: 0 24px 24px;
+}
+.cabwrap .cab {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+}
+.cabwrap .hook[data-org-veh] {
+  cursor: pointer;
+}
+.hookout {
+  height: 150px;
+  margin-top: -30px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 12px;
+  color: #9aa3ad;
+  line-height: 1.35;
+}
+.hookout b {
+  display: block;
+  color: #e7ebf1;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.kpi.money b {
+  font-size: 24px;
+}

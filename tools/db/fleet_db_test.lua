@@ -20,7 +20,8 @@ end }
 
 local function make()
     local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
-        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders", "org_members" }
+        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders",
+        "org_members" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
