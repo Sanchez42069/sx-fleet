@@ -159,7 +159,13 @@ function Net.start(app)
     handle("purchase:buy", function(req)
         local d = req.data
         local lines = d.lines
-        if not lines then
+        if lines then
+            for _, l in ipairs(lines) do
+                local list = {}
+                for id in tostring(l.options or ""):gmatch("[^,%s]+") do list[#list + 1] = id end
+                l.options = list
+            end
+        else
             lines = { { department = d.department, category = d.category, model = d.model, station = d.station,
                 options = d.options, qty = 1 } }
         end

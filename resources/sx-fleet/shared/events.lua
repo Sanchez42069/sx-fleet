@@ -167,7 +167,8 @@ return {
           lines = { type = "array", max = 20, optional = true, items = { type = "object", fields = {
               department = { type = "string", max = 32 }, category = { type = "string", max = 32 },
               model = { type = "string", max = 32 }, station = { type = "string", max = 64 },
-              options = { type = "array", max = 8, items = { type = "string", max = 32 }, optional = true },
+              -- Udstyr som kommasepareret tekst: broens grænse er dybde 4 (envelope → data → lines → linje).
+              options = { type = "string", max = 300, optional = true },
               qty = { type = "integer", min = 1, max = 200 } } } } },
       reply = { purchase = { type = "any" }, order = { type = "any" }, batch = { type = "any" },
           count = { type = "any" } },

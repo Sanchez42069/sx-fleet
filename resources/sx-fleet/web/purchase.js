@@ -538,7 +538,7 @@ export function createPurchase({ bus, t, esc, $, ic, rerender: renderPortal, onC
         category: l.cat,
         model: l.model,
         station: l.station,
-        options: l.opts,
+        options: l.opts.join(","), // tekst: broen tillader højst dybde 4
         qty: l.qty,
       })),
     });

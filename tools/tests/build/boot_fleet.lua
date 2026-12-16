@@ -2327,7 +2327,8 @@ local function order(s, lines)
 end
 
 local function line(dep, cat, model, station, qty, options)
-    return { department = dep, category = cat, model = model, station = station, qty = qty, options = options }
+    return { department = dep, category = cat, model = model, station = station, qty = qty,
+        options = options and table.concat(options, ",") or nil }
 end
 
 function TestFleetPurchase.testABatchReservesEachVehicleAndDeliversThemOneByOne()
@@ -2366,7 +2367,7 @@ function TestFleetPurchase.testTheWholeBatchIsCheckedFirst()
         line("beredskab", "bravo", "riot", "vestby", 1) })
     lu.assertEquals(reason(bad), "model_not_allowed")
     lu.assertEquals(bad.err.details.line, 2)
-    lu.assertEquals(reason(order(s, { line("beredskab", "bravo", "police", "vestby", 51) })), "order_too_large")
+    lu.assertEquals(reason(order(s, { line("beredskab", "bravo", "police", "vestby", 6) })), "order_too_large")
     lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 0, "intet er reserveret")
     lu.assertEquals(units(s), {})
     local n = 0
@@ -2395,7 +2396,10 @@ function TestFleetPurchase.testAnpgNeedsBifrost()
     fund(s, KBH, 5000000)
     lu.assertEquals(reason(buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg" } })),
         "equipment_requires")
-    lu.assertTrue(buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg", "bifrost" } }).ok)
+    lu.assertEquals(reason(order(s, { line("faerdsel", "faerdsel", "police2", "vestby", 1, { "anpg" }) })),
+        "equipment_requires")
+    local r = order(s, { line("faerdsel", "faerdsel", "police2", "vestby", 1, { "anpg", "bifrost" }) })
+    lu.assertTrue(r.ok, tostring(reason(r)))
     lu.assertEquals(installedOf(s, byUnit(s, "Bravo 11 01").vehicle_uid), { "anpg", "bifrost", "emergency", "sine" })
 end
 

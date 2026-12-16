@@ -123,7 +123,7 @@ fields.Purchase = { type = "table", default = {}, fields = {
     RadioFirst = { type = "integer", min = 1, max = 99999999, default = 5100001 },
     RadioLast = { type = "integer", min = 1, max = 99999999, default = 5199999 },
     ExtrasOff = { type = "boolean", default = true },
-    MaxPerOrder = { type = "integer", min = 1, max = 200, default = 50 },
+    MaxPerOrder = { type = "integer", min = 1, max = 200, default = 5 },
     DefaultModels = { type = "boolean", default = true },
 } }
 

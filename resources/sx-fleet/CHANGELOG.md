@@ -4,7 +4,7 @@
 
 - Indkøb: de fire trin sammensætter én linje ad gangen (køretøj, udstyr, station og antal), og linjerne samles i
   en bestilling til højre. Linjerne kan rettes og fjernes før bekræftelsen. Vognnumrene er vejledende og
-  fortløbende på tværs af linjerne. Højst `Purchase.MaxPerOrder` køretøjer (standard 50) pr. bestilling.
+  fortløbende på tværs af linjerne. Højst `Purchase.MaxPerOrder` køretøjer (standard 5) pr. bestilling.
 - Hele bestillingen kontrolleres på serveren, før noget reserveres. Hvert køretøj får sin egen ordrelinje og
   reservation, skrevet i én transaktion (alt eller intet). Reservationen er Fleets egen bogføring. Eksterne
   ESX-konti belastes først ved levering, ét køretøj ad gangen med F6's betalingskontrol og afstemning.
