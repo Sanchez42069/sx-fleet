@@ -2449,10 +2449,10 @@ local function orgWorld(config)
 end
 
 local function ids(list)
-    local out = {}
-    for _, x in ipairs(list) do out[#out + 1] = x.id end
-    table.sort(out)
-    return out
+    local list2 = {}
+    for _, x in ipairs(list) do list2[#list2 + 1] = x.id end
+    table.sort(list2)
+    return list2
 end
 
 function TestFleetOrg.testRoleDecidesWhatAndAssignmentDecidesWhere()
@@ -2523,11 +2523,11 @@ function TestFleetOrg.testStationShowsSpacesKeysAndCapacity()
     lu.assertEquals({ h01.state, h01.kind }, { "free", "heli" })
     lu.assertEquals(#d.keys, 1)
     lu.assertEquals({ d.keys[1].unit, d.keys[1].out }, { "Bravo 11 01", false })
-    local car, heli
+    local cars, heli
     for _, t in ipairs(d.cap.types) do
-        if t.kind == "automobile" then car = t elseif t.kind == "heli" then heli = t end
+        if t.kind == "automobile" then cars = t elseif t.kind == "heli" then heli = t end
     end
-    lu.assertEquals({ car.spaces, car.assigned, car.room }, { 2, 1, 1 })
+    lu.assertEquals({ cars.spaces, cars.assigned, cars.room }, { 2, 1, 1 })
     lu.assertEquals({ heli.spaces, heli.room }, { 1, 1 })
     lu.assertEquals(rpc(s, 6, "portal:station", { id = "paleto" }).err.code, "not_found", "uden for området")
     -- Historikken viser købet og leveringen i området.
