@@ -290,19 +290,40 @@ function Target.start(app)
         end
     end
 
+    -- Zonerne lægges ind, når serverens svar er kommet, og igen hver gang listen af skabe og computere ændrer sig.
+    -- Før blev de kun lagt ind én gang efter 5 sekunder, så et sent svar (langsom indlæsning ved relog) betød, at
+    -- nøgleskabe og computere manglede, indtil resourcen blev genstartet (fund ved F7b-testen).
+    local zoneKey = nil
+    local function syncZones()
+        local parts = {}
+        for _, list in ipairs({ info.cabinets, info.computers }) do
+            for _, c in ipairs(list) do
+                local x, y, z = tonumber(c.x) or 0, tonumber(c.y) or 0, tonumber(c.z) or 0
+                parts[#parts + 1] = ("%.1f,%.1f,%.1f"):format(x, y, z)
+            end
+            parts[#parts + 1] = "|"
+        end
+        local key = table.concat(parts, ";")
+        if key == zoneKey then return end
+        zoneKey = key
+        registerZones()
+    end
+
     n.CreateThread(function()
         n.Wait(3000)
-        refresh()
+        refresh(syncZones)
         n.Wait(2000) -- svaret fra serveren: skabe, værkstedsområder og rettigheder
         if not register() then return end
-        registerZones()
         while true do
             n.Wait(60000) -- jobskifte: rettighederne hentes igen hvert minut
-            refresh()
+            refresh(syncZones)
         end
     end)
-    n.RegisterNetEvent("esx:setJob", function() refresh() end)
-    n.RegisterNetEvent(res .. ":cl:stations:changed", function() refresh(registerZones) end)
+    n.RegisterNetEvent("esx:setJob", function() refresh(syncZones) end)
+    n.RegisterNetEvent(res .. ":cl:stations:changed", function()
+        zoneKey = nil
+        refresh(syncZones)
+    end)
 
     -- Lås (tast L som standard). Kun flådekøretøjer: serveren svarer not_found for andre, og så vises intet.
     local function lockVehicle()

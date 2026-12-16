@@ -13,7 +13,8 @@ local Result = require("packages.bridge.core.server.result")
 
 local Equipment = {}
 
-local CONFLICTS = { vehicle_issued = true, clarify = true }
+local CONFLICTS = { vehicle_issued = true, clarify = true, equipment_requires = true,
+    equipment_required_by = true }
 
 local function fail(reason, details)
     details = details or {}
@@ -224,6 +225,14 @@ function Equipment.new(app, g)
         if blocked then return blocked end
         if row.compat ~= "retrofit" then return fail("equipment_fixed") end
         if flag(row.installed) then return fail("equipment_installed") end
+        -- Udstyr med requires (fx ANPG kræver Bifrost) monteres kun, når det andet udstyr er monteret.
+        local mine = e.eq[rt.row.vehicle_uid] or {}
+        for _, need in ipairs((cfg.Equipment[id] or {}).requires or {}) do
+            if not (mine[need] and flag(mine[need].installed)) then
+                return fail("equipment_requires", { item = (cfg.Equipment[id] or {}).label or id,
+                    needs = (cfg.Equipment[need] or {}).label or need })
+            end
+        end
         return setEquipment(actor, rt, row, true, "ok", nil, "equipment.installed")
     end
 
@@ -234,6 +243,17 @@ function Equipment.new(app, g)
         if blocked then return blocked end
         if row.compat == "fixed" then return fail("equipment_fixed") end
         if not flag(row.installed) then return fail("equipment_not_installed") end
+        -- Bifrost afmonteres ikke, mens ANPG (eller andet udstyr, der kræver det) er monteret.
+        for other, x in pairs(e.eq[rt.row.vehicle_uid] or {}) do
+            if flag(x.installed) then
+                for _, need in ipairs((cfg.Equipment[other] or {}).requires or {}) do
+                    if need == id then
+                        return fail("equipment_required_by", { item = (cfg.Equipment[id] or {}).label or id,
+                            by = (cfg.Equipment[other] or {}).label or other })
+                    end
+                end
+            end
+        end
         return setEquipment(actor, rt, row, false, "ok", nil, "equipment.removed")
     end
 

@@ -211,6 +211,9 @@ Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og 
   igen på sin plads. Udleverede, flyttede og besatte køretøjer røres ikke (de rettes ved næste indlæsning).
 - **Vognnumre:** `Numbering.Format` (standard `{series} {district} {n}`). Med `PerDistrict = true` skal formatet
   indeholde `{district}`. Et ugyldigt format blokerer kun nye køb.
+- **Samlet bestilling:** en bestilling kan indeholde mange køretøjer, højst `Purchase.MaxPerOrder` (standard 5).
+- **Udstyrskrav:** `Equipment.<id>.requires`, fx `anpg = { label = "ANPG", price = 45000, requires = { "bifrost" } }`.
+  Skriver du din egen `Equipment`, skal du selv tage `requires` med.
 - **Levering:** `Purchase.DeliveryMinutes` (0 = straks). Køretøjet registreres og får en ledig, kompatibel plads og
   en krog i nøgleskabet. Helikoptere kræver en plads med `categories = { "foxtrot" }`.
 

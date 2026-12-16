@@ -127,13 +127,13 @@ Repo.SQL = {
     unitSeries = "SELECT series_key, next_value FROM sx_fleet_series WHERE series_key LIKE 'unit:%'",
     ordersRecent = "SELECT order_id, order_no, state, wait_reason, department, category, model, station, district, "
         .. "equipment, price, account_id, payment_id, vehicle_uid, unit, ordered_by, ordered_name, ready_at, "
-        .. "created_at, updated_at FROM sx_fleet_orders WHERE state IN ('preparing', 'waiting') OR order_no > ? "
-        .. "ORDER BY order_no DESC",
+        .. "created_at, updated_at, batch_no FROM sx_fleet_orders "
+        .. "WHERE state IN ('preparing', 'waiting') OR order_no > ? ORDER BY order_no DESC",
     orderMaxNo = "SELECT MAX(order_no) FROM sx_fleet_orders",
     deliveredPrices = "SELECT vehicle_uid, price FROM sx_fleet_orders WHERE state = 'delivered'",
     orderInsert = "INSERT INTO sx_fleet_orders (order_id, order_no, state, department, category, model, station, "
         .. "district, equipment, price, account_id, payment_id, ordered_by, ordered_name, ready_at, created_at, "
-        .. "updated_at) VALUES (?, ?, 'preparing', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        .. "updated_at, batch_no) VALUES (?, ?, 'preparing', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     orderState = "UPDATE sx_fleet_orders SET state = ?, wait_reason = ?, vehicle_uid = ?, unit = ?, updated_at = ? "
         .. "WHERE order_id = ? AND state = ?",
 }
@@ -493,10 +493,11 @@ function Repo.new(opts)
         return Result.ok(tonumber(q.data) or 0)
     end
     ---o: { id, no, department, category, model, station, district, equipment, price, account?, payment?, by?,
-    ---     name?, readyAt, at }
+    ---     name?, readyAt, at, batch? }
     function r.orderInsertStatement(o)
         return { SQL.orderInsert, table.pack(o.id, o.no, o.department, o.category, o.model, o.station, o.district,
-            encode(o.equipment or {}), o.price, o.account, o.payment, o.by, o.name, o.readyAt, o.at, o.at) }
+            encode(o.equipment or {}), o.price, o.account, o.payment, o.by, o.name, o.readyAt, o.at, o.at,
+            o.batch or o.no) }
     end
     function r.orderStateStatement(id, from, to, now, extra)
         extra = extra or {}

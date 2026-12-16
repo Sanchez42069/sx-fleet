@@ -408,30 +408,64 @@ function Economy.new(opts)
 
     ---Reserverer et beløb på en konto (fx et køb, der venter på levering). a: { account, amount, kind, text?,
     ---refType?, refId? }. Returnerer betalingens id.
-    function e.reserve(actor, a)
+    ---Reserverer flere beløb i én transaktion (samlet bestilling, F7b). Alt eller intet: hver konto skal kunne
+    ---dække summen af sine reservationer. Reservationen er Fleets egen bogføring. Eksterne konti (ESX) belastes
+    ---først ved betalingen (capture), én betaling ad gangen med F6's afstemning.
+    ---items: { { account, amount, kind?, text?, refType?, refId?, paymentId? }, ... }. extra: sætninger i samme
+    ---transaktion (fx ordrelinjerne).
+    function e.reserveMany(actor, items, extra)
         if not e.settings.enabled then return fail("conflict", "economy_off") end
-        local x = acc(a.account)
-        local ok, why = usable(x)
-        if not ok then return fail("conflict", why) end
-        if not amountOk(a.amount) then return fail("invalid", "amount") end
-        if e.disposable(x) < a.amount then
-            return fail("conflict", "insufficient_funds", { account = x.label, disposable = e.disposable(x) })
+        local need, order = {}, {}
+        for _, a in ipairs(items) do
+            local x = acc(a.account)
+            local ok, why = usable(x)
+            if not ok then return fail("conflict", why) end
+            if not amountOk(a.amount) then return fail("invalid", "amount") end
+            if not need[x.id] then order[#order + 1] = x.id end
+            need[x.id] = (need[x.id] or 0) + a.amount
         end
-        local now, id = clock(), a.paymentId or newId()
-        local p = { id = id, operationId = newId(), kind = a.kind or "purchase", state = "reserved", account = x.id,
-            amount = a.amount, intent = { text = cleanText(a.text), refType = a.refType, refId = a.refId },
-            name = actor and actor.name, at = now }
-        local after = copyAcc(x)
-        after.reserved = after.reserved + a.amount
-        local statements = { repo.paymentInsertStatement({ id = id, operationId = p.operationId,
-            kind = p.kind, state = "reserved", account = x.id, amount = a.amount, intent = p.intent,
-            by = actor and actor.charId, name = p.name, at = now }), repo.accountStatement(after, now) }
-        for _, st in ipairs(a.extra or {}) do statements[#statements + 1] = st end
+        for _, id in ipairs(order) do
+            local x = acc(id)
+            if e.disposable(x) < need[id] then
+                return fail("conflict", "insufficient_funds", { account = x.label, disposable = e.disposable(x),
+                    amount = need[id] })
+            end
+        end
+        local now, statements, made = clock(), {}, {}
+        for _, a in ipairs(items) do
+            local id = a.paymentId or newId()
+            local p = { id = id, operationId = newId(), kind = a.kind or "purchase", state = "reserved",
+                account = a.account, amount = a.amount,
+                intent = { text = cleanText(a.text), refType = a.refType, refId = a.refId },
+                name = actor and actor.name, at = now }
+            statements[#statements + 1] = repo.paymentInsertStatement({ id = id, operationId = p.operationId,
+                kind = p.kind, state = "reserved", account = p.account, amount = a.amount, intent = p.intent,
+                by = actor and actor.charId, name = p.name, at = now })
+            made[#made + 1] = p
+        end
+        local after = {}
+        for _, id in ipairs(order) do
+            local a = copyAcc(acc(id))
+            a.reserved = a.reserved + need[id]
+            after[id] = a
+            statements[#statements + 1] = repo.accountStatement(a, now)
+        end
+        for _, st in ipairs(extra or {}) do statements[#statements + 1] = st end
         local t = repo.transaction(statements)
         if not t.ok then return t end
-        x.reserved = after.reserved
-        e.open[id] = p
-        return Result.ok({ payment = id })
+        for _, id in ipairs(order) do acc(id).reserved = after[id].reserved end
+        local ids = {}
+        for _, p in ipairs(made) do
+            e.open[p.id] = p
+            ids[#ids + 1] = p.id
+        end
+        return Result.ok({ payments = ids })
+    end
+
+    function e.reserve(actor, a)
+        local r = e.reserveMany(actor, { a }, a.extra)
+        if not r.ok then return r end
+        return Result.ok({ payment = r.data.payments[1] })
     end
 
     ---Frigiver en reservation uden betaling.

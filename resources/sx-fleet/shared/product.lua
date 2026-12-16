@@ -123,6 +123,7 @@ fields.Purchase = { type = "table", default = {}, fields = {
     RadioFirst = { type = "integer", min = 1, max = 99999999, default = 5100001 },
     RadioLast = { type = "integer", min = 1, max = 99999999, default = 5199999 },
     ExtrasOff = { type = "boolean", default = true },
+    MaxPerOrder = { type = "integer", min = 1, max = 200, default = 5 },
     DefaultModels = { type = "boolean", default = true },
 } }
 
@@ -230,13 +231,15 @@ fields.Modules = { type = "table", default = {}, fields = {
     Equipment = { type = "boolean", default = false },
 } }
 local labelled = { type = "table", fields = { label = { type = "string", min = 1, max = 48 } } }
--- price: pris for udstyret som tilvalg ved køb (F7).
+-- price: pris for udstyret som tilvalg ved køb (F7). requires: andet udstyr, der skal være monteret (F7b: ANPG
+-- kræver Bifrost). Gælder køb, montering og afmontering i Fleet. ANPG og Bifrost virker stadig uden Fleet.
 local equipmentItem = { type = "table", fields = {
     label = { type = "string", min = 1, max = 48 },
     price = { type = "integer", min = 0, max = 100000000, default = 0 },
+    requires = { type = "array", of = { type = "string", min = 1, max = 32 }, default = {} },
 } }
 fields.Equipment = { type = "map", of = equipmentItem, default = {
-    bifrost = { label = "Bifrost", price = 18000 }, anpg = { label = "ANPG", price = 45000 },
+    bifrost = { label = "Bifrost", price = 18000 }, anpg = { label = "ANPG", price = 45000, requires = { "bifrost" } },
     pacetrack = { label = "Pace Track", price = 32000 }, sine = { label = "SINE-radio" },
     emergency = { label = "Udrykningsudstyr" }, video = { label = "Videoudstyr", price = 28000 },
 } }

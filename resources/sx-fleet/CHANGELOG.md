@@ -1,5 +1,21 @@
 # Ændringslog – sx-fleet
 
+## 0.11.0 (pre-alpha) – F7b Samlet bestilling
+
+- Indkøb: de fire trin sammensætter én linje ad gangen (køretøj, udstyr, station og antal), og linjerne samles i
+  en bestilling til højre. Linjerne kan rettes og fjernes før bekræftelsen. Vognnumrene er vejledende og
+  fortløbende på tværs af linjerne. Højst `Purchase.MaxPerOrder` køretøjer (standard 5) pr. bestilling.
+- Hele bestillingen kontrolleres på serveren, før noget reserveres. Hvert køretøj får sin egen ordrelinje og
+  reservation, skrevet i én transaktion (alt eller intet). Reservationen er Fleets egen bogføring. Eksterne
+  ESX-konti belastes først ved levering, ét køretøj ad gangen med F6's betalingskontrol og afstemning.
+- Køretøjerne leveres hver for sig, når der er en ledig plads og krog. "Annullér resten" annullerer kun de
+  køretøjer, der ikke er leveret, og frigiver kun deres reservationer. Bestillinger overlever genstart.
+- Bestillinger vises samlet (fx "6 × Vapid Police Cruiser · 2 leveret · 4 tilbage").
+- Udstyr kan kræve andet udstyr (`Equipment.<id>.requires`). Standard: ANPG kræver Bifrost. Gælder køb (Bifrost
+  vælges med, og er Bifrost allerede inkluderet, betales det ikke igen), montering og afmontering (Bifrost kan
+  ikke afmonteres, mens ANPG er monteret). ANPG og Bifrost virker stadig uden Fleet.
+- Database: migration 0012 (`batch_no` på ordrerne).
+
 ## 0.10.0 (pre-alpha) – F7 Køb og salg
 
 Rettelser efter FXServer-testen 15. december 2026:
