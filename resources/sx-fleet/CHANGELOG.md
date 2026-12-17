@@ -11,6 +11,11 @@
   visning og Køretøjer), Udleveringer og Historik. Overblik viser nøgletal, opgaver og seneste aktivitet.
 - Værksted og Materiel er skjult i portalen, mens de er på pause.
 - Fejldetaljer (fx linje og udstyr i en samlet bestilling) sendes nu med til portalen.
+- Nøgleskabet har en låge med en nøglelog, der skriver sig selv: dagens udleveringer med vognnummer, betjent og
+  tidspunkt ud og ind. Bygger på de eksisterende udleveringer, ingen nye tabeller.
+- Garage Creator: nøgleskabet placeres som target (kun zone) eller som objekt (`m25_1_prop_m51_key_cabinet_01a`
+  eller `_01b`), som Fleet stiller på punktet med ox_target-zonen.
+- Skrifttypen Anonymous Pro (SIL OFL 1.1) følger med til nøgleloggen (`web/fonts`).
 
 ## 0.11.0 (pre-alpha) – F7b Samlet bestilling
 

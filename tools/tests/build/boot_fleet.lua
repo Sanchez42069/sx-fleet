@@ -754,6 +754,12 @@ function TestFleetIssue.testTakingAKeyIssuesTheExistingVehicle()
     lu.assertEquals(s.vehicles[ent].locked, 1, "låst op")
     lu.assertEquals(r.data.cabinet.holding, "Bravo 01")
     lu.assertEquals(#r.data.cabinet.keys, 1, "nøglen er væk fra krogen")
+    -- Nøgleloggen på lågen skriver udleveringen af sig selv.
+    local log = r.data.cabinet.log
+    lu.assertEquals(#log, 1)
+    lu.assertEquals({ log[1].unit, log[1].name }, { "Bravo 01", "Ida Holm" })
+    lu.assertNotNil(log[1].out)
+    lu.assertNil(log[1].back, "nøglen er stadig ude")
     lu.assertStrContains(historyTypes(s), "vehicle.issued")
     -- Én nøgle pr. betjent, og en anden betjent ser ikke nøglen.
     lu.assertEquals(reason(take(s, 1, "Bravo 02")), "holder_has_issue")
@@ -790,6 +796,9 @@ function TestFleetIssue.testParkingOnAFreeSpaceAndKeyReturnAreSeparate()
     lu.assertEquals({ hook, key.space }, { 7, "p03" }, "nøglen hænger, hvor den blev hængt")
     lu.assertEquals(s.db.fleet.register[rt.row.vehicle_uid].cab_hook, 7)
     lu.assertStrContains(historyTypes(s), "vehicle.returned")
+    local log = g.data.cabinet.log
+    lu.assertEquals(#log, 1, "samme linje i nøgleloggen")
+    lu.assertNotNil(log[1].back, "indleveringen er skrevet på")
     for _, gr in pairs(s.db.fleet.grants) do lu.assertNotNil(gr.revoked_at, "nøglen er tilbagekaldt") end
 end
 

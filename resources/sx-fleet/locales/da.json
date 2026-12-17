@@ -1032,5 +1032,15 @@
   "nui.hist.economy.income": "Indtægt bogført",
   "nui.hist.economy.transfer": "Overførsel",
   "nui.hist.economy.adjust": "Saldojustering",
-  "nui.ov.accounts_n": "{n} konti"
+  "nui.ov.accounts_n": "{n} konti",
+  "nui.cab.log": "Nøglelog",
+  "nui.cab.log_vehicle": "Køretøj",
+  "nui.cab.log_holder": "Udleveret til",
+  "nui.cab.log_out": "Ud",
+  "nui.cab.log_in": "Ind",
+  "nui.gc.cab_mode": "Placering",
+  "nui.gc.cab_mode.target": "Target",
+  "nui.gc.cab_mode.object": "Objekt",
+  "nui.gc.cab_prop": "Nøgleskab",
+  "target.prop_missing": "[sx-fleet] Nøgleskabet {model} findes ikke i spillets build. Skabet bruges som target."
 }

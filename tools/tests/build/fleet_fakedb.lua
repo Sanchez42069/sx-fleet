@@ -373,6 +373,14 @@ function FleetDb.attach(fake, SQL)
             r.odometer_m, r.last_position, r.updated_at = p[1], p[2], p[3]
             return 1
         end,
+        issuesSince = function(p)
+            local out = {}
+            for _, i in pairs(data.issues) do
+                if i.issued_at >= p[1] then out[#out + 1] = copy(i) end
+            end
+            table.sort(out, function(a, b) return a.issued_at < b.issued_at end)
+            return out
+        end,
         issuesActive = function()
             local out = {}
             for _, i in pairs(data.issues) do

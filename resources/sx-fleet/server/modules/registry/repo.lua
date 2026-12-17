@@ -30,6 +30,9 @@ Repo.SQL = {
     saveTrip = "UPDATE sx_fleet_register SET odometer_m = ?, last_position = ?, updated_at = ? WHERE vehicle_uid = ?",
     issuesActive = "SELECT issue_id, chain_id, vehicle_uid, char_id, holder_name, issued_at, odometer_start_m "
         .. "FROM sx_fleet_issues WHERE state = 'active'",
+    -- Nøgleloggen på skabets låge: dagens udleveringer, ældste først.
+    issuesSince = "SELECT issue_id, vehicle_uid, holder_name, issued_at, ended_at, state FROM sx_fleet_issues "
+        .. "WHERE issued_at >= ? ORDER BY issued_at LIMIT 500",
     issueInsert = "INSERT INTO sx_fleet_issues (issue_id, chain_id, previous_issue_id, vehicle_uid, char_id, "
         .. "holder_name, issued_by, issued_at, odometer_start_m, fuel_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     issueEnd = "UPDATE sx_fleet_issues SET state = ?, ended_at = ?, ended_by = ?, ended_reason = ?, "
@@ -247,6 +250,8 @@ function Repo.new(opts)
     function r.saveTripStatement(uid, odometer, position, now)
         return { SQL.saveTrip, table.pack(math.floor(odometer), position and encode(position) or nil, now, uid) }
     end
+
+    function r.issuesSince(at) return db.Query(SQL.issuesSince, { at }) end
 
     function r.issuesActive()
         local q = db.Query(SQL.issuesActive, {})

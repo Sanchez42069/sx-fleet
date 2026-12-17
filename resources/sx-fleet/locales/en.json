@@ -1032,5 +1032,15 @@
   "nui.hist.economy.income": "Income booked",
   "nui.hist.economy.transfer": "Transfer",
   "nui.hist.economy.adjust": "Balance adjustment",
-  "nui.ov.accounts_n": "{n} accounts"
+  "nui.ov.accounts_n": "{n} accounts",
+  "nui.cab.log": "Key log",
+  "nui.cab.log_vehicle": "Vehicle",
+  "nui.cab.log_holder": "Issued to",
+  "nui.cab.log_out": "Out",
+  "nui.cab.log_in": "In",
+  "nui.gc.cab_mode": "Placement",
+  "nui.gc.cab_mode.target": "Target",
+  "nui.gc.cab_mode.object": "Object",
+  "nui.gc.cab_prop": "Key cabinet",
+  "target.prop_missing": "[sx-fleet] The key cabinet {model} is not in the game build. The cabinet is used as a target."
 }

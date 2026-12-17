@@ -270,7 +270,42 @@ function Target.start(app)
     end
 
     -- Nøgleskabe og administrationscomputere. Lægges ind igen, når en station gemmes i Garage Creator.
+    -- Nøgleskabe som objekt (F11): Fleet stiller proppen på punktet fra Garage Creator. Kun på klienten, ikke
+    -- netværket. Findes modellen ikke i spillets build, står der kun zonen (som "target").
+    local props, gen = {}, 0
+    local function clearProps()
+        gen = gen + 1
+        for _, e in ipairs(props) do
+            if n.DoesEntityExist(e) then n.DeleteEntity(e) end
+        end
+        props = {}
+    end
+    local function placeProp(c, myGen)
+        local hash = n.GetHashKey(c.prop)
+        if not n.IsModelInCdimage(hash) then
+            print(app:t("target.prop_missing", { model = c.prop }))
+            return
+        end
+        n.RequestModel(hash)
+        local waited = 0
+        while not n.HasModelLoaded(hash) and waited < 5000 do
+            n.Wait(50)
+            waited = waited + 50
+        end
+        if not n.HasModelLoaded(hash) or myGen ~= gen then return end
+        local e = n.CreateObjectNoOffset(hash, c.x, c.y, c.z, false, false, false)
+        n.SetEntityHeading(e, c.h or 0.0)
+        n.FreezeEntityPosition(e, true)
+        n.SetModelAsNoLongerNeeded(hash)
+        props[#props + 1] = e
+    end
+
     local function registerZones()
+        clearProps()
+        local myGen = gen
+        for _, c in ipairs(info.cabinets) do
+            if c.prop then n.CreateThread(function() placeProp(c, myGen) end) end
+        end
         if n.GetResourceState("ox_target") ~= "started" then return end
         local ox = n.exports["ox_target"]
         for _, id in ipairs(zones) do pcall(function() ox:removeZone(id) end) end
@@ -299,7 +334,7 @@ function Target.start(app)
         for _, list in ipairs({ info.cabinets, info.computers }) do
             for _, c in ipairs(list) do
                 local x, y, z = tonumber(c.x) or 0, tonumber(c.y) or 0, tonumber(c.z) or 0
-                parts[#parts + 1] = ("%.1f,%.1f,%.1f"):format(x, y, z)
+                parts[#parts + 1] = ("%.1f,%.1f,%.1f,%.0f,%s"):format(x, y, z, tonumber(c.h) or 0, c.prop or "")
             end
             parts[#parts + 1] = "|"
         end
@@ -366,6 +401,7 @@ function Target.start(app)
             ox:removeGlobalVehicle({ "sx-fleet:check", "sx-fleet:workshop", "sx-fleet:tow" })
             for _, id in ipairs(zones) do ox:removeZone(id) end
         end)
+        clearProps()
     end)
 end
 

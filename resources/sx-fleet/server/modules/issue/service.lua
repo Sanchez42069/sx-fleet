@@ -361,7 +361,28 @@ function Issue.new(app, g)
         end
         local mine = svc.byHolder[charOf(src) or ""]
         return { station = { id = stationId, label = st and st.label or stationId }, hooks = hooks, keys = keys,
-            holding = mine and unitOf(mine.vehicle_uid) or nil }
+            holding = mine and unitOf(mine.vehicle_uid) or nil, log = svc.keyLog(stationId) }
+    end
+
+    ---Nøgleloggen på skabets låge: dagens udleveringer af køretøjer, hvis nøgle hører til skabet (højst 15, de
+    ---nyeste). Ingen nye data: udleveringerne findes allerede i sx_fleet_issues.
+    function svc.keyLog(stationId)
+        local os_ = n.os or os
+        local t = os_.date("*t")
+        t.hour, t.min, t.sec = 0, 0, 0
+        local q = repo.issuesSince(os_.time(t) * 1000)
+        if not q.ok then return {} end
+        local out = {}
+        for _, i in ipairs(q.data or {}) do
+            local rt = engine.vehicles[i.vehicle_uid]
+            local r = rt and rt.row
+            if r and (r.cab_station or r.station) == stationId then
+                out[#out + 1] = { unit = r.unit, name = i.holder_name, out = tonumber(i.issued_at),
+                    back = i.state ~= "active" and tonumber(i.ended_at) or nil }
+            end
+        end
+        while #out > 15 do table.remove(out, 1) end
+        return out
     end
 
     ---Tag nøglen på krogen = udlevering.

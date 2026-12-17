@@ -128,6 +128,11 @@ function TestFleetDb.testOneActiveIssuePerVehicleAndPerOfficerDurably()
     lu.assertEquals(active[1].char_id, "char1:b")
     lu.assertEquals(active[1].chain_id, I1)
     lu.assertEquals(repo.get(U1).data.issue_state, "issued")
+    -- Nøgleloggen: alle udleveringer siden et tidspunkt, også de afsluttede.
+    local since = repo.issuesSince(100)
+    lu.assertTrue(since.ok)
+    lu.assertEquals(#since.data, 2)
+    lu.assertEquals(#repo.issuesSince(101).data, 0)
 end
 
 function TestFleetDb.testGrantsAreRevokedBySourceNotDeleted()
