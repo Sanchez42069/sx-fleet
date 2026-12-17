@@ -368,9 +368,8 @@ function Issue.new(app, g)
     ---nyeste). Ingen nye data: udleveringerne findes allerede i sx_fleet_issues.
     function svc.keyLog(stationId)
         local os_ = n.os or os
-        local t = os_.date("*t")
-        t.hour, t.min, t.sec = 0, 0, 0
-        local q = repo.issuesSince(os_.time(t) * 1000)
+        local d = os_.date("*t") --[[@as osdate]]
+        local q = repo.issuesSince(os_.time({ year = d.year, month = d.month, day = d.day, hour = 0 }) * 1000)
         if not q.ok then return {} end
         local out = {}
         for _, i in ipairs(q.data or {}) do
