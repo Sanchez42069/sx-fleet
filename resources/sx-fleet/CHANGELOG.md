@@ -1,5 +1,12 @@
 # Ændringslog – sx-fleet
 
+## Unreleased
+
+- Vognnumre har bindestreg før løbenummeret som standard: `Numbering.Format = "{series} {district}-{n}"` (fx Bravo
+  11-01, ejeren 18. december 2026). Eksisterende vognnumre ændres ikke. Nøglebrikken viser stadig B1101.
+- Statebaggen `sxFleet` (vognnummeret på bilen) er dokumenteret til brug for andre produkter. sx-bifrost bruger den
+  som patruljens kaldenavn.
+
 ## 0.12.0 (pre-alpha) – F11 Portal: organisation og stationer
 
 - Organisation og adgang (ADR-0015): Rigspolitichef, Politidirektør, Flådeansvarlig og Administrator. Rollen afgør

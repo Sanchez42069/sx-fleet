@@ -2118,15 +2118,15 @@ function TestFleetPurchase.testBuyPaysRegistersAndPutsTheKeyInTheCabinet()
         if x.id == "vestby" then st = x end
     end
     lu.assertEquals(st.district.number, "11")
-    lu.assertEquals(st.next.bravo, "Bravo 11 01")
-    lu.assertEquals(st.next.faerdsel, "Bravo 11 01", "samme bogstavkode, samme tæller")
+    lu.assertEquals(st.next.bravo, "Bravo 11-01")
+    lu.assertEquals(st.next.faerdsel, "Bravo 11-01", "samme bogstavkode, samme tæller")
     lu.assertEquals(st.account.id, KBH)
     local faerdsel = v.departments[2].categories[1]
     lu.assertEquals(faerdsel.models[1].label, "Bravado Buffalo (politi)", "navn, ikke spawnnavn")
     -- Køb: uniformeret færdselsvogn med ANPG som tilvalg.
     local r = buy(s, 6, { "faerdsel", "faerdsel", "police2", "vestby", { "anpg" } })
     lu.assertTrue(r.ok, tostring(reason(r)))
-    local veh = byUnit(s, "Bravo 11 01")
+    local veh = byUnit(s, "Bravo 11-01")
     lu.assertNotNil(veh, "registreret straks (DeliveryMinutes = 0)")
     lu.assertEquals({ veh.station, veh.space, veh.cab_station, veh.cab_hook, veh.funding_account },
         { "vestby", "p01", "vestby", 1, KBH })
@@ -2136,13 +2136,13 @@ function TestFleetPurchase.testBuyPaysRegistersAndPutsTheKeyInTheCabinet()
     local acc = s.db.fleet.accounts[KBH]
     lu.assertEquals({ acc.balance, acc.reserved }, { 2000000 - 470000, 0 })
     local last = s.db.fleet.transactions[#s.db.fleet.transactions]
-    lu.assertEquals({ last.tx_type, last.amount, last.text }, { "purchase", -470000, "Bravo 11 01" })
+    lu.assertEquals({ last.tx_type, last.amount, last.text }, { "purchase", -470000, "Bravo 11-01" })
     lu.assertStrContains(historyTypes(s), "vehicle.created")
     -- Beredskabets Bravo deler serie med færdsel i samme kreds. Paleto er en anden kreds.
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
     fund(s, NSJ, 1000000)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "paleto" }).ok)
-    lu.assertEquals(units(s), { "Bravo 09 01", "Bravo 11 01", "Bravo 11 02" })
+    lu.assertEquals(units(s), { "Bravo 09-01", "Bravo 11-01", "Bravo 11-02" })
     -- Nøglerne hænger i skabet.
     at(s, 3, { x = 441.8, y = -1013.4, z = 28.6 })
     local cab = rpc(s, 3, "cabinet:open").data.cabinet
@@ -2160,7 +2160,7 @@ function TestFleetPurchase.testEquipmentRulesAreCheckedOnTheServer()
         "category_not_in_department")
     lu.assertEquals(reason(buy(s, 6, { "beredskab", "bravo", "riot", "vestby" })), "model_not_allowed")
     lu.assertTrue(buy(s, 6, { "faerdsel", "mikekilo", "police4", "vestby", { "pacetrack" } }).ok)
-    local veh = byUnit(s, "Mike Kilo 11 01")
+    local veh = byUnit(s, "Mike Kilo 11-01")
     lu.assertEquals(installedOf(s, veh.vehicle_uid), { "bifrost", "pacetrack", "sine" })
     lu.assertEquals(#s.db.fleet.transactions, 2, "kun indbetaling og ét køb")
 end
@@ -2171,27 +2171,27 @@ function TestFleetPurchase.testWaitsForSpaceAndHelicoptersUsePads()
     fund(s, KBH, 50000000)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "paleto" }).ok)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "paleto" }).ok, "ordren venter")
-    lu.assertEquals(units(s), { "Bravo 09 01" })
+    lu.assertEquals(units(s), { "Bravo 09-01" })
     local v = rpc(s, 6, "purchase:view").data.purchase
     lu.assertEquals({ v.orders[1].state, v.orders[1].reason }, { "waiting", "no_space" })
     lu.assertEquals(s.db.fleet.accounts[NSJ].reserved, 395000, "pengene er reserveret, ikke betalt")
     -- Helikopteren lander på helipladsen, bilerne aldrig.
     lu.assertTrue(buy(s, 6, { "luftstoette", "foxtrot", "polmav", "vestby" }).ok)
-    lu.assertEquals(byUnit(s, "Foxtrot 11 01").space, "h01")
+    lu.assertEquals(byUnit(s, "Foxtrot 11-01").space, "h01")
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
-    lu.assertNil(byUnit(s, "Bravo 11 03"), "ingen bil på helipladsen")
+    lu.assertNil(byUnit(s, "Bravo 11-03"), "ingen bil på helipladsen")
     lu.assertTrue(buy(s, 6, { "luftstoette", "foxtrot", "polmav", "paleto" }).ok)
-    lu.assertNil(byUnit(s, "Foxtrot 09 01"), "Paleto har ingen helikopterplads")
+    lu.assertNil(byUnit(s, "Foxtrot 09-01"), "Paleto har ingen helikopterplads")
     -- Flyttes Paletos bil væk, leveres den ventende ordre.
-    local first = byUnit(s, "Bravo 09 01")
+    local first = byUnit(s, "Bravo 09-01")
     local m = rpc(s, 6, "vehicle:move", { uid = first.vehicle_uid, station = "vestby" })
     lu.assertEquals(reason(m), "no_space", "Vestby er fuld")
     local sold = rpc(s, 6, "vehicle:sell", { uid = first.vehicle_uid, price = 100000 })
     lu.assertTrue(sold.ok, tostring(reason(sold)))
     Mock.run(s, 6000)
-    lu.assertEquals(byUnit(s, "Bravo 09 02").space, "p01")
+    lu.assertEquals(byUnit(s, "Bravo 09-02").space, "p01")
     lu.assertEquals(s.db.fleet.accounts[NSJ].reserved, 18500000, "kun helikopteren venter")
 end
 
@@ -2208,7 +2208,7 @@ function TestFleetPurchase.testCancelReleasesTheReservationAndUsesNoNumber()
     local c = rpc(s, 6, "purchase:cancel", { order = v.orders[1].id })
     lu.assertTrue(c.ok, tostring(reason(c)))
     lu.assertEquals({ s.db.fleet.accounts[KBH].reserved, s.db.fleet.accounts[KBH].balance }, { 0, 1000000 })
-    lu.assertEquals(c.data.purchase.stations[2].next.bravo, "Bravo 11 01", "nummeret tildeles først ved levering")
+    lu.assertEquals(c.data.purchase.stations[2].next.bravo, "Bravo 11-01", "nummeret tildeles først ved levering")
 end
 
 function TestFleetPurchase.testDeliveryAfterThePreparationTime()
@@ -2218,7 +2218,7 @@ function TestFleetPurchase.testDeliveryAfterThePreparationTime()
     Mock.run(s, 30000)
     lu.assertEquals(units(s), {})
     Mock.run(s, 35000)
-    lu.assertEquals(units(s), { "Bravo 11 01" })
+    lu.assertEquals(units(s), { "Bravo 11-01" })
     lu.assertEquals(s.db.fleet.accounts[KBH].balance, 605000)
 end
 
@@ -2236,32 +2236,32 @@ function TestFleetPurchase.testSaleKeepsHistoryAndBooksIncomeToTheFundingAccount
     local s = purWorld()
     fund(s, KBH, 1000000)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
-    local veh = byUnit(s, "Bravo 11 01")
+    local veh = byUnit(s, "Bravo 11-01")
     lu.assertEquals(rpc(s, 1, "vehicle:sell", { uid = veh.vehicle_uid, price = 1 }).err.code, "forbidden")
     lu.assertEquals(rpc(s, 3, "vehicle:sell", { uid = veh.vehicle_uid, price = 1 }).ok, true, "administrator")
-    local r = byUnit(s, "Bravo 11 01")
+    local r = byUnit(s, "Bravo 11-01")
     lu.assertNotNil(r.archived_at)
     lu.assertNil(r.cab_hook, "nøglen er fjernet")
     local last = s.db.fleet.transactions[#s.db.fleet.transactions]
     lu.assertEquals({ last.tx_type, last.amount, last.account_id }, { "sale", 1, KBH })
     lu.assertStrContains(historyTypes(s), "vehicle.sold")
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
-    lu.assertNotNil(byUnit(s, "Bravo 11 02"), "vognnummeret genbruges ikke")
+    lu.assertNotNil(byUnit(s, "Bravo 11-02"), "vognnummeret genbruges ikke")
     local list = rpc(s, 3, "portal:vehicles").data.vehicles
     lu.assertEquals(#list, 1)
     lu.assertEquals({ list[1].unit, list[1].radio, list[1].price, list[1].district },
-        { "Bravo 11 02", "5100002", 395000, "Københavns Politi" })
+        { "Bravo 11-02", "5100002", 395000, "Københavns Politi" })
 end
 
 function TestFleetPurchase.testMoveBetweenStationsKeepsTheUnitNumber()
     local s = purWorld()
     fund(s, KBH, 1000000)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
-    local veh = byUnit(s, "Bravo 11 01")
+    local veh = byUnit(s, "Bravo 11-01")
     lu.assertEquals(rpc(s, 1, "vehicle:move", { uid = veh.vehicle_uid, station = "paleto" }).err.code, "forbidden")
     local m = rpc(s, 3, "vehicle:move", { uid = veh.vehicle_uid, station = "paleto" })
     lu.assertTrue(m.ok, tostring(reason(m)))
-    local r = byUnit(s, "Bravo 11 01")
+    local r = byUnit(s, "Bravo 11-01")
     lu.assertEquals({ r.station, r.space, r.cab_station, r.cab_hook }, { "paleto", "p01", "paleto", 1 })
     lu.assertStrContains(historyTypes(s), "vehicle.moved")
 end
@@ -2278,7 +2278,7 @@ function TestFleetPurchase.testExistingVehiclesKeepTheirNumbersAndGetARadioId()
     lu.assertEquals(byUnit(s, "Bravo 01").radio_id, "5100001", "vognnummeret er uændret")
     fund(s, KBH, 1000000)
     lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
-    lu.assertEquals(byUnit(s, "Bravo 11 01").radio_id, "5100002")
+    lu.assertEquals(byUnit(s, "Bravo 11-01").radio_id, "5100002")
 end
 
 function TestFleetPurchase.testExtrasFollowInstalledEquipmentAndTheTypeIsMeasured()
@@ -2345,7 +2345,7 @@ function TestFleetPurchase.testATypeMismatchNeverRemovesAnIssuedVehicle()
     at(s, 6, { x = 455.0, y = -1005.0, z = 28.6 })
     Mock.run(s, 1500)
     local ent = fleetVehicles(s)[1]
-    local veh = byUnit(s, "Bravo 11 01")
+    local veh = byUnit(s, "Bravo 11-01")
     veh.issue_state = "issued"
     engine(s).vehicles[veh.vehicle_uid].row.issue_state = "issued"
     Mock.netEvent(s, RES .. ":sv:garage:types", 6, { types = { police = "bike" } })
@@ -2376,7 +2376,7 @@ function TestFleetPurchase.testABatchReservesEachVehicleAndDeliversThemOneByOne(
     lu.assertTrue(r.ok, tostring(reason(r)))
     lu.assertEquals(r.data.count, 4)
     lu.assertStrContains(out(s), "bestilling 1 – 4 køretøjer")
-    lu.assertEquals(units(s), { "Bravo 09 01", "Bravo 11 01", "Bravo 11 02" }, "Vestby har to pladser til biler")
+    lu.assertEquals(units(s), { "Bravo 09-01", "Bravo 11-01", "Bravo 11-02" }, "Vestby har to pladser til biler")
     lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 395000, "kun den ventende bils reservation står tilbage")
     lu.assertEquals(s.db.fleet.accounts[NSJ].reserved, 0)
     local v = rpc(s, 6, "purchase:view").data.purchase
@@ -2392,7 +2392,7 @@ function TestFleetPurchase.testABatchReservesEachVehicleAndDeliversThemOneByOne(
     lu.assertEquals({ c.data.cancelled, c.data.skipped }, { 1, 0 })
     lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 0)
     lu.assertEquals(s.db.fleet.accounts[KBH].balance, 5000000 - 2 * 395000)
-    lu.assertEquals(units(s), { "Bravo 09 01", "Bravo 11 01", "Bravo 11 02" })
+    lu.assertEquals(units(s), { "Bravo 09-01", "Bravo 11-01", "Bravo 11-02" })
 end
 
 function TestFleetPurchase.testTheWholeBatchIsCheckedFirst()
@@ -2419,7 +2419,7 @@ function TestFleetPurchase.testOrdersSurviveARestart()
     boot(s)
     lu.assertEquals(#rpc(s, 6, "purchase:view").data.purchase.orders, 2)
     Mock.run(s, 70000)
-    lu.assertEquals(units(s), { "Bravo 11 01", "Bravo 11 02" })
+    lu.assertEquals(units(s), { "Bravo 11-01", "Bravo 11-02" })
     lu.assertEquals(s.db.fleet.accounts[KBH].reserved, 0)
     lu.assertEquals(s.db.fleet.accounts[KBH].balance, 5000000 - 2 * 395000, "hvert køretøj er betalt én gang")
 end
@@ -2436,7 +2436,7 @@ function TestFleetPurchase.testAnpgNeedsBifrost()
         "equipment_requires")
     local r = order(s, { line("faerdsel", "faerdsel", "police2", "vestby", 1, { "anpg", "bifrost" }) })
     lu.assertTrue(r.ok, tostring(reason(r)))
-    lu.assertEquals(installedOf(s, byUnit(s, "Bravo 11 01").vehicle_uid), { "anpg", "bifrost", "emergency", "sine" })
+    lu.assertEquals(installedOf(s, byUnit(s, "Bravo 11-01").vehicle_uid), { "anpg", "bifrost", "emergency", "sine" })
 end
 
 -- Organisation og stationer (F11) ----------------------------------------------------------------------------
@@ -2526,12 +2526,12 @@ function TestFleetOrg.testStationShowsSpacesKeysAndCapacity()
     lu.assertEquals(#d.spaces, 3)
     local p01
     for _, sp in ipairs(d.spaces) do if sp.id == "p01" then p01 = sp end end
-    lu.assertEquals({ p01.state, p01.unit, p01.h, p01.kind }, { "occupied", "Bravo 11 01", 90.0, "automobile" })
+    lu.assertEquals({ p01.state, p01.unit, p01.h, p01.kind }, { "occupied", "Bravo 11-01", 90.0, "automobile" })
     local h01
     for _, sp in ipairs(d.spaces) do if sp.id == "h01" then h01 = sp end end
     lu.assertEquals({ h01.state, h01.kind }, { "free", "heli" })
     lu.assertEquals(#d.keys, 1)
-    lu.assertEquals({ d.keys[1].unit, d.keys[1].out }, { "Bravo 11 01", false })
+    lu.assertEquals({ d.keys[1].unit, d.keys[1].out }, { "Bravo 11-01", false })
     local cars, heli
     for _, t in ipairs(d.cap.types) do
         if t.kind == "automobile" then cars = t elseif t.kind == "heli" then heli = t end
@@ -2543,7 +2543,7 @@ function TestFleetOrg.testStationShowsSpacesKeysAndCapacity()
     local h = rpc(s, 6, "portal:history").data.history
     lu.assertTrue(#h >= 1)
     local seen = false
-    for _, e in ipairs(h) do if e.unit == "Bravo 11 01" then seen = true end end
+    for _, e in ipairs(h) do if e.unit == "Bravo 11-01" then seen = true end end
     lu.assertTrue(seen)
 end
 

@@ -19,12 +19,11 @@ function keySound(kind) {
   }
 }
 
-// Kort mærke på nøglebrikken: forbogstaverne og alle tal ("Mike Kilo 01" → "MK01", "Bravo 11 01" → "B1101").
-function code(unit) {
-  const parts = String(unit).trim().split(/\s+/);
-  const letters = parts.filter((p) => !/^\d+$/.test(p)).map((p) => p[0] || "");
-  const digits = parts.filter((p) => /^\d+$/.test(p));
-  return letters.join("").toUpperCase() + digits.join("");
+// Kort mærke på nøglebrikken: forbogstaverne og alle tal ("Mike Kilo 01" → "MK01", "Bravo 11-01" → "B1101").
+export function keyCode(unit) {
+  const words = String(unit).trim().split(/\s+/);
+  const letters = words.filter((w) => /^\p{L}/u.test(w)).map((w) => w[0]);
+  return letters.join("").toUpperCase() + (String(unit).match(/\d+/g) || []).join("");
 }
 
 export function keySvg(esc, label) {
@@ -79,7 +78,7 @@ export function createCabinet({ bus, t, esc, $ }) {
       html +=
         `<button type="button" class="hook ${cls}${drop === h ? " drop" : ""}" data-h="${h}" aria-label="${k ? esc(k.unit) : esc(t("nui.cab.empty"))}">` +
         `<span class="plate">${k ? esc(k.unit) : "&nbsp;"}</span><span class="peg"></span>` +
-        `<span class="slot">${k ? `<span class="key">${keySvg(esc, code(k.unit))}</span>` : ""}</span></button>`;
+        `<span class="slot">${k ? `<span class="key">${keySvg(esc, keyCode(k.unit))}</span>` : ""}</span></button>`;
     }
     $("cBoard").innerHTML = html;
     $("cTip").hidden = true;

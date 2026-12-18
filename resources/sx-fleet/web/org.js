@@ -1,6 +1,7 @@
 // Organisation og stationer i portalen (F11): organisationsvælgeren, Overblik, Stationer (garage, nøgleskab og
 // køretøjer), Udleveringer, Historik og Indstillinger → Adgang. Serveren har allerede filtreret alt efter
 // brugerens område. Vælgeren indsnævrer kun visningen. Al tekst escapes.
+import { keyCode } from "./cabinet.js";
 
 const CAR =
   '<rect x="3" y="2" width="38" height="76" rx="12" class="cb"/><rect x="8" y="14" width="28" height="14" rx="4" class="cw"/><rect x="8" y="54" width="28" height="12" rx="4" class="cw"/><rect x="7" y="36" width="30" height="6" rx="2" class="cl"/>';
@@ -362,11 +363,7 @@ export function createOrg({ bus, t, esc, $, ic, rerender, openVehicle, vehicles,
   }
 
   const cls = (x) => (x.state === "blocked" ? "blk" : x.state === "occupied" ? "occ" : "free");
-  const code = (u) =>
-    String(u || "")
-      .split(" ")
-      .map((p) => (/\d/.test(p) ? p : p[0] || ""))
-      .join("");
+  const code = (u) => keyCode(u || "");
 
   // Pladserne som kort (S14): én række pr. køretøjstype.
   function strip(sp) {
