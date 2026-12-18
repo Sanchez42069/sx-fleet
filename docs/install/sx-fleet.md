@@ -209,8 +209,10 @@ Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og 
   `ExtrasOff = false` rører Fleet kun de extras, der står i `extras` og `standardExtras`.
 - **Køretøjstype:** Fleet måler modellernes type hos en spiller. Et køretøj, der er skabt med forkert type, skabes
   igen på sin plads. Udleverede, flyttede og besatte køretøjer røres ikke (de rettes ved næste indlæsning).
-- **Vognnumre:** `Numbering.Format` (standard `{series} {district} {n}`). Med `PerDistrict = true` skal formatet
-  indeholde `{district}`. Et ugyldigt format blokerer kun nye køb.
+- **Vognnumre:** `Numbering.Format` (standard `{series} {district}-{n}`, fx Bravo 11-01). Med `PerDistrict = true`
+  skal formatet indeholde `{district}`. Et ugyldigt format blokerer kun nye køb. Eksisterende vognnumre ændres ikke.
+- **Vognnummeret på bilen:** en flådebil har sit vognnummer i den replikerede statebag `sxFleet` (tekst, fx
+  `"Bravo 11-01"`). Andre produkter må læse den. sx-bifrost bruger den som patruljens kaldenavn (`Callsign.fleet`).
 - **Samlet bestilling:** en bestilling kan indeholde mange køretøjer, højst `Purchase.MaxPerOrder` (standard 5).
 - **Udstyrskrav:** `Equipment.<id>.requires`, fx `anpg = { label = "ANPG", price = 45000, requires = { "bifrost" } }`.
   Skriver du din egen `Equipment`, skal du selv tage `requires` med.

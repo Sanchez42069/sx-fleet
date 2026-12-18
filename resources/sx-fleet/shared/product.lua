@@ -122,7 +122,7 @@ fields.Districts = { type = "map", of = district, default = {
 -- bogstavkode og kreds (formatet skal da indeholde {district}). Kan formatet ikke bruges sikkert, blokeres nye
 -- køb med en fejl i portalen og konsollen, men resten af Fleet kører videre. Eksisterende vognnumre ændres aldrig.
 fields.Numbering = { type = "table", default = {}, fields = {
-    Format = { type = "string", min = 1, max = 32, default = "{series} {district} {n}" },
+    Format = { type = "string", min = 1, max = 32, default = "{series} {district}-{n}" },
     PerDistrict = { type = "boolean", default = true },
 } }
 

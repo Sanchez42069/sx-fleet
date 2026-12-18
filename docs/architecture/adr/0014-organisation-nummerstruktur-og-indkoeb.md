@@ -14,7 +14,7 @@
    eksisterende konti ikke flyttes.
 3. **Afdelinger er filtre:** en afdeling viser kun sine tilladte kategorier og modeller. En kategori kan bruges af
    flere afdelinger, og flere kategorier kan dele bogstavkode.
-4. **Vognnummer:** konfigurerbart format, standard `{series} {kreds} {n}` med 2 cifre (Bravo 11 01, Mike Kilo
+4. **Vognnummer:** konfigurerbart format, standard `{series} {kreds} {n}` (tillæg 18. december 2026: standarden er nu `{series} {district}-{n}`, fx Bravo 11-01, efter ejerens ønske; eksisterende vognnumre ændres ikke) med 2 cifre (Bravo 11 01, Mike Kilo
    09 26). Den eksisterende tæller genbruges uændret: én tæller pr. bogstavkode (`unit:<serie>`), fælles for alle
    kategorier med samme kode. Derfor kan to kategorier med samme kode aldrig få samme vognnummer, og databasens
    unikke nøgle på vognnummeret er den sidste beskyttelse. Nummeret tildeles først ved det gennemførte køb.
