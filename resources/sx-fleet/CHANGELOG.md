@@ -6,6 +6,9 @@
   11-01, ejeren 18. december 2026). Eksisterende vognnumre ændres ikke. Nøglebrikken viser stadig B1101.
 - Statebaggen `sxFleet` (vognnummeret på bilen) er dokumenteret til brug for andre produkter. sx-bifrost bruger den
   som patruljens kaldenavn.
+- Det monterede udstyr står på bilen i statebaggen `sxFleetEquip` (fx `{ bifrost = true, anpg = true }`), når bilen
+  indlæses, og når udstyr monteres eller afmonteres. sx-bifrost og sx-anpg afgør derefter, om flådebilen har Bifrost
+  og ANPG (ejeren 18. december 2026). Baggen sættes også, når modulet Udstyr er slået fra (profilens udstyr).
 
 ## 0.12.0 (pre-alpha) – F11 Portal: organisation og stationer
 

@@ -213,6 +213,9 @@ Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og 
   skal formatet indeholde `{district}`. Et ugyldigt format blokerer kun nye køb. Eksisterende vognnumre ændres ikke.
 - **Vognnummeret på bilen:** en flådebil har sit vognnummer i den replikerede statebag `sxFleet` (tekst, fx
   `"Bravo 11-01"`). Andre produkter må læse den. sx-bifrost bruger den som patruljens kaldenavn (`Callsign.fleet`).
+- **Udstyret på bilen:** statebaggen `sxFleetEquip` (fx `{ bifrost = true, anpg = true }`) med det monterede udstyr.
+  sx-bifrost (`Vehicles.fleet`) og sx-anpg (`Anpg.fleet`) bruger den: en flådebil uden udstyret `bifrost` kan ikke
+  åbne Bifrost, og en uden `anpg` har ikke ANPG, uanset modellisterne i de to produkter.
 - **Samlet bestilling:** en bestilling kan indeholde mange køretøjer, højst `Purchase.MaxPerOrder` (standard 5).
 - **Udstyrskrav:** `Equipment.<id>.requires`, fx `anpg = { label = "ANPG", price = 45000, requires = { "bifrost" } }`.
   Skriver du din egen `Equipment`, skal du selv tage `requires` med.
