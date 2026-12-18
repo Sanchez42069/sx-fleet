@@ -113,7 +113,7 @@ export function createCabinet({ bus, t, esc, $ }) {
     let rows = log
       .map(
         (r) =>
-          `<tr class="${r.back ? "" : "open"}"><td>${esc(r.unit)}</td><td>${esc(short(r.name))}</td><td>${esc(hm(r.out))}</td><td>${esc(hm(r.back))}</td></tr>`,
+          `<tr class="${r.back ? "" : "open"}"><td>${esc(r.unit)}</td><td>${esc(short(r.name))}</td><td>${r.out ? esc(hm(r.out)) : "–"}</td><td>${esc(hm(r.back))}</td></tr>`,
       )
       .join("");
     for (let i = log.length; i < ROWS; i++) rows += "<tr><td></td><td></td><td></td><td></td></tr>";

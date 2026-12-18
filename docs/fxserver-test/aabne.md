@@ -52,3 +52,23 @@ spillere: Økonomi er skjult for en betjent, og ledelsen kan flytte penge, men i
 
 - En betjent ser ikke Indkøb. En flådeansvarlig ser Indkøb, men kan ikke købe eller sælge.
 - To ledere køber samtidig til samme station med én ledig plads: kun én levering, den anden ordre venter.
+
+## F11 Nøgleskab og Garage Creator (kontrolleret 18. december 2026, én spiller)
+
+Rettet med det samme (kritisk, `f11-noegleskab-2.md`): anden parkering i samme udlevering (`uq_history_operation`)
+og NaN-position ved gem i Garage Creator (`conflict_db`). Nøgleloggen uden spam og højere parkeringstolerance er
+lavet efter ejerens ønske.
+
+Mindre, ikke rettet endnu:
+
+- Biler kommer ikke frem på nogle pladser: pladsen gemmes med etagens højde, og hvor jorden ligger højere, skabes
+  bilen inde i jorden. Forslag: mål jordhøjden pr. plads, brug etagehøjden som udgangspunkt.
+- Etager i Garage Creator har låst højde. Ejeren vil styre højden frit pr. element.
+- Uforståelig fejl ved for bred plads (`spaces[25].size.w: max (6.0)`). Bør være "P25 er for bred (højst 6 m)", og
+  feltet bør ikke kunne trækkes bredere.
+- En ny politikreds fra Garage Creator kræver en post i `Districts`. Garage Creator bør advare eller oprette den.
+- ANPG extra 12 på `bfVector24_politi` (kunde-config): ikke kontrolleret i spillet, heller ikke for biler, der
+  allerede har ANPG.
+- Ønske: garageområdet som en lang lige bjælke i stedet for en cirkel (højden varierer).
+- Nøgleskab som objekt: `m25_1_prop_m51_*` findes ikke i build 3258. Testes igen på et nyere build.
+- Ikke testet: flere betjente i nøgleloggen, lågen skjult på smal skærm.

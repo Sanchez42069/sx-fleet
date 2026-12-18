@@ -16,6 +16,14 @@
 - Garage Creator: nøgleskabet placeres som target (kun zone) eller som objekt (`m25_1_prop_m51_key_cabinet_01a`
   eller `_01b`), som Fleet stiller på punktet med ox_target-zonen.
 - Skrifttypen Anonymous Pro (SIL OFL 1.1) følger med til nøgleloggen (`web/fonts`).
+- Nøgleloggen skriver ikke en nøgle, der tages og afleveres inden for 5 minutter. En nøgle taget før i dag og
+  afleveret i dag står med "–" under Ud.
+- Rettet: en bil kunne ikke parkeres anden gang i samme udlevering (`uq_history_operation`), så nøglen ikke kunne
+  afleveres. Hver parkering er nu sin egen hændelse.
+- Rettet: en position med NaN (fx en usynlig bil) afviste gem i Garage Creator (`conflict_db`). Positioner skrives
+  kun med endelige tal.
+- Parkering: standarden er mere tolerant (`Tolerance = 0.5`, `MaxAngle = 22`). Eksisterende kunde-config beholder
+  sine værdier.
 
 ## 0.11.0 (pre-alpha) – F7b Samlet bestilling
 

@@ -376,7 +376,9 @@ function FleetDb.attach(fake, SQL)
         issuesSince = function(p)
             local out = {}
             for _, i in pairs(data.issues) do
-                if i.issued_at >= p[1] then out[#out + 1] = copy(i) end
+                if i.issued_at >= p[1] or (i.ended_at or 0) >= p[2] or i.state == "active" then
+                    out[#out + 1] = copy(i)
+                end
             end
             table.sort(out, function(a, b) return a.issued_at < b.issued_at end)
             return out

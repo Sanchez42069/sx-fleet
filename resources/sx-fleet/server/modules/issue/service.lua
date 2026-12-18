@@ -365,19 +365,25 @@ function Issue.new(app, g)
     end
 
     ---Nøgleloggen på skabets låge: dagens udleveringer af køretøjer, hvis nøgle hører til skabet (højst 15, de
-    ---nyeste). Ingen nye data: udleveringerne findes allerede i sx_fleet_issues.
+    ---nyeste). Ingen nye data: udleveringerne findes allerede i sx_fleet_issues. En nøgle, der blev taget før i dag,
+    ---står uden "Ud" (–). En nøgle, der blev taget og afleveret inden for 5 minutter, skrives ikke (ingen spam).
+    local QUICK_MS = 5 * 60 * 1000
     function svc.keyLog(stationId)
         local os_ = n.os or os
         local d = os_.date("*t") --[[@as osdate]]
-        local q = repo.issuesSince(os_.time({ year = d.year, month = d.month, day = d.day, hour = 0 }) * 1000)
+        local midnight = os_.time({ year = d.year, month = d.month, day = d.day, hour = 0 }) * 1000
+        local q = repo.issuesSince(midnight)
         if not q.ok then return {} end
         local out = {}
         for _, i in ipairs(q.data or {}) do
             local rt = engine.vehicles[i.vehicle_uid]
             local r = rt and rt.row
-            if r and (r.cab_station or r.station) == stationId then
-                out[#out + 1] = { unit = r.unit, name = i.holder_name, out = tonumber(i.issued_at),
-                    back = i.state ~= "active" and tonumber(i.ended_at) or nil }
+            local issued = tonumber(i.issued_at) or 0
+            local back = i.state ~= "active" and tonumber(i.ended_at) or nil
+            local quick = back ~= nil and back - issued < QUICK_MS
+            if r and (r.cab_station or r.station) == stationId and not quick then
+                out[#out + 1] = { unit = r.unit, name = i.holder_name, back = back,
+                    out = issued >= midnight and issued or nil }
             end
         end
         while #out > 15 do table.remove(out, 1) end
@@ -524,8 +530,10 @@ function Issue.new(app, g)
             statements[#statements + 1] = repo.saveConditionStatement(r.vehicle_uid, engine.bestCondition(rt), now)
         end
         local issue = svc.active[r.vehicle_uid]
-        statements[#statements + 1] = history(r.vehicle_uid, issue and issue.issue_id or core.newId(),
-            "vehicle.parked", holderActor(rt), { unit = r.unit, station = stationId, space = spaceId,
+        -- Hver parkering er sin egen hændelse: en udlevering kan parkere flere gange (fund ved F11-testen, hvor
+        -- anden parkering ramte uq_history_operation, så nøglen ikke kunne afleveres).
+        statements[#statements + 1] = history(r.vehicle_uid, core.newId(), "vehicle.parked", holderActor(rt),
+            { unit = r.unit, station = stationId, space = spaceId, issue = issue and issue.issue_id,
                 odometer_m = math.floor(odometer), fuel = fuelOf(rt) })
         local t = repo.transaction(statements)
         if not t.ok then return false end

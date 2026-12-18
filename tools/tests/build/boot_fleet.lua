@@ -785,8 +785,22 @@ function TestFleetIssue.testParkingOnAFreeSpaceAndKeyReturnAreSeparate()
     local row = s.db.fleet.register[rt.row.vehicle_uid]
     lu.assertEquals({ row.car_state, row.space }, { "space", "p03" })
     lu.assertStrContains(historyTypes(s), "vehicle.parked")
+    -- Anden parkering i samme udlevering registreres også (fund ved F11-testen: uq_history_operation).
+    s.coords[rt.entity].x = SPACE3.x + 60
+    driveAway(s, "Bravo 01")
+    Mock.run(s, 1500)
+    lu.assertEquals(rt.row.car_state, "away")
+    parkAt(s, "Bravo 01", SPACE3)
+    lu.assertEquals(rt.row.car_state, "space", "anden parkering")
+    local parked = 0
+    for _, h in pairs(s.db.fleet.history or {}) do
+        if h.event_type == "vehicle.parked" then parked = parked + 1 end
+    end
+    lu.assertEquals(parked, 2)
     lu.assertEquals(#activeIssues(s), 1, "betjenten har stadig nøglen")
     lu.assertFalse(hasKey(s, "Bravo 01"))
+    -- Nøglen har været ude i 10 minutter (over grænsen på 5), så afleveringen skrives i loggen.
+    for _, i in pairs(s.db.fleet.issues) do i.issued_at = i.issued_at - 600000 end
     local g = giveBack(s, 1, 7)
     lu.assertTrue(g.ok, reason(g))
     lu.assertEquals(#activeIssues(s), 0)
@@ -799,6 +813,11 @@ function TestFleetIssue.testParkingOnAFreeSpaceAndKeyReturnAreSeparate()
     local log = g.data.cabinet.log
     lu.assertEquals(#log, 1, "samme linje i nøgleloggen")
     lu.assertNotNil(log[1].back, "indleveringen er skrevet på")
+    -- Taget og afleveret igen inden for 5 minutter: ingen ny linje.
+    lu.assertTrue(take(s, 1, "Bravo 01").ok)
+    local again = giveBack(s, 1, 7)
+    lu.assertTrue(again.ok, reason(again))
+    lu.assertEquals(#again.data.cabinet.log, 1, "ingen spam i nøgleloggen")
     for _, gr in pairs(s.db.fleet.grants) do lu.assertNotNil(gr.revoked_at, "nøglen er tilbagekaldt") end
 end
 
@@ -1671,7 +1690,7 @@ function TestFleetCreator.testOnlyAdminsMayOpen()
     for _, st in ipairs(r.data.stations) do ids[#ids + 1] = st.id .. ":" .. st.source end
     lu.assertEquals(ids, { "vestby:config" })
     lu.assertEquals(r.data.occupied.vestby, { p01 = "Bravo 01", p02 = "Bravo 02" })
-    lu.assertEquals(r.data.rules.tolerance, 0.3)
+    lu.assertEquals(r.data.rules.tolerance, 0.5)
 end
 
 function TestFleetCreator.testNewStationWorksImmediatelyAndAfterRestart()

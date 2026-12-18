@@ -128,11 +128,29 @@ function TestFleetDb.testOneActiveIssuePerVehicleAndPerOfficerDurably()
     lu.assertEquals(active[1].char_id, "char1:b")
     lu.assertEquals(active[1].chain_id, I1)
     lu.assertEquals(repo.get(U1).data.issue_state, "issued")
-    -- Nøgleloggen: alle udleveringer siden et tidspunkt, også de afsluttede.
+    -- Nøgleloggen: udleveringer taget eller afsluttet siden et tidspunkt, og alle, der stadig er ude.
     local since = repo.issuesSince(100)
     lu.assertTrue(since.ok)
     lu.assertEquals(#since.data, 2)
-    lu.assertEquals(#repo.issuesSince(101).data, 0)
+    lu.assertEquals(#repo.issuesSince(200).data, 2, "afsluttet ved 200")
+    local later = repo.issuesSince(201).data
+    lu.assertEquals(#later, 1, "kun den aktive")
+    lu.assertEquals(later[1].issue_id, I3)
+end
+
+function TestFleetDb.testNonFinitePositionIsNeverWritten()
+    local repo = make()
+    repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001", "p01"), 10) })
+    local nan = 0 / 0
+    -- NaN fra en usynlig bil må ikke afvise hele gemningen (fund ved F11-testen: conflict_db i Garage Creator).
+    lu.assertTrue(repo.transaction({ repo.setPlaceStatement(U1, "space", "vestby", "p01",
+        { x = nan, y = 1, z = 2, h = 0 }, 20) }).ok)
+    lu.assertNil(repo.get(U1).data.last_position)
+    lu.assertTrue(repo.transaction({ repo.saveTripStatement(U1, 10, { x = 1, y = 2, z = 3, h = nan }, 30) }).ok)
+    local saved = repo.get(U1).data.last_position
+    lu.assertNotNil(saved, "positionen gemmes, retningen sættes til 0")
+    lu.assertNotStrContains(string.lower(tostring(saved)), "nan")
+    lu.assertFalse(repo.finitePosition({ x = math.huge, y = 0, z = 0 }))
 end
 
 function TestFleetDb.testGrantsAreRevokedBySourceNotDeleted()

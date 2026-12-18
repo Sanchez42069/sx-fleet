@@ -144,9 +144,11 @@ function Creator.start(app)
                     if old and moved(old, newSt.spaceById[r.space]) then
                         local p = { x = old.coords.x, y = old.coords.y, z = old.coords.z, h = old.coords.h or 0.0 }
                         if rt.entity then
+                            -- En usynlig eller ikke-indlæst bil kan give NaN: så bruges pladsens gamle position.
                             local c = n.GetEntityCoords(rt.entity)
-                            p = { x = tonumber(c.x) or p.x, y = tonumber(c.y) or p.y, z = tonumber(c.z) or p.z,
+                            local e = { x = tonumber(c and c.x), y = tonumber(c and c.y), z = tonumber(c and c.z),
                                 h = n.GetEntityHeading and tonumber(n.GetEntityHeading(rt.entity)) or p.h }
+                            if repo.finitePosition(e) then p = e end
                         end
                         keep[#keep + 1] = { rt = rt, p = p }
                         statements[#statements + 1] = repo.setPlaceStatement(r.vehicle_uid, "space", id, r.space,

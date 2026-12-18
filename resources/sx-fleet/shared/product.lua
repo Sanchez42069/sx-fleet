@@ -167,8 +167,8 @@ fields.Target = { type = "table", default = {}, fields = {
 -- Automatisk aflevering (F5b, ADR-0011): parkeringsfelter som roterede rektangler. Se config/config.lua.
 fields.Parking = { type = "table", default = {}, fields = {
     Seconds = { type = "integer", min = 2, max = 60, default = 5 },
-    Tolerance = { type = "number", min = 0.0, max = 1.0, default = 0.3 },
-    MaxAngle = { type = "number", min = 1.0, max = 45.0, default = 15.0 },
+    Tolerance = { type = "number", min = 0.0, max = 1.0, default = 0.5 },
+    MaxAngle = { type = "number", min = 1.0, max = 45.0, default = 22.0 },
     SpaceWidth = { type = "number", min = 0.8, max = 6.0, default = 2.8 },
     SpaceLength = { type = "number", min = 1.5, max = 15.0, default = 5.6 },
     HeightTolerance = { type = "number", min = 0.3, max = 5.0, default = 1.5 },

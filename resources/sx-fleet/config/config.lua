@@ -46,8 +46,8 @@ return {
     -- midtpunktet er så langt uden for feltet (meter).
     Parking = {
         Seconds = 5,
-        Tolerance = 0.3,
-        MaxAngle = 15,
+        Tolerance = 0.5,
+        MaxAngle = 22,
         SpaceWidth = 2.8,
         SpaceLength = 5.6,
         HeightTolerance = 1.5,
