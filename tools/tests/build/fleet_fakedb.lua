@@ -283,6 +283,26 @@ function FleetDb.attach(fake, SQL)
                 updated_by = p[4], updated_name = p[5], updated_at = p[6] }
             return 1
         end,
+        allUnits = function()
+            local out = {}
+            for uid, r in pairs(data.register) do out[#out + 1] = { vehicle_uid = uid, unit = r.unit } end
+            return out
+        end,
+        renumber = function(p)
+            local r = data.register[p[3]]
+            if not r or r.unit ~= p[4] then return 0 end
+            for uid, o in pairs(data.register) do
+                if uid ~= p[3] and o.unit == p[1] then error("Duplicate entry for key 'uq_register_unit'", 0) end
+            end
+            r.unit, r.version, r.updated_at = p[1], (r.version or 0) + 1, p[2]
+            return 1
+        end,
+        seriesRaise = function(p)
+            local s = data.series[p[1]]
+            if not s then data.series[p[1]] = { next_value = p[2], updated_at = p[3] }
+            elseif p[2] > s.next_value then s.next_value, s.updated_at = p[2], p[3] end
+            return 1
+        end,
         seriesEnsure = function(p)
             if not data.series[p[1]] then data.series[p[1]] = { next_value = 1, updated_at = p[2] } end
             return 1

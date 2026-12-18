@@ -16,6 +16,13 @@ Repo.SQL = {
         .. "ON DUPLICATE KEY UPDATE series_key = series_key",
     seriesGet = "SELECT next_value FROM sx_fleet_series WHERE series_key = ?",
     seriesBump = "UPDATE sx_fleet_series SET next_value = ?, updated_at = ? WHERE series_key = ? AND next_value = ?",
+    -- Ønske 49: gamle vognnumre i det nuværende format (sx-fleet:vehicle renumber).
+    allUnits = "SELECT vehicle_uid, unit FROM sx_fleet_register",
+    renumber = "UPDATE sx_fleet_register SET unit = ?, version = version + 1, updated_at = ? "
+        .. "WHERE vehicle_uid = ? AND unit = ?",
+    seriesRaise = "INSERT INTO sx_fleet_series (series_key, next_value, updated_at) VALUES (?, ?, ?) "
+        .. "ON DUPLICATE KEY UPDATE next_value = GREATEST(next_value, VALUES(next_value)), "
+        .. "updated_at = VALUES(updated_at)",
     plateInUse = "SELECT COUNT(*) FROM sx_fleet_register WHERE plate = ? AND archived_at IS NULL",
     plateEver = "SELECT COUNT(*) FROM sx_fleet_register WHERE plate = ?",
     spaceInUse = "SELECT COUNT(*) FROM sx_fleet_register WHERE home_key = ?",
@@ -179,6 +186,9 @@ function Repo.new(opts)
         if not g.ok then return g end
         return Result.ok(tonumber(g.data) or 1)
     end
+
+    function r.renumberStatement(uid, from, to, now) return { SQL.renumber, { to, now, uid, from } } end
+    function r.seriesRaiseStatement(key, value, now) return { SQL.seriesRaise, { key, value, now } } end
 
     function r.seriesBumpStatement(key, value, now)
         return { SQL.seriesBump, { value + 1, now, key, value } }
@@ -346,6 +356,7 @@ function Repo.new(opts)
     end
     function r.equipmentAll() return rows(SQL.equipmentAll) end
     function r.equipmentOf(uid) return rows(SQL.equipmentOf, { uid }) end
+    function r.allUnits() return rows(SQL.allUnits) end
     function r.kitAll() return rows(SQL.kitAll) end
     function r.kitOf(uid) return rows(SQL.kitOf, { uid }) end
 

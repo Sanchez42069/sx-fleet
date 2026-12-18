@@ -2231,6 +2231,37 @@ function TestFleetPurchase.testDeliveryAfterThePreparationTime()
     lu.assertEquals(s.db.fleet.accounts[KBH].balance, 605000)
 end
 
+-- Ønske 49 (rapporten for PR #76–#78): gamle vognnumre får det nuværende format (bindestreg og den rigtige kreds)
+-- med konsolkommandoen sx-fleet:vehicle renumber. Uden "apply" vises kun, hvad der ville ske.
+function TestFleetPurchase.testRenumberGivesOldNumbersTheCurrentFormat()
+    local s = purWorld()
+    fund(s, KBH, 2000000)
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
+    lu.assertTrue(buy(s, 6, { "beredskab", "bravo", "police", "vestby" }).ok)
+    Mock.run(s, 70000)
+    -- To gamle numre: før PR #13 (mellemrum) og med en forkert kreds (12 i stedet for 11).
+    local a, b = byUnit(s, "Bravo 11-01"), byUnit(s, "Bravo 11-02")
+    a.unit, b.unit = "Bravo 11 01", "Bravo 12-02"
+    for _, rt in pairs(engine(s).vehicles) do rt.row.unit = s.db.fleet.register[rt.row.vehicle_uid].unit end
+    console(s, "sx-fleet:vehicle renumber")
+    lu.assertStrContains(out(s), "Bravo 11 01 → Bravo 11-01")
+    lu.assertStrContains(out(s), "Bravo 12-02 → Bravo 11-02")
+    lu.assertEquals(a.unit, "Bravo 11 01", "kun visning uden apply")
+    console(s, "sx-fleet:vehicle renumber apply")
+    lu.assertNotNil(byUnit(s, "Bravo 11-01"))
+    lu.assertNotNil(byUnit(s, "Bravo 11-02"))
+    lu.assertNil(byUnit(s, "Bravo 11 01"))
+    lu.assertNil(byUnit(s, "Bravo 12-02"))
+    local rt = rtOf(s, "Bravo 11-01")
+    lu.assertNotNil(rt, "garagemotoren har det nye nummer")
+    if rt.entity then lu.assertEquals(s.bags[rt.entity].sxFleet, "Bravo 11-01", "navnet på bilen") end
+    lu.assertStrContains(historyTypes(s), "vehicle.renumbered")
+    -- Næste køb får et nummer, der ikke er brugt (tælleren står mindst efter det højeste).
+    lu.assertTrue(s.db.fleet.series["unit:Bravo:11"].next_value >= 3)
+    console(s, "sx-fleet:vehicle renumber")
+    lu.assertStrContains(out(s), "Ingen vognnumre at ændre")
+end
+
 function TestFleetPurchase.testInvalidNumberFormatBlocksOnlyNewPurchases()
     local s = purWorld('return { Purchase = { DeliveryMinutes = 0 }, Numbering = { Format = "{series} {n}" } }\n')
     lu.assertStrContains(out(s), "Nye køb er blokeret")
