@@ -86,9 +86,26 @@ function Net.start(app)
             actorType = x.actor_type, name = x.actor_name, refType = x.ref_type, refId = x.ref_id }
     end
 
+    -- Område (F11): brugeren ser kun konti i sit område og flytter kun penge mellem konti, hun dækker helt.
+    local function scopeOf(src)
+        local org = require("server.modules.org").current
+        if not org then return nil end
+        return { org = org, scope = org.scope(src) }
+    end
+    local function seeAccount(s, id, write)
+        if not s then return true end
+        return s.org.account(s.scope, e.accounts[id or ""], write)
+    end
+
     local function overview(src)
         e.syncAll()
         local v = e.view()
+        local s = scopeOf(src)
+        local shown = {}
+        for _, a in ipairs(v.accounts) do
+            if seeAccount(s, a.id) then shown[#shown + 1] = a end
+        end
+        v.accounts = shown
         local districts = {}
         for _, a in ipairs(v.accounts) do
             if a.level == "district" then
@@ -99,8 +116,8 @@ function Net.start(app)
         local page = repo.txPage({})
         local recent = {}
         if page.ok then
-            for i, x in ipairs(page.data.list) do
-                if i <= 8 then recent[#recent + 1] = txRow(x) end
+            for _, x in ipairs(page.data.list) do
+                if #recent < 8 and seeAccount(s, x.account_id) then recent[#recent + 1] = txRow(x) end
             end
         end
         return { enabled = e.settings.enabled, stationBudgets = e.settings.stationBudgets, accounts = v.accounts,
@@ -125,17 +142,27 @@ function Net.start(app)
 
     handle("economy:tx", function(req)
         local d = req.data
+        local s = scopeOf(req.src)
+        if d.account and d.account ~= "" and not seeAccount(s, d.account) then
+            return Result.fail("forbidden", { details = { reason = "out_of_scope" } })
+        end
         local search = e.cleanText(d.search)
         local page = repo.txPage({ account = d.account ~= "" and d.account or nil,
             typePrefix = d.type ~= "" and d.type or nil, beforeNo = math.tointeger(d.before), search = search })
         if not page.ok then return page end
         local list = {}
-        for _, x in ipairs(page.data.list) do list[#list + 1] = txRow(x) end
+        for _, x in ipairs(page.data.list) do
+            if seeAccount(s, x.account_id) then list[#list + 1] = txRow(x) end
+        end
         return Result.ok({ tx = list, more = page.data.more })
     end)
 
     handle("economy:transfer", function(req)
         local d = req.data
+        local s = scopeOf(req.src)
+        if not seeAccount(s, d.from, true) or not seeAccount(s, d.to, true) then
+            return Result.fail("forbidden", { details = { reason = "out_of_scope" } })
+        end
         local a = actor(req.src)
         local r = e.transfer(a, { from = d.from, to = d.to, amount = math.tointeger(d.amount), text = d.text })
         if r.ok then

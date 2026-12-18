@@ -3,10 +3,11 @@
 import { createBus } from "./shared/core/bus.js";
 import { createI18n } from "./shared/core/i18n.js";
 import { esc, patchHTML } from "./shared/core/dom.js";
-import { createCabinet } from "./cabinet.js";
+import { createCabinet, keySvg } from "./cabinet.js";
 import { createCreator } from "./creator.js";
 import { createEconomy } from "./economy.js";
 import { createPurchase } from "./purchase.js";
+import { createOrg } from "./org.js";
 
 const resource = typeof GetParentResourceName === "function" ? GetParentResourceName() : "sx-fleet";
 const bus = createBus({ resource, target: window });
@@ -31,6 +32,13 @@ const IC = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   materiel: '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/><path d="M12 12v8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  globe:
+    '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>',
+  ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  stations: '<path d="M4 20.5V8.5l8-5 8 5v12M9 20.5v-6h6v6"/>',
+  issues: '<circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20v3M17 12v2.5"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 102.5-6L3.5 8.5M3.5 3.5v5h5M12 8v4l3 2"/>',
   left: '<path d="M15 6l-6 6 6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
@@ -50,9 +58,40 @@ const pur = createPurchase({
     render();
   },
 });
-// Neutralt mærke fra S14. Ingen myndighedslogoer.
+// Politi-inspireret skjold fra S14 (intet myndighedslogo). Kundens eget logo lægges i web/brand/.
 const NEUTRAL =
-  '<svg viewBox="0 0 46 52" aria-hidden="true"><rect x="3" y="5" width="40" height="40" rx="10" fill="#14284b"/><path d="M13 20h20M13 26h14M13 32h20" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  '<svg viewBox="0 0 46 52" aria-hidden="true"><path d="M23 2l19 6v15c0 13-8.4 22.5-19 27C12.4 45.5 4 36 4 23V8z" fill="#14284b" stroke="#f2c230" stroke-width="2.4"/><path d="M23 9l12.5 4v10c0 8.8-5.4 15.7-12.5 19-7.1-3.3-12.5-10.2-12.5-19V13z" fill="none" stroke="#fff" stroke-width="1.6" opacity=".55"/><path d="M23 15.5l2.4 5.6 6 .5-4.6 3.9 1.4 5.9-5.2-3.2-5.2 3.2 1.4-5.9-4.6-3.9 6-.5z" fill="#f2c230"/></svg>';
+
+// Organisation og stationer (F11).
+const orgUi = createOrg({
+  bus,
+  t,
+  esc,
+  $,
+  ic,
+  keySvg,
+  rerender: (page) => {
+    if (page) {
+      state.page = page;
+      state.veh = null;
+    }
+    render();
+  },
+  openVehicle: (unit) => {
+    state.page = "vehicles";
+    state.veh = unit;
+    render();
+  },
+  vehicles: () => {
+    if (!state.vehicles && !state.loadingVehicles) {
+      state.loadingVehicles = true;
+      load("portal:vehicles", "vehicles").then(() => {
+        state.loadingVehicles = false;
+      });
+    }
+    return state.vehicles;
+  },
+});
 
 const state = {
   actions: {},
@@ -95,12 +134,23 @@ function render() {
   $("orgName").textContent = org.name || t("nui.portal.title");
   $("orgUnit").textContent = org.unit || "";
   const view = state.actions["fleet.view"] === true;
-  const pages = ["overview"]
-    .concat(view ? ["vehicles"] : [])
-    .concat(view && state.equipment ? ["materiel"] : [])
+  // Værksted og materiel er på pause og vises ikke (F11).
+  const pages = (view ? ["overview", "stations", "vehicles", "issues"] : [])
     .concat(state.actions["purchase.view"] === true ? ["purchase"] : [])
     .concat(state.actions["economy.view"] === true ? ["economy"] : [])
-    .concat(["workshop", "settings"]);
+    .concat(view ? ["history"] : [])
+    .concat(state.actions["admin.settings"] === true ? ["settings"] : []);
+  if (!pages.includes(state.page)) state.page = pages[0] || "none";
+  patchHTML($("orgPick"), orgUi.picker());
+  const me = orgUi.who();
+  patchHTML(
+    $("meBox"),
+    me
+      ? `<span class="av">${esc(me.ini)}</span><span><strong>${esc(me.name)}</strong><small>${esc(me.role)}</small></span>`
+      : "",
+  );
+  const [orgA] = orgUi.pickLabel();
+  $("orgUnit").textContent = orgA || state.org.unit || "";
   patchHTML(
     $("nav"),
     pages
@@ -121,7 +171,29 @@ function render() {
   );
   patchHTML($("close"), `${ic("close")}<span>${esc(t("nui.portal.close"))}</span>`);
   $("pT").textContent = t(`nui.nav.${state.page}`);
-  $("pS").textContent = state.org.name || t("nui.portal.title");
+  $("pS").textContent = orgUi.pickLabel()[0] || state.org.name || t("nui.portal.title");
+  if (state.page === "none") {
+    $("pT").textContent = t("nui.org.no_access");
+    $("pS").textContent = "";
+    return patchHTML($("pB"), `<section class="card">${empty("nui.org.no_access_d")}</section>`);
+  }
+  if (orgUi.view() && !orgUi.view().all && !orgUi.view().tree.length && state.page !== "settings") {
+    $("pT").textContent = t("nui.org.unassigned_t");
+    return patchHTML($("pB"), `<section class="card">${empty("nui.org.unassigned_d")}</section>`);
+  }
+  if (state.page === "overview") return patchHTML($("pB"), orgUi.overview());
+  if (state.page === "stations") {
+    const h = orgUi.head();
+    if (h) {
+      $("pT").textContent = h.title;
+      $("pS").textContent = h.sub;
+    }
+    return patchHTML($("pB"), orgUi.stations());
+  }
+  if (state.page === "issues")
+    return patchHTML($("pB"), orgUi.issues(state.actions["issue.revoke"] === true));
+  if (state.page === "history") return patchHTML($("pB"), orgUi.history());
+  if (state.page === "settings") return patchHTML($("pB"), orgUi.access());
   if (state.page === "economy") {
     const h = eco.head();
     if (h) {
@@ -231,11 +303,11 @@ function pgVehicles() {
   }
   const v = state.veh && state.vehicles.find((x) => x.unit === state.veh);
   if (v) return pgRecord(v);
-  if (!state.vehicles.length)
-    return `<section class="card">${empty("nui.p.no_vehicles")}</section>`;
+  const list = state.vehicles.filter((x) => orgUi.inPick(x.stationId));
+  if (!list.length) return `<section class="card">${empty("nui.p.no_vehicles")}</section>`;
   return (
     `<section class="card"><div class="scroll"><table>${head([["nui.term.unit"], ["nui.p.model"], ["nui.p.category"], ["nui.term.plate"], ["nui.p.station"], ["nui.term.status"], [""]])}<tbody>` +
-    state.vehicles
+    list
       .map(
         (x) =>
           `<tr data-veh="${esc(x.unit)}" tabindex="0"><td class="vn">${esc(x.unit)}</td><td>${esc(x.model)}</td>` +
@@ -524,6 +596,8 @@ bus
     state.org = d.org && typeof d.org === "object" ? d.org : {};
     state.page = "overview";
     state.vehicles = null;
+    orgUi.reset();
+    orgUi.load();
     state.catalog = null;
     state.veh = null;
     state.cm = null;
@@ -547,6 +621,7 @@ bus
   });
 
 document.addEventListener("click", (e) => {
+  if (!$("frame").hidden && orgUi.onClick(e)) return;
   if (state.page === "economy" && !$("frame").hidden && eco.onClick(e)) return;
   if (!$("frame").hidden && (state.page === "purchase" || pur.hasModal()) && pur.onClick(e)) return;
   const rec =
@@ -587,6 +662,7 @@ document.addEventListener("click", (e) => {
     state.page = el.dataset.page;
     state.veh = null;
     state.cm = null;
+    orgUi.reset();
     if (el.dataset.page === "vehicles") state.vehicles = null; // frisk liste ved hvert besøg
     if (el.dataset.page === "economy") eco.reset();
     if (el.dataset.page === "purchase") pur.reset();
@@ -600,10 +676,12 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("input", (e) => {
+  if (orgUi.onInput(e)) return;
   if (state.page === "economy") eco.onInput(e);
   else pur.onInput(e);
 });
 document.addEventListener("keydown", (e) => {
+  if (!$("frame").hidden && orgUi.onKey(e)) return;
   if (state.page === "economy" && !$("frame").hidden && eco.onKey(e)) return;
   if (!$("frame").hidden && pur.onKey(e)) return;
   if (e.key === "Escape" && !$("frame").hidden) close();

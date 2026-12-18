@@ -210,3 +210,181 @@
     animation: none;
   }
 }
+
+/* Lågen med nøgleloggen (F11): hængslet på skabets venstre side og åbnet ud mod beskueren. */
+@font-face {
+  font-family: "SxLog";
+  src: url("fonts/AnonymousPro-Regular.ttf");
+}
+@font-face {
+  font-family: "SxLog";
+  font-weight: 700;
+  src: url("fonts/AnonymousPro-Bold.ttf");
+}
+.cunit {
+  display: flex;
+  align-items: stretch;
+  perspective: 1800px;
+  max-width: 96vw;
+}
+.cunit .cab {
+  border-radius: 4px 14px 14px 4px;
+  border-left: 4px solid #15171b;
+  width: min(66vw, 740px);
+}
+.cdoor {
+  position: relative;
+  flex: none;
+  width: min(30vw, 380px);
+  transform-origin: right center;
+  transform: rotateY(22deg);
+  margin-right: -3px;
+  border-radius: 14px 3px 3px 14px;
+  background: linear-gradient(100deg, #2b3037 0%, #24282e 55%, #1b1e23 100%);
+  border: 1px solid #3b4048;
+  box-shadow:
+    -30px 40px 60px -30px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  padding: 22px 20px;
+}
+.cdoor::before {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 9px;
+  background: linear-gradient(100deg, #1f2328, #191c20);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.65),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+.hinge {
+  position: absolute;
+  right: -7px;
+  width: 10px;
+  height: 54px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #5b626b, #b6bdc6 45%, #6c737c);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+.hinge.t {
+  top: 70px;
+}
+.hinge.b {
+  bottom: 70px;
+}
+.clipb {
+  position: relative;
+  margin: 14px 8px;
+  border-radius: 10px;
+  padding: 36px 14px 16px;
+  background: linear-gradient(160deg, #7d5f3e, #6a4f33 60%, #5d452c);
+  box-shadow:
+    0 14px 26px -10px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+.clip {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  transform: translateX(-50%);
+  width: 132px;
+  height: 36px;
+  border-radius: 8px 8px 14px 14px;
+  background: linear-gradient(#e2e6ea, #9aa1a9 60%, #7d848c);
+  box-shadow:
+    0 4px 8px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 #fff;
+  z-index: 2;
+}
+.clip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  transform: translateX(-50%);
+  width: 50px;
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(#4b5159, #6b727a);
+}
+.paper {
+  position: relative;
+  background: #fcfbf7;
+  border-radius: 2px;
+  padding: 18px 14px 12px;
+  color: #1d2430;
+  box-shadow:
+    0 2px 0 #e9e6dc,
+    0 4px 0 #f6f4ee,
+    0 6px 10px -4px rgba(0, 0, 0, 0.5);
+}
+.ph {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 2px solid #1d2430;
+  padding-bottom: 8px;
+}
+.ph h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.ph small {
+  display: block;
+  font-size: 11.5px;
+  color: #5b6573;
+  margin-top: 2px;
+}
+.ph .d {
+  font-family: SxLog, ui-monospace, monospace;
+  font-size: 13px;
+  color: #1f2a44;
+}
+table.klog {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.klog th {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #5b6573;
+  text-align: left;
+  padding: 8px 3px 5px;
+  border-bottom: 1px solid #b9c2cf;
+}
+.klog th:nth-child(1) {
+  width: 34%;
+}
+.klog th:nth-child(3),
+.klog th:nth-child(4) {
+  width: 17%;
+}
+.klog td {
+  height: 27px;
+  padding: 0 3px;
+  font-family: SxLog, ui-monospace, monospace;
+  font-size: 13px;
+  color: #1f2a44;
+  border-bottom: 1px solid #dfe4eb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.klog td + td {
+  border-left: 1px solid #eef0f3;
+}
+.klog tr.open td {
+  background: #f3f6fb;
+}
+@media (max-width: 1100px) {
+  .cdoor {
+    display: none;
+  }
+  .cunit .cab {
+    border-radius: 14px;
+    border-left: 1px solid #3b4048;
+    width: min(92vw, 940px);
+  }
+}

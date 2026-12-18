@@ -71,6 +71,9 @@ const slug = (s) =>
     .replace(/^_|_$/g, "")
     .slice(0, 32) || "station";
 
+// Nøgleskabe, der kan stilles som objekt (F11).
+const PROPS = ["m25_1_prop_m51_key_cabinet_01a", "m25_1_prop_m51_key_cabinet_01b"];
+
 export function createCreator({ resource, t, esc, $ }) {
   const bus = createBus({ resource, target: window, timeoutMs: 30000 });
   let uid = 0;
@@ -155,7 +158,12 @@ export function createCreator({ resource, t, esc, $ }) {
       const c = centroid(pts);
       point("area", { x: c[0], y: c[1], z: s.area.z }, { pts });
     }
-    if (s.cabinet) point("cabinet", s.cabinet, { hooks: s.cabinet.hooks || 20 });
+    if (s.cabinet)
+      point("cabinet", s.cabinet, {
+        hooks: s.cabinet.hooks || 20,
+        mode: s.cabinet.mode === "object" ? "object" : "target",
+        prop: s.cabinet.prop || PROPS[0],
+      });
     for (const c of s.computers || []) point("computer", c);
     for (const w of s.workshops || []) point("workshop", w, { r: w.radius || 6, wid: w.id });
     for (const tw of s.tows || []) point("tow", tw);
@@ -204,7 +212,13 @@ export function createCreator({ resource, t, esc, $ }) {
     if (area)
       s.area = { z: r2(area.z), points: area.pts.map(([x, y]) => ({ x: r2(x), y: r2(y) })) };
     const cab = of("cabinet")[0];
-    if (cab) s.cabinet = { ...xyz(cab), hooks: cab.hooks };
+    if (cab)
+      s.cabinet = {
+        ...xyz(cab),
+        hooks: cab.hooks,
+        mode: cab.mode === "object" ? "object" : "target",
+        prop: cab.prop || PROPS[0],
+      };
     s.computers = of("computer").map(xyz);
     s.tows = of("tow").map(xyz);
     s.workshops = of("workshop").map((o, i) => ({
@@ -735,7 +749,14 @@ export function createCreator({ resource, t, esc, $ }) {
     }
     if (o.type === "space") h += numField("nui.gc.height_tol", "ht", o, 0.1, "m", 0.3);
     if (o.type === "workshop") h += numField("nui.gc.radius", "r", o, 0.5, "m", 1);
-    if (o.type === "cabinet") h += numField("nui.gc.hooks", "hooks", o, 1, "", 1);
+    if (o.type === "cabinet") {
+      h += numField("nui.gc.hooks", "hooks", o, 1, "", 1);
+      // Nøgleskabet som target (kun zone) eller som objekt (Fleet stiller et nøgleskab på punktet).
+      const mode = o.mode === "object" ? "object" : "target";
+      h += `<div class="gcf"><label>${esc(t("nui.gc.cab_mode"))}</label><select data-k="mode">${["target", "object"].map((m) => `<option value="${m}" ${m === mode ? "selected" : ""}>${esc(t(`nui.gc.cab_mode.${m}`))}</option>`).join("")}</select></div>`;
+      if (mode === "object")
+        h += `<div class="gcf"><label>${esc(t("nui.gc.cab_prop"))}</label><select data-k="prop">${PROPS.map((m) => `<option value="${m}" ${m === (o.prop || PROPS[0]) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>`;
+    }
     if (o.type === "space") {
       h += `<div class="gcf"><label>${esc(t("nui.gc.preview_car"))}</label><select data-ghost>${gc.models.map((m) => `<option ${m === modelFor(o) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>`;
       h += `<h3>${esc(t("nui.gc.categories"))}</h3><div class="gccats">${gc.categories.map((c) => `<label><input type="checkbox" data-cat="${esc(c.key)}" ${o.cats.includes(c.key) ? "checked" : ""}>${esc(c.label)}</label>`).join("")}</div><p class="gcnote">${esc(t(o.cats.length ? "nui.gc.cats_some" : "nui.gc.cats_all"))}</p>`;

@@ -1,5 +1,30 @@
 # Ændringslog – sx-fleet
 
+## 0.12.0 (pre-alpha) – F11 Portal: organisation og stationer
+
+- Organisation og adgang (ADR-0015): Rigspolitichef, Politidirektør, Flådeansvarlig og Administrator. Rollen afgør
+  hvad, tilknytningen (Indstillinger → Adgang) hvor. `Org.Model = "org"` eller `"global"`. Migration 0013.
+- Al data i portalen filtreres på serveren efter brugerens område: køretøjer, stamkortets handlinger, indkøb,
+  økonomi, stationer og historik.
+- Organisationsvælger øverst til højre (hele organisationen, en politikreds eller en station).
+- Nye sider: Stationer (kort med kapacitet, og pr. station Overblik, Garage med plan og pladskort, Nøgleskab kun til
+  visning og Køretøjer), Udleveringer og Historik. Overblik viser nøgletal, opgaver og seneste aktivitet.
+- Værksted og Materiel er skjult i portalen, mens de er på pause.
+- Fejldetaljer (fx linje og udstyr i en samlet bestilling) sendes nu med til portalen.
+- Nøgleskabet har en låge med en nøglelog, der skriver sig selv: dagens udleveringer med vognnummer, betjent og
+  tidspunkt ud og ind. Bygger på de eksisterende udleveringer, ingen nye tabeller.
+- Garage Creator: nøgleskabet placeres som target (kun zone) eller som objekt (`m25_1_prop_m51_key_cabinet_01a`
+  eller `_01b`), som Fleet stiller på punktet med ox_target-zonen.
+- Skrifttypen Anonymous Pro (SIL OFL 1.1) følger med til nøgleloggen (`web/fonts`).
+- Nøgleloggen skriver ikke en nøgle, der tages og afleveres inden for 5 minutter. En nøgle taget før i dag og
+  afleveret i dag står med "–" under Ud.
+- Rettet: en bil kunne ikke parkeres anden gang i samme udlevering (`uq_history_operation`), så nøglen ikke kunne
+  afleveres. Hver parkering er nu sin egen hændelse.
+- Rettet: en position med NaN (fx en usynlig bil) afviste gem i Garage Creator (`conflict_db`). Positioner skrives
+  kun med endelige tal.
+- Parkering: standarden er mere tolerant (`Tolerance = 0.5`, `MaxAngle = 22`). Eksisterende kunde-config beholder
+  sine værdier.
+
 ## 0.11.0 (pre-alpha) – F7b Samlet bestilling
 
 - Indkøb: de fire trin sammensætter én linje ad gangen (køretøj, udstyr, station og antal), og linjerne samles i

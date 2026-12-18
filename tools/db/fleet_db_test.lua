@@ -20,7 +20,8 @@ end }
 
 local function make()
     local tables = { "register", "series", "history", "issues", "access_grants", "faults", "workorders", "tows",
-        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders" }
+        "equipment", "kit", "station_setups", "accounts", "transactions", "payments", "settings", "orders",
+        "org_members" }
     for _, t in ipairs(tables) do
         cli.raw("DELETE FROM sx_fleet_" .. t)
     end
@@ -127,6 +128,29 @@ function TestFleetDb.testOneActiveIssuePerVehicleAndPerOfficerDurably()
     lu.assertEquals(active[1].char_id, "char1:b")
     lu.assertEquals(active[1].chain_id, I1)
     lu.assertEquals(repo.get(U1).data.issue_state, "issued")
+    -- Nøgleloggen: udleveringer taget eller afsluttet siden et tidspunkt, og alle, der stadig er ude.
+    local since = repo.issuesSince(100)
+    lu.assertTrue(since.ok)
+    lu.assertEquals(#since.data, 2)
+    lu.assertEquals(#repo.issuesSince(200).data, 2, "afsluttet ved 200")
+    local later = repo.issuesSince(201).data
+    lu.assertEquals(#later, 1, "kun den aktive")
+    lu.assertEquals(later[1].issue_id, I3)
+end
+
+function TestFleetDb.testNonFinitePositionIsNeverWritten()
+    local repo = make()
+    repo.transaction({ repo.insertStatement(vehicle(U1, "SXQ20260000000001", "Bravo 01", "FL00001", "p01"), 10) })
+    local nan = 0 / 0
+    -- NaN fra en usynlig bil må ikke afvise hele gemningen (fund ved F11-testen: conflict_db i Garage Creator).
+    lu.assertTrue(repo.transaction({ repo.setPlaceStatement(U1, "space", "vestby", "p01",
+        { x = nan, y = 1, z = 2, h = 0 }, 20) }).ok)
+    lu.assertNil(repo.get(U1).data.last_position)
+    lu.assertTrue(repo.transaction({ repo.saveTripStatement(U1, 10, { x = 1, y = 2, z = 3, h = nan }, 30) }).ok)
+    local saved = repo.get(U1).data.last_position
+    lu.assertNotNil(saved, "positionen gemmes, retningen sættes til 0")
+    lu.assertNotStrContains(string.lower(tostring(saved)), "nan")
+    lu.assertFalse(repo.finitePosition({ x = math.huge, y = 0, z = 0 }))
 end
 
 function TestFleetDb.testGrantsAreRevokedBySourceNotDeleted()
@@ -251,6 +275,32 @@ function TestFleetDb.testStationSetupsAreUpsertedWithVersion()
     lu.assertEquals(list.data.nordby.version, 2)
     lu.assertFalse(list.data.nordby.deleted)
     lu.assertTrue(list.data.gammel.deleted)
+end
+
+function TestFleetDb.testOrgMembersAndRecentHistory()
+    local repo, refused = make()
+    lu.assertTrue(repo.orgMemberSave({ char = "char1:a", name = "Eva", level = "district", target = "koebenhavn",
+        by = "Admin", at = 10 }).ok)
+    lu.assertTrue(repo.orgMemberSave({ char = "char1:a", name = "Eva", level = "station", target = "vestby",
+        by = "Admin", at = 20 }).ok)
+    local list = repo.orgMembers()
+    lu.assertTrue(list.ok)
+    lu.assertEquals(#list.data, 1)
+    lu.assertEquals({ list.data[1].level, list.data[1].target, tonumber(list.data[1].updated_at) },
+        { "station", "vestby", 20 })
+    lu.assertTrue(repo.orgMemberRemove("char1:a").ok)
+    lu.assertEquals(#repo.orgMembers().data, 0)
+    for i = 1, 3 do
+        lu.assertTrue(repo.transaction({ repo.historyStatement({ id = "01HIST000000000000000000" .. i .. "0",
+            operationId = "01HOPS000000000000000000" .. i .. "0", at = i * 100, type = "vehicle.issued",
+            subjectType = "vehicle", subjectId = "v1", actorType = "player", name = "Ida", data = { unit = "B" } }) })
+            .ok)
+    end
+    local h = repo.historyRecent()
+    lu.assertTrue(h.ok)
+    lu.assertEquals({ tonumber(h.data[1].at), tonumber(h.data[3].at) }, { 300, 100 })
+    lu.assertEquals(#repo.historyRecent(200).data, 1)
+    lu.assertEquals(refused, {})
 end
 
 function TestFleetDb.testEconomyAccountsTransactionsAndPayments()

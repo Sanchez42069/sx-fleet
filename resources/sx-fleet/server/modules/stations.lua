@@ -32,11 +32,15 @@ Stations.schema = { type = "table", fields = {
         label = { type = "string", min = 1, max = 48 },
         district = { type = "string", min = 0, max = 48, default = "" },
         center = { type = "table", optional = true, fields = coords.fields },
-        -- Nøgleskabet (F5b): åbnes med ox_target ved punktet. hooks = antal kroge.
+        -- Nøgleskabet (F5b): åbnes med ox_target ved punktet. hooks = antal kroge. mode: "target" (kun en zone)
+        -- eller "object" (Fleet stiller et nøgleskab som prop på punktet, F11). prop: hvilket nøgleskab.
         cabinet = { type = "table", optional = true, fields = {
             x = { type = "number" }, y = { type = "number" }, z = { type = "number" },
             h = { type = "number", default = 0.0 },
             hooks = { type = "integer", min = 1, max = 60, default = 20 },
+            mode = { type = "enum", values = { "target", "object" }, default = "target" },
+            prop = { type = "enum", values = { "m25_1_prop_m51_key_cabinet_01a", "m25_1_prop_m51_key_cabinet_01b" },
+                default = "m25_1_prop_m51_key_cabinet_01a" },
         } },
         -- Garage Creator (F5c): administrationscomputere (åbner portalen), bjærgningspunkter (hvor bjærgede biler
         -- sættes), garageområdet (et rektangel, der viser stationens grænse) og etager (kun til visning i editoren).

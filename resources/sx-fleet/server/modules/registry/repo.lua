@@ -30,6 +30,9 @@ Repo.SQL = {
     saveTrip = "UPDATE sx_fleet_register SET odometer_m = ?, last_position = ?, updated_at = ? WHERE vehicle_uid = ?",
     issuesActive = "SELECT issue_id, chain_id, vehicle_uid, char_id, holder_name, issued_at, odometer_start_m "
         .. "FROM sx_fleet_issues WHERE state = 'active'",
+    -- Nøgleloggen på skabets låge: udleveringer, der er taget, afleveret eller stadig ude i dag, ældste først.
+    issuesSince = "SELECT issue_id, vehicle_uid, holder_name, issued_at, ended_at, state FROM sx_fleet_issues "
+        .. "WHERE issued_at >= ? OR ended_at >= ? OR state = 'active' ORDER BY issued_at LIMIT 500",
     issueInsert = "INSERT INTO sx_fleet_issues (issue_id, chain_id, previous_issue_id, vehicle_uid, char_id, "
         .. "holder_name, issued_by, issued_at, odometer_start_m, fuel_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     issueEnd = "UPDATE sx_fleet_issues SET state = ?, ended_at = ?, ended_by = ?, ended_reason = ?, "
@@ -83,6 +86,17 @@ Repo.SQL = {
     setEquipmentAt = "UPDATE sx_fleet_register SET equipment_at = ?, updated_at = ? WHERE vehicle_uid = ?",
     history = "INSERT INTO sx_fleet_history (id, operation_id, at, event_type, subject_type, subject_id, "
         .. "actor_type, actor_char_id, actor_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    -- Organisatorisk tilknytning (F11).
+    orgMembers = "SELECT char_id, name, level, target, assigned_by, updated_at FROM sx_fleet_org_members",
+    orgMemberSave = "INSERT INTO sx_fleet_org_members (char_id, name, level, target, assigned_by, updated_at) "
+        .. "VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), level = VALUES(level), "
+        .. "target = VALUES(target), assigned_by = VALUES(assigned_by), updated_at = VALUES(updated_at)",
+    orgMemberRemove = "DELETE FROM sx_fleet_org_members WHERE char_id = ?",
+    -- Portalens samlede historik (F11): de seneste hændelser, nyeste først.
+    historyRecent = "SELECT id, at, event_type, subject_type, subject_id, actor_name, data FROM sx_fleet_history "
+        .. "ORDER BY at DESC LIMIT 300",
+    historyBefore = "SELECT id, at, event_type, subject_type, subject_id, actor_name, data FROM sx_fleet_history "
+        .. "WHERE at < ? ORDER BY at DESC LIMIT 300",
     -- Garage Creator (F5c): stationer i databasen.
     stationSetups = "SELECT station_id, setup, deleted, version FROM sx_fleet_station_setups",
     stationSetupSave = "INSERT INTO sx_fleet_station_setups (station_id, setup, deleted, version, updated_by, "
@@ -212,6 +226,17 @@ function Repo.new(opts)
         return { SQL.saveCondition, { encode(condition), now, now, uid } }
     end
 
+    function r.orgMembers() return db.Query(SQL.orgMembers, {}) end
+    function r.orgMemberSave(m)
+        return db.Update(SQL.orgMemberSave, { m.char, m.name, m.level, m.target, m.by, m.at })
+    end
+    function r.orgMemberRemove(char) return db.Update(SQL.orgMemberRemove, { char }) end
+
+    function r.historyRecent(before)
+        if before then return db.Query(SQL.historyBefore, { before }) end
+        return db.Query(SQL.historyRecent, {})
+    end
+
     ---e: { id, operationId, at, type, subjectType, subjectId, actorType, charId?, name?, data? }
     function r.historyStatement(e)
         return { SQL.history, table.pack(e.id, e.operationId, e.at, e.type, e.subjectType, e.subjectId,
@@ -222,9 +247,21 @@ function Repo.new(opts)
         return { SQL.setIssueState, { state, now, uid } }
     end
 
-    function r.saveTripStatement(uid, odometer, position, now)
-        return { SQL.saveTrip, table.pack(math.floor(odometer), position and encode(position) or nil, now, uid) }
+    -- En position skrives kun, hvis alle tal er endelige. En entity, hvis position ikke kan læses, kan give NaN, som
+    -- CHECK-constrainten på last_position afviser, og så ruller hele transaktionen tilbage (fund ved F11-testen).
+    local function finite(v) return type(v) == "number" and v == v and v > -1e7 and v < 1e7 end
+    local function pos(p)
+        if type(p) ~= "table" or not (finite(p.x) and finite(p.y) and finite(p.z)) then return nil end
+        if p.h ~= nil and not finite(p.h) then p = { x = p.x, y = p.y, z = p.z, h = 0.0 } end
+        return encode(p)
     end
+    r.finitePosition = function(p) return pos(p) ~= nil end
+
+    function r.saveTripStatement(uid, odometer, position, now)
+        return { SQL.saveTrip, table.pack(math.floor(odometer), pos(position), now, uid) }
+    end
+
+    function r.issuesSince(at) return db.Query(SQL.issuesSince, { at, at }) end
 
     function r.issuesActive()
         local q = db.Query(SQL.issuesActive, {})
@@ -342,7 +379,7 @@ function Repo.new(opts)
 
     ---Hvor bilen står: car_state space (station/space), workshop eller away (position).
     function r.setPlaceStatement(uid, carState, station, space, position, now)
-        return { SQL.setPlace, table.pack(carState, station, space, position and encode(position) or nil, now, uid) }
+        return { SQL.setPlace, table.pack(carState, station, space, pos(position), now, uid) }
     end
 
     function r.setKeyStatement(uid, station, hook, now)

@@ -27,7 +27,7 @@ function code(unit) {
   return letters.join("").toUpperCase() + digits.join("");
 }
 
-function keySvg(esc, label) {
+export function keySvg(esc, label) {
   return `<svg viewBox="0 0 96 150" aria-hidden="true">
 <g transform="translate(42.5 34.5) rotate(7)">
  <circle cx="0" cy="2" r="4" fill="none" stroke="url(#gMetal)" stroke-width="2"/>
@@ -83,6 +83,41 @@ export function createCabinet({ bus, t, esc, $ }) {
     }
     $("cBoard").innerHTML = html;
     $("cTip").hidden = true;
+    renderLog(d);
+  }
+
+  // Nøgleloggen på lågen: dagens udleveringer, skrevet automatisk. Tomme linjer fylder papiret ud.
+  const ROWS = 15;
+  const hm = (ms) =>
+    ms
+      ? new Date(Number(ms)).toLocaleTimeString(t.lang(), { hour: "2-digit", minute: "2-digit" })
+      : "";
+  const short = (name) => {
+    const p = String(name || "")
+      .trim()
+      .split(/\s+/);
+    return p.length > 1 ? `${p[0][0]}. ${p[p.length - 1]}` : p[0] || "";
+  };
+  function renderLog(d) {
+    $("lTitle").textContent = t("nui.cab.log");
+    $("lStation").textContent = d.station?.label || "";
+    $("lDate").textContent = new Date().toLocaleDateString(t.lang(), {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+    $("lHead").innerHTML = ["vehicle", "holder", "out", "in"]
+      .map((k) => `<th>${esc(t(`nui.cab.log_${k}`))}</th>`)
+      .join("");
+    const log = (d.log || []).slice(-ROWS);
+    let rows = log
+      .map(
+        (r) =>
+          `<tr class="${r.back ? "" : "open"}"><td>${esc(r.unit)}</td><td>${esc(short(r.name))}</td><td>${r.out ? esc(hm(r.out)) : "–"}</td><td>${esc(hm(r.back))}</td></tr>`,
+      )
+      .join("");
+    for (let i = log.length; i < ROWS; i++) rows += "<tr><td></td><td></td><td></td><td></td></tr>";
+    $("lRows").innerHTML = rows;
   }
 
   async function send(action, data, el) {

@@ -1,11 +1,11 @@
 {
   "product": "sx-fleet",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "apiVersion": {
     "major": 0,
     "minor": 1
   },
   "status": "pre-alpha",
   "bridgeVersion": null,
-  "schemaVersion": 12
+  "schemaVersion": 13
 }

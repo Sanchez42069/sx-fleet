@@ -167,7 +167,10 @@ function Net.start(app)
                     zones[#zones + 1] = { x = w.x, y = w.y, z = w.z, radius = w.radius }
                 end
                 local c = g.stations.cabinet(id)
-                if c then cabinets[#cabinets + 1] = { x = c.x, y = c.y, z = c.z } end
+                if c then
+                    cabinets[#cabinets + 1] = { x = c.x, y = c.y, z = c.z, h = c.h or 0,
+                        prop = c.mode == "object" and c.prop or nil }
+                end
             end
             local can = app.access.Summary(req.src, TARGET_CAN, {})
             return Result.ok({ equipment = g.equipment ~= nil, workshops = zones, cabinets = cabinets,

@@ -91,17 +91,20 @@ function Nui.start(app)
     -- Økonomi (F6): data videresendes, serveren kontrollerer skema og rettigheder. Fejlens årsag sendes med, så
     -- siden kan vise den.
     for _, name in ipairs({ "economy:view", "economy:tx", "economy:transfer", "economy:adjust", "economy:reconcile",
-        "economy:settings", "purchase:view", "purchase:buy", "purchase:cancel", "vehicle:sell", "vehicle:move" }) do
+        "economy:settings", "purchase:view", "purchase:buy", "purchase:cancel", "vehicle:sell", "vehicle:move",
+        "org:view", "org:assign", "portal:stations", "portal:station", "portal:history" }) do
         n.RegisterNUICallback(name, function(body, cb)
             local data = type(body) == "table" and type(body.data) == "table" and body.data or {}
             if not open then return cb({ v = 1, ok = false }) end
             request(name, data, function(reply)
                 local err
                 if not reply.ok then
-                    local d = reply.err and reply.err.details or {}
-                    err = { code = reply.err and reply.err.code or "error", details = { reason = d.reason,
-                        account = d.account, disposable = d.disposable, society = d.society, station = d.station,
-                        district = d.district } }
+                    -- Kun enkle værdier fra fejlens detaljer (årsag, konto, linje, udstyr osv.) sendes videre.
+                    local details = {}
+                    for k, v in pairs(reply.err and reply.err.details or {}) do
+                        if type(v) == "string" or type(v) == "number" or type(v) == "boolean" then details[k] = v end
+                    end
+                    err = { code = reply.err and reply.err.code or "error", details = details }
                 end
                 cb({ v = 1, ok = reply.ok == true, data = reply.ok and reply.data or nil, err = err })
             end)
