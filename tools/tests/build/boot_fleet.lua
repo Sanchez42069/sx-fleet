@@ -1393,6 +1393,11 @@ function TestFleetEquipment.testModelProfileIsCopiedToTheVehicle()
     lu.assertEquals(kitOf(p, "cones").standard, 6)
     lu.assertNotNil(rtOf(s, "Bravo 01").row.equipment_at)
     lu.assertEquals(s.bags[rtOf(s, "Bravo 01").entity].sxFleet, "Bravo 01", "statebag til target")
+    -- Det monterede udstyr til sx-bifrost og sx-anpg (ejeren 18. december 2026).
+    local equip = s.bags[rtOf(s, "Bravo 01").entity].sxFleetEquip
+    lu.assertEquals(type(equip), "table")
+    lu.assertTrue(equip.sine)
+    lu.assertNil(equip.anpg)
     lu.assertTrue(rpc(s, 5, "target:info").data.equipment)
 end
 
@@ -1454,7 +1459,11 @@ function TestFleetEquipment.testWorkshopWorkOnlyInTheAreaAndNotIssued()
     lu.assertEquals(reason(car(s, 5, "equipment:remove", "Bravo 01", { item = "bifrost" })), "equipment_required_by")
     lu.assertEquals(reason(car(s, 5, "equipment:install", "Bravo 01", { item = "anpg" })), "equipment_installed")
     lu.assertEquals(reason(car(s, 5, "equipment:remove", "Bravo 01", { item = "sine" })), "equipment_fixed")
+    local bag = function() return s.bags[rtOf(s, "Bravo 01").entity].sxFleetEquip end
+    lu.assertTrue(bag().bifrost and bag().anpg, "monteret: på bilen med det samme")
     lu.assertTrue(car(s, 3, "equipment:remove", "Bravo 01", { item = "anpg" }).ok, "flådeansvarlig")
+    lu.assertNil(bag().anpg, "afmonteret")
+    lu.assertTrue(bag().bifrost)
     lu.assertTrue(take(s, 1, "Bravo 02").ok)
     toWorkshop(s, "Bravo 02")
     Mock.run(s, 3000)

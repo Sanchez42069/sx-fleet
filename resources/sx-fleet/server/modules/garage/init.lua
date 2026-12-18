@@ -80,6 +80,11 @@ function Garage.start(app)
         categories = app.config.Categories, newToken = app.core.newId, condition = app.config.Condition,
         send = function(src, name, payload) n.TriggerClientEvent(res .. ":cl:" .. name, src, payload) end,
         extrasFor = function(rt) return Garage.extrasFor(app, rt) end,
+        equipmentFor = function(rt, entity)
+            local repo = RepoModule.new({ db = app.db, encode = n.json.encode, decode = n.json.decode })
+            local rows = repo.equipmentOf(rt.row.vehicle_uid)
+            Equipment.publish(n, entity, rows.ok and rows.data or {})
+        end,
     })
     Garage.current = { app = app, garage = garage, stations = stations, registry = registry, engine = engine,
         raw = raw, setups = setups }

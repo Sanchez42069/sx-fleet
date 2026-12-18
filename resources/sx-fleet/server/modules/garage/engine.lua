@@ -179,6 +179,8 @@ function Engine.new(o)
         byToken[rt.token] = rt
         -- Offentlig markering til klienternes target (vognnummeret er synligt i spillet i forvejen).
         if n.Entity then pcall(function() n.Entity(entity).state:set("sxFleet", rt.row.unit, true) end) end
+        -- Det monterede udstyr til sx-bifrost og sx-anpg (statebaggen sxFleetEquip, ejeren 18. december 2026).
+        if o.equipmentFor then o.equipmentFor(rt, entity) end
     end
 
     local function setClarify(rt, reason, entity)

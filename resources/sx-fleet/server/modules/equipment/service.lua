@@ -115,10 +115,31 @@ end
 
 ---@param app table
 ---@param g table { registry, engine, issue? }
+---Det monterede udstyr som { id = true } (statebaggen sxFleetEquip). rows: udstyrsrækker for ét køretøj.
+function Equipment.mounted(rows)
+    local out = {}
+    for _, row in pairs(rows or {}) do
+        if row.installed == true or tonumber(row.installed) == 1 then out[row.item] = true end
+    end
+    return out
+end
+
+---Sætter det monterede udstyr på bilen i spillet (ejeren 18. december 2026): sx-bifrost og sx-anpg læser
+---statebaggen sxFleetEquip, fx { bifrost = true, anpg = true }, og afgør derefter, om bilen har Bifrost og ANPG.
+function Equipment.publish(n, entity, rows)
+    if not entity or not n.Entity then return end
+    local eq = Equipment.mounted(rows)
+    pcall(function() n.Entity(entity).state:set("sxFleetEquip", eq, true) end)
+end
+
 function Equipment.new(app, g)
     local core, cfg = app.core, app.config
     local repo, engine = g.registry.repo, g.engine
     local e = { eq = {}, kit = {} }
+
+    local function publish(rt)
+        if rt.entity then Equipment.publish(app.natives, rt.entity, e.eq[rt.row.vehicle_uid]) end
+    end
 
     local function put(map, row)
         map[row.vehicle_uid] = map[row.vehicle_uid] or {}
@@ -158,6 +179,7 @@ function Equipment.new(app, g)
                 if not r.ok then return r end
                 count = count + 1
             end
+            publish(rt) -- køretøjer, der blev indlæst, før udstyret var læst
         end
         return Result.ok(count)
     end
@@ -215,6 +237,7 @@ function Equipment.new(app, g)
         })
         if not t.ok then return fail("conflict_db") end
         row.installed, row.func_state, row.fault_text = installed and 1 or 0, func, text
+        publish(rt)
         return Result.ok({ unit = rt.row.unit, item = labelOf("Equipment", row.item) })
     end
 
