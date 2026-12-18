@@ -210,7 +210,9 @@ Indkøb ses i portalen af flådeansvarlig, ledelse og administrator. Ledelse og 
 - **Køretøjstype:** Fleet måler modellernes type hos en spiller. Et køretøj, der er skabt med forkert type, skabes
   igen på sin plads. Udleverede, flyttede og besatte køretøjer røres ikke (de rettes ved næste indlæsning).
 - **Vognnumre:** `Numbering.Format` (standard `{series} {district}-{n}`, fx Bravo 11-01). Med `PerDistrict = true`
-  skal formatet indeholde `{district}`. Et ugyldigt format blokerer kun nye køb. Eksisterende vognnumre ændres ikke.
+  skal formatet indeholde `{district}`. Et ugyldigt format blokerer kun nye køb. Eksisterende vognnumre ændres ikke
+  af sig selv. `sx-fleet:vehicle renumber` viser, hvad de ville hedde i det nuværende format (og med kredsen fra
+  stationen nu), og `sx-fleet:vehicle renumber apply` ændrer dem. Kun serverkonsollen eller `admin.vehicles`.
 - **Vognnummeret på bilen:** en flådebil har sit vognnummer i den replikerede statebag `sxFleet` (tekst, fx
   `"Bravo 11-01"`). Andre produkter må læse den. sx-bifrost bruger den som patruljens kaldenavn (`Callsign.fleet`).
 - **Udstyret på bilen:** statebaggen `sxFleetEquip` (fx `{ bifrost = true, anpg = true }`) med det monterede udstyr.

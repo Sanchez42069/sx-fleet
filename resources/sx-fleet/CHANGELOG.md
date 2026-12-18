@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Ny konsolkommando `sx-fleet:vehicle renumber [apply]` (ønske 49): gamle vognnumre får det nuværende format og
+  den kreds, stationen hører til nu, fx `Bravo 11 01` → `Bravo 11-01`. Løbenummeret beholdes. Uden `apply` vises
+  kun, hvad der ville ske. Numre, der er i brug, springes over. Historikken får `vehicle.renumbered`, og tællerne
+  løftes, så nye køb ikke rammer et eksisterende nummer.
 - Vognnumre har bindestreg før løbenummeret som standard: `Numbering.Format = "{series} {district}-{n}"` (fx Bravo
   11-01, ejeren 18. december 2026). Eksisterende vognnumre ændres ikke. Nøglebrikken viser stadig B1101.
 - Statebaggen `sxFleet` (vognnummeret på bilen) er dokumenteret til brug for andre produkter. sx-bifrost bruger den

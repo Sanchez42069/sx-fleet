@@ -402,5 +402,33 @@ function TestFleetParking.testFieldDefaults()
     lu.assertEquals({ f.h, f.w, f.l, f.ht }, { 45, 3, 7, 1 })
 end
 
+-- Ønske 49: gamle vognnumre i det nuværende format. Kredsen følger stationen, løbenummeret beholdes, og tælleren
+-- kommer mindst efter det højeste nummer. Et nummer, der er i brug, springes over.
+function TestFleetRegister.testRenumberPlan()
+    local Renumber = require("server.modules.registry.renumber")
+    local cfg = { Numbering = { Format = "{series} {district}-{n}", PerDistrict = true },
+        Categories = { bravo = { series = "Bravo", digits = 2 }, rp = { series = "", digits = 2 } } }
+    local districts = { kbh = { number = "11" }, vest = { number = "10" } }
+    local function districtOf(st) return districts[st] end
+    local rows = {
+        { vehicle_uid = "a", unit = "Bravo 11 01", category = "bravo", station = "kbh" },
+        { vehicle_uid = "b", unit = "Bravo 12-05", category = "bravo", station = "vest" },
+        { vehicle_uid = "c", unit = "Bravo 11-02", category = "bravo", station = "kbh" },
+        { vehicle_uid = "d", unit = "Bravo 12 07", category = "bravo", station = "kbh" },
+        { vehicle_uid = "e", unit = "Romeo", category = "bravo", station = "kbh" },
+        { vehicle_uid = "f", unit = "Lima 01", category = "ukendt", station = "kbh" },
+    }
+    local used = { ["Bravo 11-07"] = "x" }
+    for _, r in ipairs(rows) do used[r.unit] = r.vehicle_uid end
+    local plan = Renumber.plan(cfg, rows, used, districtOf)
+    local changes = {}
+    for _, c in ipairs(plan.changes) do changes[c.from] = c.to end
+    lu.assertEquals(changes, { ["Bravo 11 01"] = "Bravo 11-01", ["Bravo 12-05"] = "Bravo 10-05" })
+    local skipped = {}
+    for _, k in ipairs(plan.skipped) do skipped[k.unit] = k.reason end
+    lu.assertEquals(skipped, { ["Bravo 12 07"] = "taken", ["Romeo"] = "no_number", ["Lima 01"] = "unknown_category" })
+    lu.assertEquals(plan.counters, { ["unit:Bravo:11"] = 8, ["unit:Bravo:10"] = 6 })
+end
+
 return { TestFleetFoundation = TestFleetFoundation, TestFleetDbGuard = TestFleetDbGuard,
     TestFleetRegister = TestFleetRegister, TestFleetFuel = TestFleetFuel, TestFleetParking = TestFleetParking }

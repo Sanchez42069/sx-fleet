@@ -6,9 +6,11 @@
 --   sx-fleet:vehicle info <vognnr. | plade>
 --   sx-fleet:vehicle clarify <vognnr. | plade> <adopt | remove | release>
 --   sx-fleet:vehicle end <vognnr. | plade>   afslut en udlevering administrativt (fx bil væk)
+--   sx-fleet:vehicle renumber [apply]   gamle vognnumre i det nuværende format (ønske 49). Uden apply: kun visning
 --   sx-fleet:garage                    garagemotorens status
 
 local Garage = require("server.modules.garage.init")
+local Renumber = require("server.modules.registry.renumber")
 
 local Commands = {}
 
@@ -108,6 +110,59 @@ function Commands.start(app)
                 action = "admin.vehicles", objectType = "vehicle", objectId = rt.row.vehicle_uid,
                 data = { op = "end", unit = rt.row.unit } })
             reply(src, "garage.cmd.ended", { unit = rt.row.unit })
+        elseif sub == "renumber" then
+            local repo = g.registry.repo
+            local cfg = app.config
+            local org = require("server.modules.org").current
+            local function districtOf(stationId)
+                local key = org and org.districtOf(stationId)
+                return key and cfg.Districts[key] or nil
+            end
+            local all = repo.allUnits()
+            if not all.ok then return reply(src, "garage.cmd.renumber_failed", { reason = all.err.code }) end
+            local used, rows = {}, {}
+            for _, r in ipairs(all.data) do used[r.unit] = r.vehicle_uid end
+            for _, rt in pairs(g.engine.vehicles) do rows[#rows + 1] = rt.row end
+            local plan = Renumber.plan(cfg, rows, used, districtOf)
+            for _, c in ipairs(plan.changes) do reply(src, "garage.cmd.renumber_line", c) end
+            for _, k in ipairs(plan.skipped) do
+                reply(src, "garage.cmd.renumber_skipped", { unit = k.unit, to = k.to or "-", reason = k.reason })
+            end
+            if #plan.changes == 0 then return reply(src, "garage.cmd.renumber_none") end
+            if args[2] ~= "apply" then
+                return reply(src, "garage.cmd.renumber_dry", { count = #plan.changes })
+            end
+            local now, op = app.core.clock(), app.core.newId()
+            local a = actor(src)
+            local statements = {}
+            for _, c in ipairs(plan.changes) do
+                statements[#statements + 1] = repo.renumberStatement(c.uid, c.from, c.to, now)
+                statements[#statements + 1] = repo.historyStatement({ id = app.core.newId(),
+                    operationId = app.core.newId(),
+                    at = now, type = "vehicle.renumbered", subjectType = "vehicle", subjectId = c.uid,
+                    actorType = a.type, charId = a.charId, name = a.name, data = { from = c.from, unit = c.to } })
+            end
+            local keys = {}
+            for key in pairs(plan.counters) do keys[#keys + 1] = key end
+            table.sort(keys)
+            for _, key in ipairs(keys) do
+                statements[#statements + 1] = repo.seriesRaiseStatement(key, plan.counters[key], now)
+            end
+            local t = repo.transaction(statements)
+            if not t.ok then return reply(src, "garage.cmd.renumber_failed", { reason = t.err.code }) end
+            for _, c in ipairs(plan.changes) do
+                local rt = g.engine.vehicles[c.uid]
+                if rt then
+                    rt.row.unit = c.to
+                    if rt.entity and n.Entity then
+                        pcall(function() n.Entity(rt.entity).state:set("sxFleet", c.to, true) end)
+                    end
+                end
+            end
+            app.core.audit({ actorType = src == 0 and "system" or "player", resource = src == 0 and "console" or nil,
+                action = "admin.vehicles", objectType = "vehicle", objectId = op,
+                data = { op = "renumber", count = #plan.changes } })
+            reply(src, "garage.cmd.renumbered", { count = #plan.changes })
         else
             reply(src, "garage.cmd.usage")
         end
